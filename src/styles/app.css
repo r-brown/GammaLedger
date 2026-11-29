@@ -6732,8 +6732,8 @@ tr.position-itm.position-expiring-critical td,
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-16);
-  min-width: 400px;
-  max-width: 525px;
+  min-width: min(400px, calc(100vw - 20px));
+  max-width: min(525px, calc(100vw - 20px));
   box-shadow:
     0 12px 32px rgba(var(--color-slate-900-rgb), 0.2),
     0 4px 16px rgba(0, 0, 0, 0.12);
@@ -7917,3 +7917,21 @@ td.position-expiring-critical::before, .ag-cell.position-expiring-critical::befo
 }
 .compact-position-cell { display: flex; flex-direction: column; justify-content: center; line-height: 1.2; height: 100%; }
 .compact-position-cell__sub { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Max-risk / P&L calculation trigger is a button */
+button.formula-info-icon { position: relative; padding: 0; border-width: 1px; border-style: solid; font-family: var(--font-family-base); cursor: pointer; }
+button.formula-info-icon::after { content: ''; position: absolute; inset: -5px; }
+button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+@media (pointer: coarse) { button.formula-info-icon::after { inset: -14px; } }
+
+/* Share price in the leg form: estimated, and missing */
+.form-control.form-control--estimated { border-style: dashed; border-color: var(--color-text-secondary); }
+.form-control[aria-invalid="true"] { border-color: var(--color-loss); }
+.form-error { display: block; margin-top: var(--space-4); font-size: var(--font-size-xs); color: var(--color-loss); }
+.leg-price-confirm { display: flex; margin-top: var(--space-8); }
+
+/* Tickers named by a dashboard warning row */
+.metric-col button.metric-ticker { position: relative; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.metric-col button.metric-ticker::after { content: ''; position: absolute; inset: -4px -1px; } /* 25px hit area, rows keep their height */
+@media (pointer: coarse) { .metric-col button.metric-ticker::after { inset: -10px -2px; } }
+.metric-col button.metric-ticker:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }

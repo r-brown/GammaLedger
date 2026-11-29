@@ -746,7 +746,7 @@ export function buildFormulaTooltipContent(
             explanation: 'Adjusted after entry (rolled or added to): sized by the most the trade could have lost at any point, counting every roll credit, buyback debit and fee up to that point.',
             maxRiskFormula: 'max over fill dates of −(cash booked so far + worst expiration payoff of the open contracts)'
         }, null, trade)
-            + `<div class="formula-tooltip__section"><div class="formula-tooltip__variable"><span class="formula-tooltip__variable-name">Max Risk (Result)</span><span class="formula-tooltip__variable-value">${this.escapeHtml(this.formatCurrency(Number(trade.maxRisk)))}</span></div></div>`;
+            + `<div class="formula-tooltip__section"><div class="formula-tooltip__label">Calculation</div><div class="formula-tooltip__variables"><div class="formula-tooltip__variable"><span class="formula-tooltip__variable-name">Max Risk (Result)</span><span class="formula-tooltip__variable-value">${this.escapeHtml(this.formatCurrency(Number(trade.maxRisk)))}</span></div></div></div>`;
     }
     if (metricType === 'maxRisk') return this.buildMaxRiskTooltip(strategyName, strategyInfo, context, trade);
     if (metricType === 'pl') return this.buildPLTooltip(trade, details, context);
@@ -883,7 +883,8 @@ export function createFormulaIcon(
 ): HTMLElement | null {
     const wrapper = document.createElement('span');
     wrapper.className = 'formula-value-wrapper';
-    const icon = document.createElement('span');
+    const icon = document.createElement('button');
+    icon.type = 'button';
     icon.className = 'formula-info-icon';
     icon.textContent = 'i';
     icon.setAttribute('aria-label', `View ${metricType === 'maxRisk' ? 'max risk' : 'P&L'} calculation`);
@@ -901,25 +902,44 @@ export function createFormulaIcon(
         wrapper.dataset.tooltipId = tooltipId;
         document.body.appendChild(tooltip);
 
+        // Opens on hover, keyboard focus and tap; stays while the pointer is on
+        // it; closes on leave, blur and Escape.
+        icon.setAttribute('aria-describedby', tooltipId);
+        let hideTimer: ReturnType<typeof setTimeout> | null = null;
+        const reposition = () => this.positionFormulaTooltip(wrapper, tooltip);
         const showTooltip = () => {
-            this.positionFormulaTooltip(wrapper, tooltip);
+            if (hideTimer) clearTimeout(hideTimer);
+            reposition();
             tooltip.classList.add('is-visible');
+            window.addEventListener('scroll', reposition, { passive: true });
         };
         const hideTooltip = () => {
+            if (hideTimer) clearTimeout(hideTimer);
             tooltip.classList.remove('is-visible');
+            window.removeEventListener('scroll', reposition);
+        };
+        const leave = () => {
+            if (document.activeElement === icon) return;
+            hideTimer = setTimeout(hideTooltip, 150);
         };
 
         wrapper.appendChild(icon);
         wrapper.addEventListener('mouseenter', showTooltip);
-        wrapper.addEventListener('mouseleave', hideTooltip);
-
-        const handleScroll = () => {
-            if (tooltip.classList.contains('is-visible')) {
-                this.positionFormulaTooltip(wrapper, tooltip);
-            }
-        };
-        window.addEventListener('scroll', handleScroll, { passive: true });
-        wrapper.addEventListener('mouseleave', () => window.removeEventListener('scroll', handleScroll), { once: true });
+        wrapper.addEventListener('mouseleave', leave);
+        tooltip.addEventListener('mouseenter', showTooltip);
+        tooltip.addEventListener('mouseleave', leave);
+        icon.addEventListener('focus', showTooltip);
+        icon.addEventListener('blur', hideTooltip);
+        icon.addEventListener('click', (event) => {
+            event.stopPropagation();
+            icon.focus();
+            showTooltip();
+        });
+        icon.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            hideTooltip();
+        });
 
         return wrapper;
     }

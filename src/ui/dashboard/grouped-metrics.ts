@@ -15,6 +15,7 @@ interface GroupedMetricsContext {
   summarizeLegs(legs: unknown[]): { legs: NormalizedLeg[] }
   getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
   buildLegLifecycleKey(leg: Record<string, unknown>): string
+  openTradesFilteredByTicker(ticker: unknown): void
   getCachedQuote(ticker: string): CachedQuoteEntry | null
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
   formatNumber(value: unknown, opts: Record<string, unknown>): string | null
@@ -27,6 +28,11 @@ function escapeHtml(s: string): string {
 function bar(widthPct: number, bg: string, fg: string): string {
     const w = Math.max(0, Math.min(100, widthPct))
     return `<div class="bridge-bar" style="width:${w}%;background:${bg};color:${fg}"></div>`
+}
+
+// Tickers a warning row names, each opening that ticker's trades so it can be fixed.
+function tickerLinks(tickers: string[]): string {
+    return tickers.map(ticker => `<button type="button" class="link-button metric-ticker" data-ticker="${escapeHtml(ticker)}">${escapeHtml(ticker)}</button>`).join(', ')
 }
 
 // Sign-driven color, with an optional override applied only when the value is
@@ -220,8 +226,8 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         ${buildGreeksRows.call(this, stats)}
         <div class="row"><span class="rl">Open premium pending&nbsp;${infoPopoverIcon('Net cash already booked on open option contracts (credits minus debits, net of fees), grouped by expiration.\nCollected but NOT yet earned: it becomes Realized only when each contract expires worthless or is closed — buybacks and rolls will reduce it. This is the premium a CSP/wheel seller is still working for.')}</span><span class="${valClass(stats.pendingPremium)}">${fmtSigned$(stats.pendingPremium)}</span></div>
         ${anomalies > 0 ? `<div class="row"><span class="rl">&#x26A0; Leg data anomalies&nbsp;${infoPopoverIcon(`The leg-realization engine found ${String(stats.realizationAnomalies.orphanCloseGroups)} option group(s) with more closing than opening contracts and ${String(stats.realizationAnomalies.closeAfterExpiryLegs)} closing leg(s) executed after their recorded expiration date.\nThis usually means a buyback leg carries the wrong expiration — its debit is realized immediately while the matching credit stays pending, understating realized P&L.\nFix: edit the trade and correct the closing leg's expiration date.`)}</span><span class="rv-neg">${escapeHtml(stats.realizationAnomalies.tickers.join(', '))}</span></div>` : ''}
-        ${stats.realizationAnomalies.unpricedShareLegs > 0 ? `<div class="row"><span class="rl">&#x26A0; Shares without a price&nbsp;${infoPopoverIcon(`${String(stats.realizationAnomalies.unpricedShareLegs)} share purchase(s) have no price, and no assigned put establishes it, so their cost basis reads $0 and P&L is overstated by the share value.\nShares from a put assignment are priced at the strike automatically; these are not.\nFix: edit the trade and enter the per-share price of the stock leg.`)}</span><span class="rv-neg">${escapeHtml(stats.realizationAnomalies.unpricedShareTickers.join(', '))}</span></div>` : ''}
-        ${stats.realizationAnomalies.assumedShareTickers.length > 0 ? `<div class="row"><span class="rl">&#x26A0; Share price assumed&nbsp;${infoPopoverIcon('These shares have no recorded price. The app priced them at the strike of an open short put, assuming it was assigned early; nothing else in the legs shows that.\nTo confirm: edit the trade, retype the price on the stock leg and save. If the shares came from elsewhere, enter what you paid.')}</span><span class="rv-warn">${escapeHtml(stats.realizationAnomalies.assumedShareTickers.join(', '))}</span></div>` : ''}
+        ${stats.realizationAnomalies.unpricedShareLegs > 0 ? `<div class="row"><span class="rl">&#x26A0; Unpriced shares&nbsp;${infoPopoverIcon(`${String(stats.realizationAnomalies.unpricedShareLegs)} share purchase(s) have no price, and no assigned put establishes it, so their cost basis reads $0 and P&L is overstated by the share value.\nShares from a put assignment are priced at the strike automatically; these are not.\nFix: edit the trade and enter the price per share on the stock leg.`, 'Explain: unpriced shares')}</span><span class="rv-neg">${tickerLinks(stats.realizationAnomalies.unpricedShareTickers)}</span></div>` : ''}
+        ${stats.realizationAnomalies.assumedShareTickers.length > 0 ? `<div class="row"><span class="rl">&#x26A0; Share price assumed&nbsp;${infoPopoverIcon('These shares have no recorded price. The app priced them at the strike of an open short put, assuming it was assigned early; nothing else in the legs shows that.\nTo confirm: edit the trade, choose Use this price on the stock leg and save. If the shares came from elsewhere, enter what you paid.', 'Explain: share price assumed')}</span><span class="rv-warn">${tickerLinks(stats.realizationAnomalies.assumedShareTickers)}</span></div>` : ''}
         <div class="row"><span class="rl">Top-ticker concentration</span><span class="${topOver ? 'rv-warn' : 'rv'}">${topLabel}${topOver ? ` <span class="chip chip-warn">&#x26A0; limit ${APP_CONFIG.RISK_RULES.TARGET_SHARE_PCT}%</span>` : ''}</span></div>
         <div class="row"><span class="rl">Active positions</span><span class="rv">${escapeHtml(String(stats.activePositions))} / ${APP_CONFIG.RISK_RULES.TARGET_POSITION_COUNT}</span></div>
         <div class="row"><span class="rl">Assigned (Wheel/PMCC)</span><span class="rv">${escapeHtml(String(stats.assignedPositions))} positions</span></div>
@@ -242,5 +248,12 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
       <div class="metric-col" id="collateral-concentration"></div>
     `
 
+    if (root.dataset.tickerLinksBound !== '1') {
+        root.dataset.tickerLinksBound = '1'
+        root.addEventListener('click', (event) => {
+            const link = (event.target as HTMLElement).closest<HTMLElement>('.metric-ticker')
+            if (link) this.openTradesFilteredByTicker(link.dataset.ticker)
+        })
+    }
     setupInfoPopovers(root)
 }
