@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { RiskValue } from '../types/common'
+import { computePeakRisk } from '@calculations/peak-risk'
 
 // ---------------------------------------------------------------------------
 // M3 helpers — RiskValue tagged union conversions
@@ -87,6 +88,8 @@ interface RiskContext {
     getLegSide(leg: Record<string, unknown>): string
     getLegAction(leg: Record<string, unknown>): string
     getLegMultiplier(leg: Record<string, unknown>): number
+    calculateLegCashFlow(leg: Record<string, unknown>): number
+    readonly currentDate: Date
     derivePrimaryStrike(summary: Record<string, unknown>): number | null
     buildRiskFormulaContext(trade: Record<string, unknown>, details: Record<string, unknown>): RiskFormulaContext | null
     getStrategyRiskHandlers(): Record<string, (ctx: RiskFormulaContext) => number | undefined>
@@ -572,6 +575,33 @@ export function evaluateStrategyMaxRisk(
     return handler(context);
 }
 
+/**
+ * Capital at risk of a finished option-only trade that was adjusted after
+ * entry (rolled or added to, within or across expirations): the most it could have lost at any point (calculations/
+ * peak-risk.ts). The strategy formulas only see one position and net every
+ * credit of every roll, which mis-sizes such trades in both directions.
+ * Null when the rule does not apply (live, entered once, shares involved,
+ * incomplete legs, or a payoff with no floor at some point).
+ */
+export function getFinishedRollPeakRisk(context: RiskContext, details: Record<string, unknown>): number | null {
+    const legs = Array.isArray(details?.legs) ? details.legs as Record<string, unknown>[] : [];
+    if (!legs.length || legs.some(leg => !['CALL', 'PUT'].includes(String(leg.type || '').toUpperCase()))) return null;
+    const result = computePeakRisk(legs.map(leg => ({
+        type: String(leg.type),
+        strike: Number(leg.strike),
+        expirationDate: String(leg.expirationDate || ''),
+        executionDate: String(leg.executionDate || ''),
+        executionTimestamp: String(leg.executionTimestamp || ''),
+        quantity: Number(leg.quantity),
+        multiplier: context.getLegMultiplier(leg),
+        action: context.getLegAction(leg),
+        isOpening: context.getLegSide(leg) === 'OPEN',
+        cashFlow: context.calculateLegCashFlow(leg)
+    })), context.currentDate);
+    if (!result || !result.finished || !result.adjusted || result.maxLoss === 'unlimited') return null;
+    return result.maxLoss > 0 ? result.maxLoss : null;
+}
+
 export function computeMaxRiskUsingFormula(
     this: RiskContext,
     trade: Record<string, unknown> = {},
@@ -579,6 +609,8 @@ export function computeMaxRiskUsingFormula(
 ): number {
     const details = summary || this.summarizeLegs((trade?.legs as unknown[]) || []);
     if (!details) return 0;
+    const rolledPeak = getFinishedRollPeakRisk(this, details);
+    if (rolledPeak !== null) return rolledPeak;
     const context = this.buildRiskFormulaContext(trade, details);
     if (!context) return 0;
     const strategyName = this.getStrategyDisplayName((trade?.strategy as string) || '');
@@ -708,6 +740,14 @@ export function buildFormulaTooltipContent(
     if (!strategyInfo) return null;
     const details = this.summarizeLegs((trade.legs as unknown[]) || []);
     const context = this.buildRiskFormulaContext(trade, details);
+    if (metricType === 'maxRisk' && !(Number(trade.maxRiskOverride) > 0)
+        && getFinishedRollPeakRisk(this, details) !== null) {
+        return this.buildMaxRiskTooltip(strategyName, {
+            explanation: 'Adjusted after entry (rolled or added to): sized by the most the trade could have lost at any point, counting every roll credit, buyback debit and fee up to that point.',
+            maxRiskFormula: 'max over fill dates of −(cash booked so far + worst expiration payoff of the open contracts)'
+        }, null, trade)
+            + `<div class="formula-tooltip__section"><div class="formula-tooltip__variable"><span class="formula-tooltip__variable-name">Max Risk (Result)</span><span class="formula-tooltip__variable-value">${this.escapeHtml(this.formatCurrency(Number(trade.maxRisk)))}</span></div></div>`;
+    }
     if (metricType === 'maxRisk') return this.buildMaxRiskTooltip(strategyName, strategyInfo, context, trade);
     if (metricType === 'pl') return this.buildPLTooltip(trade, details, context);
     return null;
