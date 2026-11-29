@@ -124,7 +124,8 @@ def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
 
     Returns ``None`` when the number cannot be derived faithfully: the trade is
     not closed (open and Wheel/PMCC P&L depend on marks and cost basis), it has
-    no legs, or it bought shares without a recorded price. The result mirrors the fields the app reports for a trade.
+    no legs, or it bought shares without a recorded price. The result mirrors the
+    fields the app reports for a trade.
     """
     if not is_closed_status(trade.get("status")):
         return None
@@ -135,8 +136,10 @@ def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
 
     # Shares saved without a price: the app infers it from the assigned put.
     if any(
-        _leg_type(leg) == "STOCK" and not _leg_is_sell(leg)
-        and _num(leg.get("premium")) == 0 and _num(leg.get("strike")) == 0
+        _leg_type(leg) == "STOCK"
+        and not _leg_is_sell(leg)
+        and _num(leg.get("premium")) == 0
+        and _num(leg.get("strike")) == 0
         for leg in legs
     ):
         return None

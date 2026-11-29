@@ -123,7 +123,14 @@ def test_closed_trade_with_unpriced_shares_is_not_derived():
         "status": "Closed",
         "legs": [
             {"orderType": "STO", "type": "PUT", "strike": 30, "premium": 1, "quantity": 1},
-            {"orderType": "BTO", "type": "STOCK", "strike": 0, "premium": 0, "quantity": 100, "multiplier": 1},
+            {
+                "orderType": "BTO",
+                "type": "STOCK",
+                "strike": 0,
+                "premium": 0,
+                "quantity": 100,
+                "multiplier": 1,
+            },
             {"orderType": "STC", "type": "STOCK", "premium": 31, "quantity": 100, "multiplier": 1},
         ],
     }
