@@ -1,4 +1,8 @@
 // src/trades/assignment.ts — which short puts were closed by buying the shares.
+//
+// Put assignment (OCC): the writer buys 100 shares per contract at the strike.
+// The premium is separate and is not part of the share price. The short put
+// ends on the assignment date, which is never later than its expiration.
 
 import type { NormalizedLeg } from '@types-gl/leg'
 
@@ -9,73 +13,263 @@ function dayTime(value: string | null | undefined): number {
     return Date.parse((value || '').slice(0, 10));
 }
 
+/** One share purchase (partial fills added up) and the puts that explain it. */
+export interface AssignmentPurchase {
+    legs: NormalizedLeg[]
+    shares: number
+    /** Shares accounted for by assigned puts and $0 put buybacks. */
+    explainedShares: number
+    /** Σ strike × shares over the explained shares. */
+    explainedStrikeShares: number
+    /**
+     * The legs show the assignment itself: the purchase is flagged as one, or
+     * every explaining put expired around that date or has a $0 buyback.
+     * False for an early assignment inferred from an open put alone.
+     */
+    confirmed: boolean
+}
+
+export interface AssignmentMatch {
+    /** Short PUT contracts closed by share purchases, per lifecycle key. */
+    contracts: Map<string, number>
+    /** 'YYYY-MM-DD' of the latest purchase that assigned contracts of each key. */
+    dates: Map<string, string>
+    purchases: AssignmentPurchase[]
+}
+
+function isUnpricedShareBuy(leg: NormalizedLeg): boolean {
+    return leg.type === 'STOCK' && leg.orderType === 'BTO' && sharePrice(leg) === 0;
+}
+
+/**
+ * Entered price per share of a purchase: the strike field, else the premium
+ * (the leg form stores it there). An inferred price does not count: it is
+ * matched and priced again from the puts.
+ */
+function sharePrice(leg: NormalizedLeg): number {
+    if (leg.priceInferred) return 0;
+    return Number(leg.strike) > 0 ? Number(leg.strike) : Math.max(0, Number(leg.premium) || 0);
+}
+
+/** Short contracts of one lifecycle key that a purchase could have closed. */
+interface Candidate {
+    key: string
+    legs: NormalizedLeg[]
+    strike: number
+    multiplier: number
+    count: number
+}
+
+/**
+ * Open short puts a purchase on `date` could have closed, nearest expiration
+ * first, then expired ones (latest first). A put sold on the purchase date
+ * counts only if it expires that day: assignment is booked after the sale.
+ */
+function candidatePuts(
+    puts: NormalizedLeg[],
+    keyOf: (leg: NormalizedLeg) => string,
+    date: number,
+    taken: Map<string, number>
+): Candidate[] {
+    const byKey = new Map<string, NormalizedLeg[]>();
+    for (const leg of puts) {
+        const key = keyOf(leg);
+        byKey.set(key, [...(byKey.get(key) ?? []), leg]);
+    }
+    const rank = (group: NormalizedLeg[]) => {
+        const gap = dayTime(group[0].expirationDate) - date;
+        return gap < -BOOKING_WINDOW_MS ? [1, -gap] : [0, gap || 0];
+    };
+    return [...byKey]
+        .sort(([, a], [, b]) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1])
+        .map(([key, group]) => {
+            let openThen = 0;
+            let openNow = 0;
+            // Net contracts added on the purchase date that cannot be assigned yet.
+            let soldThatDay = 0;
+            for (const leg of group) {
+                if (leg.orderType !== 'STO' && leg.orderType !== 'BTC') continue;
+                const change = (leg.orderType === 'STO' ? 1 : -1) * Math.abs(leg.quantity);
+                openNow += change;
+                const executed = dayTime(leg.executionDate);
+                if (!(executed > date)) openThen += change;
+                if (executed === date && dayTime(leg.expirationDate) !== date) soldThatDay += change;
+            }
+            openThen -= Math.max(0, soldThatDay);
+            const used = taken.get(key) ?? 0;
+            return {
+                key,
+                legs: group,
+                strike: Number(group[0].strike),
+                multiplier: group[0].multiplier,
+                count: Math.max(0, Math.min(openThen - used, openNow - used))
+            };
+        })
+        .filter(candidate => candidate.count > 0);
+}
+
+/**
+ * Matches share purchases to the short puts they closed, only where the legs
+ * establish it. Each share counts once, and only against puts open on the
+ * purchase date (see candidatePuts).
+ *
+ * A purchase with a price matches puts at that strike; shares bought at any
+ * other price are a market purchase. The one exception is a price equal to the
+ * contract-weighted strike of several assigned strikes that together make up
+ * exactly the purchase (what priceAssignmentShares writes).
+ *
+ * A purchase without a price matches $0 put buybacks booked next to it, then
+ * the open puts not expired before it, but only if they share one strike or
+ * the purchase takes all of them. Otherwise which put was assigned is unknown
+ * and none is matched. A leg without a date is not ruled out by the date tests.
+ */
+export function matchAssignments(
+    legs: NormalizedLeg[],
+    keyOf: (leg: NormalizedLeg) => string
+): AssignmentMatch {
+    // Partial fills of one purchase are added up before counting whole contracts.
+    const grouped = new Map<string, { price: number; date: number; day: string; purchase: AssignmentPurchase }>();
+    for (const leg of legs) {
+        if (leg.type !== 'STOCK' || leg.orderType !== 'BTO') continue;
+        const price = sharePrice(leg);
+        const id = `${price}|${leg.executionDate}`;
+        let entry = grouped.get(id);
+        if (!entry) {
+            entry = {
+                price,
+                date: dayTime(leg.executionDate),
+                day: (leg.executionDate || '').slice(0, 10),
+                purchase: { legs: [], shares: 0, explainedShares: 0, explainedStrikeShares: 0, confirmed: true }
+            };
+            grouped.set(id, entry);
+        }
+        entry.purchase.legs.push(leg);
+        entry.purchase.shares += Math.abs(leg.quantity) * leg.multiplier;
+    }
+
+    const puts = legs.filter(leg => leg.type === 'PUT');
+    const usedBuybacks = new Set<NormalizedLeg>();
+    const contracts = new Map<string, number>();
+    const dates = new Map<string, string>();
+
+    // By date; on one date the priced purchases claim their puts first.
+    const ordered = [...grouped.values()].sort((a, b) => a.date - b.date || b.price - a.price);
+    for (const { price, date, day, purchase } of ordered) {
+        let sharesLeft = purchase.shares;
+        const explain = (shares: number, putStrike: number) => {
+            const counted = Math.max(0, Math.min(shares, purchase.shares - purchase.explainedShares));
+            purchase.explainedShares += counted;
+            purchase.explainedStrikeShares += counted * putStrike;
+        };
+        const nearbyBuybacks = (pool: NormalizedLeg[]) => pool.filter(leg =>
+            leg.orderType === 'BTC' && !Number(leg.premium) && !usedBuybacks.has(leg)
+            && !(Math.abs(dayTime(leg.executionDate) - date) > BOOKING_WINDOW_MS));
+        // A $0 buyback booked next to the purchase already closed its puts.
+        const useBuybacks = (buybacks: NormalizedLeg[]) => {
+            for (const leg of buybacks) {
+                const shares = Math.abs(leg.quantity) * leg.multiplier;
+                sharesLeft -= shares;
+                explain(shares, Number(leg.strike));
+                usedBuybacks.add(leg);
+            }
+        };
+        const flagged = purchase.legs.some(leg => leg.isAssignment);
+        const assign = (candidates: Candidate[]) => {
+            for (const candidate of candidates) {
+                const count = Math.min(candidate.count, Math.floor(sharesLeft / candidate.multiplier));
+                if (count <= 0) continue;
+                contracts.set(candidate.key, (contracts.get(candidate.key) ?? 0) + count);
+                if (day && (dates.get(candidate.key) ?? '') < day) dates.set(candidate.key, day);
+                sharesLeft -= count * candidate.multiplier;
+                const expiresThen = Math.abs(dayTime(candidate.legs[0].expirationDate) - date) <= BOOKING_WINDOW_MS;
+                if (!flagged && !expiresThen) purchase.confirmed = false;
+                explain(count * candidate.multiplier, candidate.strike);
+            }
+        };
+        const sharesOf = (candidates: Candidate[]) =>
+            candidates.reduce((sum, candidate) => sum + candidate.count * candidate.multiplier, 0);
+
+        if (price > 0) {
+            const atPrice = puts.filter(leg => Math.abs(Number(leg.strike) - price) <= 0.01);
+            useBuybacks(nearbyBuybacks(atPrice));
+            assign(candidatePuts(atPrice, keyOf, date, contracts));
+            if (purchase.explainedShares > 0) continue;
+
+            const buybacks = nearbyBuybacks(puts);
+            const open = candidatePuts(puts, keyOf, date, contracts);
+            const parts = [
+                ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: Math.abs(leg.quantity) * leg.multiplier })),
+                ...open.map(candidate => ({ strike: candidate.strike, shares: candidate.count * candidate.multiplier }))
+            ];
+            const total = parts.reduce((sum, part) => sum + part.shares, 0);
+            const weighted = parts.reduce((sum, part) => sum + part.strike * part.shares, 0) / total;
+            if (total === purchase.shares && Math.abs(weighted - price) <= 0.0001) {
+                useBuybacks(buybacks);
+                assign(open);
+            }
+            continue;
+        }
+
+        useBuybacks(nearbyBuybacks(puts));
+        const live = candidatePuts(puts, keyOf, date, contracts)
+            .filter(candidate => !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));
+        if (new Set(live.map(candidate => candidate.strike)).size === 1 || sharesOf(live) <= sharesLeft) {
+            assign(live);
+        }
+    }
+    return { contracts, dates, purchases: ordered.map(entry => entry.purchase) };
+}
+
 /**
  * Short PUT contracts closed by share purchases, per lifecycle key, on top of
- * the closing legs already recorded. Each share counts once, and only against
- * puts open on the purchase date. A purchase without a strike matches any put,
- * but only when no purchase in the trade has one. A leg without a date is not
- * ruled out by the date tests.
+ * the closing legs already recorded. See matchAssignments.
  */
 export function matchAssignedPuts(
     legs: NormalizedLeg[],
     keyOf: (leg: NormalizedLeg) => string
 ): Map<string, number> {
-    const buys = legs.filter(leg => leg.type === 'STOCK' && leg.orderType === 'BTO');
-    const pricedBuys = buys.filter(leg => Number(leg.strike) > 0);
+    return matchAssignments(legs, keyOf).contracts;
+}
 
-    // Partial fills of one purchase are added up before counting whole contracts.
-    const purchases = new Map<string, { strike: number; date: number; shares: number }>();
-    for (const leg of pricedBuys.length ? pricedBuys : buys) {
-        const strike = pricedBuys.length ? Number(leg.strike) : 0;
-        const id = `${strike}|${leg.executionDate}`;
-        const purchase = purchases.get(id) ?? { strike, date: dayTime(leg.executionDate), shares: 0 };
-        purchase.shares += Math.abs(leg.quantity) * leg.multiplier;
-        purchases.set(id, purchase);
+/**
+ * Prices share purchases recorded without a price (no strike, no premium):
+ * when matchAssignments establishes assigned puts for every share, the price is
+ * their contract-weighted strike, written to both `strike` and `premium` and
+ * marked `priceInferred`, so it is recomputed on every load and never saved
+ * (buildLegStorageSnapshot). `priceAssumed` marks a price that rests on an
+ * open put alone. Shares nothing explains stay at $0 and are counted in
+ * `unpriced`, never guessed. Unchanged legs are returned as the same objects;
+ * the input is not mutated.
+ */
+export function priceAssignmentShares(
+    legs: NormalizedLeg[],
+    keyOf: (leg: NormalizedLeg) => string
+): { legs: NormalizedLeg[]; priced: number; assumed: number; unpriced: number } {
+    const unpricedLegs = legs.filter(isUnpricedShareBuy);
+    if (!unpricedLegs.length) return { legs, priced: 0, assumed: 0, unpriced: 0 };
+
+    const prices = new Map<NormalizedLeg, { price: number; assumed: boolean }>();
+    for (const purchase of matchAssignments(legs, keyOf).purchases) {
+        if (!(purchase.shares > 0) || purchase.explainedShares < purchase.shares) continue;
+        const price = Number((purchase.explainedStrikeShares / purchase.shares).toFixed(4));
+        if (!(price > 0)) continue;
+        for (const leg of purchase.legs) {
+            if (isUnpricedShareBuy(leg)) prices.set(leg, { price, assumed: !purchase.confirmed });
+        }
     }
 
-    const puts = legs.filter(leg => leg.type === 'PUT');
-    const usedBuybacks = new Set<NormalizedLeg>();
-    const assigned = new Map<string, number>();
-
-    for (const { strike, date, shares } of [...purchases.values()].sort((a, b) => a.date - b.date)) {
-        const matching = puts.filter(leg => !strike || Math.abs(Number(leg.strike) - strike) <= 0.01);
-        let sharesLeft = shares;
-
-        for (const leg of matching) {
-            if (leg.orderType !== 'BTC' || Number(leg.premium) || usedBuybacks.has(leg)) continue;
-            if (Math.abs(dayTime(leg.executionDate) - date) > BOOKING_WINDOW_MS) continue;
-            sharesLeft -= Math.abs(leg.quantity) * leg.multiplier;
-            usedBuybacks.add(leg);
-        }
-
-        const contracts = new Map<string, NormalizedLeg[]>();
-        for (const leg of matching) {
-            const key = keyOf(leg);
-            contracts.set(key, [...(contracts.get(key) ?? []), leg]);
-        }
-        // Unexpired puts first (nearest expiration), then expired ones (latest first).
-        const rank = (group: NormalizedLeg[]) => {
-            const gap = dayTime(group[0].expirationDate) - date;
-            return gap < -BOOKING_WINDOW_MS ? [1, -gap] : [0, gap || 0];
-        };
-        const ordered = [...contracts].sort(([, a], [, b]) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1]);
-
-        for (const [key, group] of ordered) {
-            let openThen = 0;
-            let openNow = 0;
-            for (const leg of group) {
-                if (leg.orderType !== 'STO' && leg.orderType !== 'BTC') continue;
-                const change = (leg.orderType === 'STO' ? 1 : -1) * Math.abs(leg.quantity);
-                openNow += change;
-                if (!(dayTime(leg.executionDate) > date)) openThen += change;
+    return {
+        legs: legs.map(leg => {
+            if (!isUnpricedShareBuy(leg)) return leg;
+            const found = prices.get(leg);
+            if (found) {
+                return { ...leg, strike: found.price, premium: found.price, priceInferred: true, priceAssumed: found.assumed };
             }
-            const taken = assigned.get(key) ?? 0;
-            const multiplier = group[0].multiplier;
-            const count = Math.min(openThen - taken, openNow - taken, Math.floor(sharesLeft / multiplier));
-            if (count <= 0) continue;
-            assigned.set(key, taken + count);
-            sharesLeft -= count * multiplier;
-        }
-    }
-    return assigned;
+            // A price inferred earlier that no longer holds goes back to unpriced.
+            return leg.priceInferred ? { ...leg, strike: null, premium: 0, priceInferred: false, priceAssumed: false } : leg;
+        }),
+        priced: prices.size,
+        assumed: [...prices.values()].filter(found => found.assumed).length,
+        unpriced: unpricedLegs.length - prices.size
+    };
 }

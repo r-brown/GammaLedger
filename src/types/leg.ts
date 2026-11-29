@@ -161,6 +161,21 @@ export interface NormalizedLeg {
   /** Exact Schwab contract symbol when one has been resolved. */
   schwabSymbol: string | null
 
+  /** Set by the broker import (or an older file) on assignment legs. */
+  isAssignment?: boolean
+
+  /** ISO time of the fill, when the source gave one. */
+  executionTimestamp?: string
+
+  /** Broker time zone label of the fill time. */
+  brokerTimeZone?: string
+
+  /** Share price inferred from assigned puts; recomputed on load, never saved. */
+  priceInferred?: boolean
+
+  /** The inferred price rests on an open put alone. Never saved. */
+  priceAssumed?: boolean
+
   // ---------------------------------------------------------------------------
   // Legacy / alias fields — present in real data from older schema versions.
   // Not written by current code; accessed only as read fallbacks.

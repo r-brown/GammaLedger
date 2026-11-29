@@ -19,12 +19,13 @@ GammaLedger is a privacy-first, local-first options trading journal and analytic
 All three of these hold together, and future work should not collapse them into one:
 - **Local-first privacy**: no backend, no account, no subscription. Trade data stays in the browser and in user-owned JSON files.
 - **Lifecycle-correct accounting**: leg-level realized P&L, automatic roll detection and grouping, and a Wheel/PMCC state machine (open, rolled, assigned, closed) with true break-evens across a whole chain.
-- **AI Coach grounded in the user's own trades** (Anthropic, Gemini, OpenRouter; plus an MCP server), gated behind explicit consent.
+- **AI Coach grounded in the user's own trades** (Google Gemini, or Claude, GPT, Gemini and other models through OpenRouter; plus an MCP server), gated behind explicit consent.
 - Open source (AGPLv3), free for non-commercial use; a commercial license exists for proprietary use.
 
 ## Operating Context
 - Desktop browser, Chrome/Edge preferred (File System Access API for saving/loading `.json` databases).
-- Data enters via OFX/QFX broker exports (direct Interactive Brokers integration), manual and multi-leg entry, pasted broker text, and JSON restore.
+- Data enters via OFX/QFX broker exports, Robinhood and Charles Schwab CSVs, any other CSV through a column mapper, manual and multi-leg entry, pasted fills (Robinhood, IBKR, OCC option symbols), screenshot import through the AI Coach, and JSON restore.
+- Optional market data: Finnhub (stock quotes, earnings dates, fundamentals, news) and a Schwab connection (live option quotes).
 - Views: Dashboard, Trades list, Add Trade, Import, Watchlist, Credit Playbook, Settings.
 - Live site https://gammaledger.com (app at /app/), with a Jekyll marketing/blog site in `website/`.
 
@@ -50,6 +51,7 @@ All three of these hold together, and future work should not collapse them into 
 3. **Private by default.** Nothing leaves the device without explicit consent; make that visible, not just true.
 4. **Analyze, don't advise.** Copy and AI output stay sober and evidence-based; no hype, no guarantees.
 5. **Desktop-first, responsive second.** Design for a trader at a large screen; keep mobile usable without letting it drive the layout.
+6. **Never guess a figure.** When the data does not establish a number, flag it to the user, and mark anything inferred so they can confirm it.
 
 ## Accessibility & Inclusion
-No specific standard confirmed. Open decision: whether to commit to WCAG 2.2 AA. Financial data must not rely on color alone (gain/loss also needs a sign or label).
+WCAG 2.2 AA: new and changed UI must meet its contrast, keyboard and focus requirements. This is a target for new work; the existing interface has not been audited against it. Financial data must not rely on color alone (gain/loss also needs a sign or label).

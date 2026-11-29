@@ -287,6 +287,18 @@ export interface EnrichedTrade extends Trade {
    */
   effectiveCostBasis?: DollarAmount
 
+  /**
+   * Share purchases saved without a price that no assigned put explains, so
+   * they still cost $0 (priceAssignmentShares). STRIPPED ON SAVE.
+   */
+  unpricedShareLegs?: number
+
+  /**
+   * Share purchases priced from an open put alone (early assignment with no
+   * other evidence), awaiting the user's confirmation. STRIPPED ON SAVE.
+   */
+  assumedShareLegs?: number
+
   /** Mark-to-market value of held shares. STRIPPED ON SAVE. */
   marketValue?: DollarAmount
 

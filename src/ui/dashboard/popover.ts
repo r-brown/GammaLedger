@@ -17,8 +17,8 @@ interface PopoverPanel extends HTMLDivElement {
  * Markup for an ⓘ affordance plus its hidden explanation payload.
  * `content` is plain text; blank-line/`\n` breaks become paragraphs on open.
  */
-export function infoPopoverIcon(content: string): string {
-    return `<button type="button" class="info-pop" aria-expanded="false" aria-label="Explain this metric" aria-haspopup="dialog">i</button>` +
+export function infoPopoverIcon(content: string, label = 'Explain this metric'): string {
+    return `<button type="button" class="info-pop" aria-expanded="false" aria-label="${escapeHtml(label)}" aria-haspopup="dialog">i</button>` +
         `<span class="info-pop__content" hidden>${escapeHtml(content)}</span>`
 }
 

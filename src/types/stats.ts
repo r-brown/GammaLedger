@@ -105,6 +105,11 @@ export interface Stats {
     orphanCloseGroups: number
     closeAfterExpiryLegs: number
     tickers: string[]
+    /** Share purchases with no price that no assigned put explains — cost basis reads $0 */
+    unpricedShareLegs: number
+    unpricedShareTickers: string[]
+    /** Tickers whose share price rests on an open put alone */
+    assumedShareTickers: string[]
   }
 
   wins: number

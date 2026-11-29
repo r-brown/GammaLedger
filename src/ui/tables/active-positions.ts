@@ -37,6 +37,7 @@ interface ActivePositionsContext extends PositionDetailPanelContext {
   openTradesFilteredByTicker(ticker: unknown): void
   summarizeLegs(legs: unknown[]): { legs: NormalizedLeg[] }
   getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
+  buildLegLifecycleKey(leg: Record<string, unknown>): string
   inferOptionFlavor(trade: TradeRecord): 'call' | 'put' | null
   currentDate: Date
   getActiveStrikeForDisplay(summary: Record<string, unknown>): number | null

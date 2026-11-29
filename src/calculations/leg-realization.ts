@@ -3,7 +3,7 @@
 
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { LegSummary } from '@types-gl/leg-summary'
-import { matchAssignedPuts } from '@trades/assignment'
+import { matchAssignments } from '@trades/assignment'
 
 export interface LegRealizationSummary {
     /** Total realized option P&L to date (terminated contract groups only). */
@@ -61,7 +61,9 @@ export interface LegRealizationContext {
  *
  * Termination-date attribution: a terminated group's NET P&L lands on the
  * date the group terminated — last closing execution for fully-closed
- * groups, expiration date for expired/assigned groups, trade close date
+ * groups, assignment date (never after expiration, unless part of the group
+ * was bought back later) for assigned groups,
+ * expiration date for expired groups, trade close date
  * as the fallback for groups swept in by a Closed/Expired trade. This keeps
  * each roll cycle atomic in the bars: a buyback debit never lands on a
  * different date than the credit it closes out. Groups with no resolvable
@@ -135,9 +137,10 @@ export function summarizeLegRealization(
     if (!groups.size) return result
 
     const tradeClosed = this.isClosedStatus(trade.status)
-    const assignedPuts = trade.lifecycleMeta?.hasAssignmentEvent
-        ? matchAssignedPuts(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
-        : new Map<string, number>()
+    const assignment = trade.lifecycleMeta?.hasAssignmentEvent
+        ? matchAssignments(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
+        : null
+    const assignedPuts = assignment?.contracts ?? new Map<string, number>()
 
     const isExpired = (expiration: string): boolean => {
         if (!expiration) return false
@@ -182,10 +185,19 @@ export function summarizeLegRealization(
 
         // Termination date: prefer the group's own lifecycle event over the
         // trade-closed sweep, so a roll cycle stays on the date it ended.
+        // An assigned put ends on its assignment date: the share booking, or
+        // its expiration when the broker books the shares a few days later.
         let terminatedOn = ''
         if (fullyClosed) terminatedOn = (group.lastCloseDate || group.lastExecDate).slice(0, 10)
+        else if (assigned) {
+            const expiration = group.expiration.slice(0, 10)
+            const assignedOn = assignment?.dates.get(key) ?? ''
+            const assignedEnd = assignedOn && (!expiration || assignedOn < expiration) ? assignedOn : expiration
+            // Contracts of the group bought back after the assignment end it later.
+            const closedOn = group.lastCloseDate.slice(0, 10)
+            terminatedOn = (closedOn > assignedEnd ? closedOn : assignedEnd) || group.lastExecDate.slice(0, 10)
+        }
         else if (expired) terminatedOn = group.expiration.slice(0, 10)
-        else if (assigned) terminatedOn = (group.expiration || group.lastExecDate).slice(0, 10)
         else terminatedOn = String(trade.closedDate ?? trade.openedDate ?? '').slice(0, 10) || group.lastExecDate.slice(0, 10)
         if (terminatedOn) {
             result.realizedByDate.set(terminatedOn,
