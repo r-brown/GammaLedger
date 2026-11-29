@@ -234,7 +234,11 @@ export function buildLegStorageSnapshot(leg: TradeRecord): StorageSnapshot | nul
         return null;
     }
 
-    const canonicalLeg = normalizeLegAliasFields(leg);
+    let canonicalLeg = normalizeLegAliasFields(leg);
+    // An inferred share price is saved as unpriced, so it is derived again from the puts.
+    if (canonicalLeg.priceInferred) {
+        canonicalLeg = { ...canonicalLeg, strike: null, premium: 0 };
+    }
     const snapshot: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(canonicalLeg)) {

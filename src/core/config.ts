@@ -262,10 +262,14 @@ export const RUNTIME_TRADE_FIELDS: ReadonlySet<string> = new Set([
     'effectiveCostBasis',
     'marketValue',
     'unrealizedPL',
-    'marketPriceSource'
+    'marketPriceSource',
+    'unpricedShareLegs',
+    'assumedShareLegs'
 ]);
 
 export const RUNTIME_LEG_FIELDS: ReadonlySet<string> = new Set([
     'importBatchId',
-    'tickerSymbol'
+    'tickerSymbol',
+    'priceInferred',
+    'priceAssumed'
 ]);

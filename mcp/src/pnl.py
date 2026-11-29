@@ -123,14 +123,22 @@ def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
     """Realized P&L for a Closed / Expired trade, computed from its legs.
 
     Returns ``None`` when the number cannot be derived faithfully: the trade is
-    not closed (open and Wheel/PMCC P&L depend on marks and cost basis) or it
-    has no legs. The result mirrors the fields the app reports for a trade.
+    not closed (open and Wheel/PMCC P&L depend on marks and cost basis), it has
+    no legs, or it bought shares without a recorded price. The result mirrors the fields the app reports for a trade.
     """
     if not is_closed_status(trade.get("status")):
         return None
     raw_legs = trade.get("legs")
     legs = [leg for leg in raw_legs if isinstance(leg, dict)] if isinstance(raw_legs, list) else []
     if not legs:
+        return None
+
+    # Shares saved without a price: the app infers it from the assigned put.
+    if any(
+        _leg_type(leg) == "STOCK" and not _leg_is_sell(leg)
+        and _num(leg.get("premium")) == 0 and _num(leg.get("strike")) == 0
+        for leg in legs
+    ):
         return None
 
     cash_flow = fees = debit = credit = 0.0

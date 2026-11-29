@@ -7,7 +7,7 @@ import type { LegLifecycleResult } from '@types-gl/lifecycle'
 import type { ExitReason } from '@types-gl/common'
 import { NormalizedLegInputSchema } from '@core/schema'
 import { toRiskValue } from './risk'
-import { matchAssignedPuts } from './assignment'
+import { matchAssignedPuts, priceAssignmentShares } from './assignment'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
 
@@ -266,7 +266,12 @@ export function normalizeLeg(
         externalId: externalIdValue ?? null,
         importGroupId: importGroupIdValue ?? null,
         importSource: importSourceValue ?? null,
-        schwabSymbol: parsedLeg.schwabSymbol ?? null
+        schwabSymbol: parsedLeg.schwabSymbol ?? null,
+        // Kept only when present: assignment evidence, fill time and the price marks.
+        ...(leg.isAssignment === true ? { isAssignment: true } : {}),
+        ...(typeof leg.executionTimestamp === 'string' && leg.executionTimestamp ? { executionTimestamp: leg.executionTimestamp } : {}),
+        ...(typeof leg.brokerTimeZone === 'string' && leg.brokerTimeZone ? { brokerTimeZone: leg.brokerTimeZone } : {}),
+        ...(leg.priceInferred === true ? { priceInferred: true, priceAssumed: leg.priceAssumed === true } : {})
     };
 }
 
@@ -784,9 +789,6 @@ export function determineTradeLifecycleStatus(
     // Track stock position separately (stocks don't expire)
     let stockBought = 0;
     let stockSold = 0;
-    // A BTO STOCK leg with a strike records the assignment price
-    let hasPricedStockBuy = false;
-
     legs.forEach((leg) => {
         const quantity = Math.abs(Number(leg.quantity) || 0);
         if (!quantity) {
@@ -802,8 +804,6 @@ export function determineTradeLifecycleStatus(
             const shares = quantity * stockMultiplier;
             if (orderType === 'BTO') {
                 stockBought += shares;
-                const strike = Number(leg.strike);
-                if (Number.isFinite(strike) && strike > 0) hasPricedStockBuy = true;
             } else if (orderType === 'STC') {
                 stockSold += shares;
                 hasCloseActivity = true;
@@ -872,33 +872,13 @@ export function determineTradeLifecycleStatus(
     if (stockBought > 0) {
         hasAssignmentEvent = true;
 
-        if (hasPricedStockBuy) {
-            matchAssignedPuts(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
-                .forEach((contracts, key) => {
-                    const bucket = pairMap.get(key);
-                    if (!bucket) return;
-                    bucket.shortClose += contracts;
-                    hasCloseActivity = true;
-                });
-        } else {
-            let sharesRemaining = stockBought;
-            for (const prefix of ['PUT|', 'CALL|']) {
-                if (sharesRemaining <= 0) break;
-                pairMap.forEach((bucket, key) => {
-                    if (!key.startsWith(prefix) || sharesRemaining <= 0) return;
-                    const parts = key.split('|');
-                    const multiplier = assertPositiveMultiplier(parts[3], 'lifecycle key');
-                    const unmatched = bucket.shortOpen - bucket.shortClose;
-                    if (unmatched <= 0) return;
-                    const assignedContracts = Math.min(unmatched, Math.floor(sharesRemaining / multiplier));
-                    if (assignedContracts > 0) {
-                        bucket.shortClose += assignedContracts;
-                        sharesRemaining -= assignedContracts * multiplier;
-                        hasCloseActivity = true;
-                    }
-                });
-            }
-        }
+        matchAssignedPuts(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
+            .forEach((contracts, key) => {
+                const bucket = pairMap.get(key);
+                if (!bucket) return;
+                bucket.shortClose += contracts;
+                hasCloseActivity = true;
+            });
     }
 
     if (stockBought > 0 && stockSold >= stockBought) {
@@ -1133,7 +1113,22 @@ export function enrichTradeData(
 
     enriched.underlyingType = this.normalizeUnderlyingType(trade.underlyingType, { fallback: 'Stock' });
 
-    const legSummary = this.summarizeLegs((enriched.legs as unknown[]) || []);
+    // Assignment shares saved without a price are bought at the assigned put's
+    // strike; shares nothing explains stay unpriced and are reported, not guessed.
+    const rawLegs = Array.isArray(enriched.legs) ? enriched.legs as Record<string, unknown>[] : [];
+    const normalizedLegs = rawLegs.map((leg, index) => this.normalizeLeg(leg, index));
+    const assignmentPricing = priceAssignmentShares(
+        normalizedLegs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>));
+    enriched.unpricedShareLegs = assignmentPricing.unpriced;
+    enriched.assumedShareLegs = assignmentPricing.assumed;
+    // Only the price fields are carried over, so the other raw fields survive.
+    const pricedLegs = rawLegs.map((raw, index) => {
+        const leg = assignmentPricing.legs[index];
+        if (leg === normalizedLegs[index]) return raw;
+        const { strike, premium, priceInferred, priceAssumed } = leg;
+        return { ...raw, strike, premium, priceInferred, priceAssumed };
+    });
+    const legSummary = this.summarizeLegs(pricedLegs);
 
     // A saved 'Expired' that the legs contradict (a contract is still live) is
     // dropped with its close date and reason, so everything is derived afresh.

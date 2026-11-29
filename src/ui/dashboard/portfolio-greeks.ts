@@ -9,6 +9,7 @@ import { blackScholesGreeks } from '@calculations/black-scholes.js'
 import type { Stats } from '@types-gl/stats'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { CachedQuoteEntry } from '@types-gl/integrations'
+import { matchAssignedPuts } from '@trades/assignment'
 
 type TradeRecord = Record<string, unknown>
 
@@ -16,6 +17,7 @@ export interface PortfolioGreeksContext {
   currentDate: Date
   summarizeLegs(legs: unknown[]): { legs: NormalizedLeg[] }
   getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
+  buildLegLifecycleKey(leg: Record<string, unknown>): string
   getCachedQuote(ticker: string): CachedQuoteEntry | null
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
   formatNumber(value: unknown, opts: Record<string, unknown>): string | null
@@ -65,7 +67,25 @@ export function tradeToNetLegInputs(this: PortfolioGreeksContext, trade: TradeRe
     const rawLegs = Array.isArray(trade?.legs) ? trade.legs as unknown[] : []
     if (!rawLegs.length) return []
     const summary = this.summarizeLegs(rawLegs)
-    return summary.legs.map((leg) => {
+    const keyOf = (leg: NormalizedLeg) => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>)
+    // An assigned put no longer exists (its shares are a STOCK leg): close it
+    // out so it carries no delta, theta or vega. Assignment leaves no BTC leg.
+    const assignmentCloses: NetLegInput[] = []
+    matchAssignedPuts(summary.legs, keyOf).forEach((contracts, key) => {
+        const put = summary.legs.find(leg => keyOf(leg) === key)
+        if (!put) return
+        assignmentCloses.push({
+            type: put.type,
+            strike: put.strike,
+            expirationDate: put.expirationDate || '',
+            quantity: contracts,
+            multiplier: put.multiplier,
+            action: 'BUY',
+            side: 'CLOSE',
+            premium: 0
+        })
+    })
+    return summary.legs.map((leg): NetLegInput => {
         const descriptor = this.getLegOrderDescriptor(leg as unknown as Record<string, unknown>)
         const isStock = (leg.type || '').toUpperCase() === 'STOCK'
         // STOCK legs with premium 0 store the per-share price in `strike`.
@@ -82,7 +102,7 @@ export function tradeToNetLegInputs(this: PortfolioGreeksContext, trade: TradeRe
             side: descriptor.side,
             premium
         }
-    })
+    }).concat(assignmentCloses)
 }
 
 /** Aggregates net delta/theta/vega across open + assigned positions. Returns

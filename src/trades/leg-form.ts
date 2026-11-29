@@ -438,6 +438,35 @@ export function addLegFormRow(
                     expirationField.value = '';
                 }
             }
+            // Assigned shares are bought at the put strike. Prefill it only when
+            // the form holds exactly one short-put strike; otherwise leave it to
+            // the user (the form refuses a share leg without a price).
+            const premiumField = row.querySelector('[data-leg-field="premium"]') as HTMLInputElement | null;
+            const orderField = row.querySelector('[data-leg-field="orderType"]') as HTMLSelectElement | null;
+            if (switchedType === 'STOCK' && premiumField && !premiumField.value
+                && this.normalizeLegOrderType(orderField?.value || 'BTO') === 'BTO') {
+                const container = row.parentElement;
+                const putStrikes = new Set<number>();
+                container?.querySelectorAll('.trade-leg').forEach((other) => {
+                    if (other === row) return;
+                    const field = (name: string) => (other.querySelector(`[data-leg-field="${name}"]`) as HTMLInputElement | HTMLSelectElement | null)?.value || '';
+                    const strike = Number(field('strike'));
+                    if (this.normalizeLegType(field('type')) === 'PUT'
+                        && this.normalizeLegOrderType(field('orderType')) === 'STO'
+                        && Number.isFinite(strike) && strike > 0) {
+                        putStrikes.add(strike);
+                    }
+                });
+                if (putStrikes.size === 1) {
+                    premiumField.value = String([...putStrikes][0]);
+                    premiumField.dataset.prefilled = premiumField.value;
+                }
+            }
+            // A prefilled share price must not stay behind as an option premium.
+            if (switchedType !== 'STOCK' && premiumField?.dataset.prefilled) {
+                if (premiumField.value === premiumField.dataset.prefilled) premiumField.value = '';
+                delete premiumField.dataset.prefilled;
+            }
         });
     }
 
@@ -470,6 +499,19 @@ export function addLegFormRow(
     const premiumInput = row.querySelector('[data-leg-field="premium"]') as HTMLInputElement | null;
     if (premiumInput) {
         premiumInput.value = Number.isFinite(Number(leg?.premium)) ? String(Number(leg!.premium)) : '';
+        // Once the user types, the value is theirs, even if it equals the prefill.
+        premiumInput.addEventListener('input', () => { delete premiumInput.dataset.prefilled; });
+        if (leg?.priceInferred === true) {
+            // Shown but not entered: saved as unpriced unless the user types in the field.
+            premiumInput.dataset.inferred = premiumInput.value;
+            const strikeField = row.querySelector('[data-leg-field="strike"]') as HTMLInputElement | null;
+            if (strikeField) strikeField.value = '';
+            const hint = document.createElement('span');
+            hint.className = 'form-help-text';
+            hint.textContent = 'Estimated from the assigned put and recalculated on load. Retype it to save it as the actual price.';
+            premiumInput.parentElement?.appendChild(hint);
+            premiumInput.addEventListener('input', () => { delete premiumInput.dataset.inferred; hint.remove(); });
+        }
     }
 
     const feesInput = row.querySelector('[data-leg-field="fees"]') as HTMLInputElement | null;
@@ -742,6 +784,13 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
         }
 
         const parsedLeg = parsed.data;
+        // A blank share price would book the shares at $0 unnoticed. A typed 0 is
+        // accepted (worthless sale, free shares); unpriced buys are reported.
+        if (parsedLeg.type === 'STOCK'
+            && !getFieldValue('premium').toString().trim() && !(Number(parsedLeg.strike) > 0)) {
+            errors.push(`Leg ${index + 1}: enter the price per share for the stock leg (for a put assignment, the put strike).`);
+            return;
+        }
         const multiplier = Number.isFinite(parsedLeg.multiplier)
             ? parsedLeg.multiplier as number
             : this.getDefaultMultiplierForLegType(parsedLeg.type);
@@ -756,11 +805,19 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
         if (row.dataset.isAssignment === 'true') legData.isAssignment = true;
         if (row.dataset.importSource) legData.importSource = row.dataset.importSource;
 
+        // An untouched estimate is not user data: keep the leg unpriced.
+        const premiumInput = row.querySelector('[data-leg-field="premium"]') as HTMLInputElement | null;
+        if (parsedLeg.type === 'STOCK' && premiumInput?.dataset.inferred
+            && premiumInput.value === premiumInput.dataset.inferred) {
+            legData.premium = 0;
+            legData.strike = null;
+        }
+
         // Shares have no strike. When a per-share premium is present the hidden
         // strike box is pure leftover, so drop it rather than let cost-basis math
         // pick it up - `strike` stays the documented fallback when premium is 0.
         if ((parsedLeg.type === 'STOCK' || parsedLeg.type === 'CASH')
-            && Number(parsedLeg.premium) > 0) {
+            && Number(legData.premium) > 0) {
             legData.strike = null;
         }
 

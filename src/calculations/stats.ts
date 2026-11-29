@@ -371,6 +371,18 @@ export function calculateAdvancedStats(this: StatsContext) {
     let anomalyOrphanGroups = 0;
     let anomalyCloseAfterExpiry = 0;
     const anomalyTickers = new Set<string>();
+    // A $0 share purchase in any trade, open or closed, misstates its P&L.
+    let unpricedShareLegs = 0;
+    const unpricedShareTickers = new Set<string>();
+    const assumedShareTickers = new Set<string>();
+    for (const trade of this.trades) {
+        if (Number(trade.assumedShareLegs) > 0) assumedShareTickers.add(String(trade.ticker ?? trade.id ?? '?'));
+        const unpriced = Number(trade.unpricedShareLegs) || 0;
+        if (unpriced > 0) {
+            unpricedShareLegs += unpriced;
+            unpricedShareTickers.add(String(trade.ticker ?? trade.id ?? '?'));
+        }
+    }
     for (const trade of this.trades) {
         if (this.isClosedStatus(trade.status)) continue;
         const realization = this.summarizeLegRealization(trade);
@@ -384,7 +396,10 @@ export function calculateAdvancedStats(this: StatsContext) {
     const realizationAnomalies = {
         orphanCloseGroups: anomalyOrphanGroups,
         closeAfterExpiryLegs: anomalyCloseAfterExpiry,
-        tickers: Array.from(anomalyTickers)
+        tickers: Array.from(anomalyTickers),
+        unpricedShareLegs,
+        unpricedShareTickers: Array.from(unpricedShareTickers),
+        assumedShareTickers: Array.from(assumedShareTickers)
     };
 
     // wheelAssignedPremium stays scoped to in-flight assigned wheel/PMCC
