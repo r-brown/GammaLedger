@@ -1,6 +1,7 @@
 // src/ui/charts/dashboard-charts.ts — Dashboard chart updates.
 // Uses the .call(this, …) delegation pattern.
 
+import { axisTextColor } from './chart-theme'
 import {
     disposeChartInstance,
     renderEChart,
@@ -52,7 +53,6 @@ interface MonteCarloOptions {
   simulations?: number
 }
 
-const AXIS_TEXT_COLOR = 'rgba(100, 116, 139, 0.9)';
 const GRID_LINE_COLOR = 'rgba(148, 163, 184, 0.16)';
 const PROFIT_COLOR = '#1FB8CD';
 const WARNING_COLOR = '#FFC185';
@@ -237,7 +237,7 @@ export function updateCommissionImpactChart(this: DashboardChartsContext): void 
         },
         xAxis: {
             type: 'value',
-            axisLabel: { color: AXIS_TEXT_COLOR, formatter: axisCurrencyFormatter(this.formatCurrency.bind(this)) },
+            axisLabel: { color: axisTextColor(), formatter: axisCurrencyFormatter(this.formatCurrency.bind(this)) },
             splitLine: { lineStyle: { color: GRID_LINE_COLOR } }
         },
         yAxis: {
@@ -245,7 +245,7 @@ export function updateCommissionImpactChart(this: DashboardChartsContext): void 
             data: ['Net P&L', 'Fees'],
             axisTick: { show: false },
             axisLine: { show: false },
-            axisLabel: { color: AXIS_TEXT_COLOR }
+            axisLabel: { color: axisTextColor() }
         },
         series: [{
             type: 'bar',
@@ -301,13 +301,13 @@ export function updateTimeInTradeChart(this: DashboardChartsContext): void {
             data: ['Winners', 'Losers'],
             axisTick: { show: false },
             axisLine: { show: false },
-            axisLabel: { color: AXIS_TEXT_COLOR }
+            axisLabel: { color: axisTextColor() }
         },
         yAxis: {
             type: 'value',
             min: 0,
             axisLabel: {
-                color: AXIS_TEXT_COLOR,
+                color: axisTextColor(),
                 formatter: (value: unknown) => {
                     const label = formatDayCount(value, 0);
                     return label ? `${label}d` : `${value}d`;
@@ -400,7 +400,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
         aria: { enabled: true },
         color: [lossColor, gainColor, NEUTRAL_LINE_COLOR],
         grid: { top: 16, right: 18, bottom: 42, left: 10, containLabel: true },
-        legend: { bottom: 0, textStyle: { color: AXIS_TEXT_COLOR } },
+        legend: { bottom: 0, textStyle: { color: axisTextColor() } },
         tooltip: {
             trigger: 'axis',
             formatter: (params: unknown) => {
@@ -418,13 +418,13 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
         xAxis: {
             type: 'category',
             data: labels,
-            axisLabel: { color: AXIS_TEXT_COLOR, interval: 9, hideOverlap: true },
+            axisLabel: { color: axisTextColor(), interval: 9, hideOverlap: true },
             axisTick: { show: false },
             axisLine: { lineStyle: { color: GRID_LINE_COLOR } }
         },
         yAxis: {
             type: 'value',
-            axisLabel: { color: AXIS_TEXT_COLOR, formatter: formatProjectedPercent },
+            axisLabel: { color: axisTextColor(), formatter: formatProjectedPercent },
             splitLine: { lineStyle: { color: GRID_LINE_COLOR } }
         },
         series: [
@@ -458,7 +458,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
                 markLine: {
                     silent: true,
                     symbol: 'none',
-                    label: { show: true, formatter: '0%', position: 'insideStartTop', color: AXIS_TEXT_COLOR },
+                    label: { show: true, formatter: '0%', position: 'insideStartTop', color: axisTextColor() },
                     lineStyle: { color: 'rgba(146, 149, 152, 0.85)', width: 1.5 },
                     data: [{ yAxis: 1 }]
                 }
@@ -581,7 +581,7 @@ export function updateStrategyPerformanceChart(this: DashboardChartsContext): vo
         },
         xAxis: {
             type: 'value',
-            axisLabel: { color: AXIS_TEXT_COLOR, formatter: (value: unknown) => formatCurrencyValue(value, 0) },
+            axisLabel: { color: axisTextColor(), formatter: (value: unknown) => formatCurrencyValue(value, 0) },
             splitLine: { lineStyle: { color: GRID_LINE_COLOR } }
         },
         yAxis: {
@@ -589,7 +589,7 @@ export function updateStrategyPerformanceChart(this: DashboardChartsContext): vo
             data: sortedStrategies.map(([strategy]) => strategy),
             axisTick: { show: false },
             axisLine: { show: false },
-            axisLabel: { color: AXIS_TEXT_COLOR }
+            axisLabel: { color: axisTextColor() }
         },
         series: [{
             type: 'bar',
@@ -660,7 +660,7 @@ export function updateWinRateByStrategyChart(this: DashboardChartsContext): void
     renderStoredChart(this.charts, 'winRate', root, {
         aria: { enabled: true },
         legend: validStrategies.length
-            ? { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: AXIS_TEXT_COLOR }, type: 'scroll' }
+            ? { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: axisTextColor() }, type: 'scroll' }
             : { show: false },
         tooltip: {
             formatter: (params: unknown) => {

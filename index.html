@@ -640,7 +640,7 @@
                             <div class="filter-chips" id="filter-strategy-chips"></div>
                         </div>
                         <div class="trades-filters-search">
-                            <input type="text" id="search-ticker" class="form-control" placeholder="Search ticker, strategy, or notes...">
+                            <input type="text" id="search-ticker" class="form-control" aria-label="Search trades" placeholder="Search ticker, strategy, or notes...">
                         </div>
                     </div>
                 </div>
@@ -689,7 +689,7 @@
                         </div>
                     </div>
                     <div class="credit-playbook-filter">
-                        <span class="filter-label">Time Horizon</span>
+                        <label class="filter-label" for="credit-playbook-horizon-filter">Time Horizon</label>
                         <select id="credit-playbook-horizon-filter" class="form-control">
                             <option value="all" selected>All time</option>
                             <option value="7d">Last 7 days</option>
@@ -723,7 +723,7 @@
                         <span class="credit-playbook-table-summary__detail" id="credit-playbook-refresh-detail">One position at a time · 5-minute pause after a full pass</span>
                     </div>
                     <div class="credit-playbook-refresh-control">
-                        <button type="button" class="btn btn--sm btn--secondary" id="credit-playbook-refresh-quotes" aria-label="Refresh Credit Playbook market data" title="Refresh current stock and option quotes from Schwab when connected; otherwise refresh the next underlying quote">
+                        <button type="button" class="btn btn--sm btn--secondary" id="credit-playbook-refresh-quotes" aria-label="Refresh quotes" title="Refresh current stock and option quotes from Schwab when connected; otherwise refresh the next underlying quote">
                             ↻ Refresh quotes
                         </button>
                     </div>
@@ -1145,7 +1145,7 @@
             <div class="ai-chat__body" id="ai-chat-history" aria-live="polite"></div>
             <section class="ai-chat__draft-import hidden" id="ai-draft-import" aria-live="polite"></section>
             <form class="ai-chat__form" id="ai-chat-form">
-                <input type="text" id="ai-chat-input" class="ai-chat__input" placeholder="Ask about your portfolio..." autocomplete="off" required>
+                <input type="text" id="ai-chat-input" class="ai-chat__input" aria-label="Ask the AI Coach" placeholder="Ask about your portfolio..." autocomplete="off" required>
                 <button type="button" class="btn btn--secondary ai-chat__attach" id="ai-chat-attach-image">Trade Screenshot</button>
                 <button type="submit" class="btn btn--primary ai-chat__send">Send</button>
                 <button type="button" class="btn btn--secondary ai-chat__stop" id="ai-chat-stop" hidden>Stop</button>

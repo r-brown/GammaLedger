@@ -15,6 +15,28 @@ function localReleaseBundle(): import('vite').Plugin {
 
   return {
     name: 'local-release-bundle',
+    // The single-file release inlines fonts too. The hosted build instead puts
+    // the two large libraries in their own chunks, so app releases don't
+    // re-download them.
+    config(config) {
+      if (config.base === './' || config.base === '') {
+        return { build: { assetsInlineLimit: 2_000_000 } }
+      }
+      return {
+        build: {
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                groups: [
+                  { name: 'echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/ },
+                  { name: 'ag-grid', test: /node_modules[\\/]ag-/ }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     configResolved(config) {
       base = config.base
       outDir = config.build.outDir ?? 'dist'
@@ -103,14 +125,14 @@ function localReleaseBundle(): import('vite').Plugin {
 //  - the single-file release build (base './') inlines all JS/CSS into the
 //    HTML via localReleaseBundle, which script-src 'self' would block, so it
 //    is skipped there too.
-// style-src needs 'unsafe-inline' (ECharts/AG Grid inline style attributes)
-// and fonts.googleapis.com (Inter is @import-ed from the bundled CSS).
+// style-src needs 'unsafe-inline' (ECharts/AG Grid inline style attributes).
+// Inter is self-hosted, so fonts need no third-party origin.
 // frame-ancestors is omitted — it has no effect in a <meta> policy.
 const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com", // data: — AG Grid ships its icon font as a data: URI
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:", // data: — AG Grid ships its icon font as a data: URI
   "img-src 'self' data: https://*.finnhub.io", // company logos (Finnhub profile2 `logo`)
   "connect-src 'self' https://finnhub.io https://api.schwabapi.com https://generativelanguage.googleapis.com https://openrouter.ai",
   "object-src 'none'",

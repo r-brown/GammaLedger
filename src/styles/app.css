@@ -1,6 +1,23 @@
 @import 'ag-grid-community/styles/ag-grid.css';
 @import 'ag-grid-community/styles/ag-theme-quartz.css';
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+
+/* Inter, self-hosted: no request leaves the device for fonts. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 
 :root {
   /* Primitive Color Tokens */
@@ -11,7 +28,7 @@
   --color-gray-200: rgba(245, 245, 245, 1);
   --color-gray-300: rgba(167, 169, 169, 1);
   --color-gray-400: rgba(119, 124, 124, 1);
-  --color-slate-500: rgba(98, 108, 113, 1);
+  --color-slate-500: rgba(90, 100, 105, 1);
   --color-brown-600: rgba(94, 82, 64, 1);
   --color-charcoal-700: rgba(31, 33, 33, 1);
   --color-charcoal-800: rgba(38, 40, 40, 1);
@@ -76,6 +93,7 @@
   --color-text: var(--color-slate-900);
   --color-text-secondary: var(--color-slate-500);
   --color-primary: var(--color-teal-500);
+  --color-chart-cumulative: #534ab7;
   --color-primary-hover: var(--color-teal-600);
   --color-primary-active: var(--color-teal-700);
   --color-secondary: rgba(var(--color-brown-600-rgb), 0.12);
@@ -108,7 +126,7 @@
   --color-info-rgb: 98, 108, 113;
 
   /* Typography */
-  --font-family-base: "Inter", "Roboto", "Geist", -apple-system,
+  --font-family-base: "Inter Variable", "Inter", "Roboto", "Geist", -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-family-mono: ui-monospace, SFMono-Regular, Menlo,
     Monaco, Consolas, monospace;
@@ -248,8 +266,9 @@
     --color-background: var(--color-charcoal-700);
     --color-surface: var(--color-charcoal-800);
     --color-text: var(--color-gray-200);
-    --color-text-secondary: rgba(var(--color-gray-300-rgb), 0.84);
+    --color-text-secondary: rgba(var(--color-gray-300-rgb), 1);
     --color-primary: var(--color-teal-300);
+    --color-chart-cumulative: #a9a3f5;
     --color-primary-hover: var(--color-teal-400);
     --color-primary-active: var(--color-teal-800);
     --color-secondary: rgba(var(--color-gray-400-rgb), 0.15);
@@ -354,8 +373,9 @@
   --color-background: var(--color-charcoal-700);
   --color-surface: var(--color-charcoal-800);
   --color-text: var(--color-gray-200);
-  --color-text-secondary: rgba(var(--color-gray-300-rgb), 0.84);
+  --color-text-secondary: rgba(var(--color-gray-300-rgb), 1);
   --color-primary: var(--color-teal-300);
+  --color-chart-cumulative: #a9a3f5;
   --color-primary-hover: var(--color-teal-400);
   --color-primary-active: var(--color-teal-800);
   --color-secondary: rgba(var(--color-gray-400-rgb), 0.15);
@@ -439,6 +459,7 @@
   --color-text: var(--color-slate-900);
   --color-text-secondary: var(--color-slate-500);
   --color-primary: var(--color-teal-500);
+  --color-chart-cumulative: #534ab7;
   --color-primary-hover: var(--color-teal-600);
   --color-primary-active: var(--color-teal-700);
   --color-secondary: rgba(var(--color-brown-600-rgb), 0.12);
@@ -1014,6 +1035,8 @@ select.form-control {
   font-size: var(--font-size-lg);
   line-height: 1;
   padding: 0 var(--space-4);
+  min-width: 24px;
+  min-height: 24px;
   cursor: pointer;
 }
 
@@ -1023,16 +1046,25 @@ select.form-control {
 }
 
 .announcement-banner__dot {
-  width: 8px;
-  height: 8px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  border: 0;
   background: transparent;
+  display: inline-grid;
+  place-items: center;
   cursor: pointer;
 }
 
-.announcement-banner__dot--active {
+.announcement-banner__dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.announcement-banner__dot--active::before {
   background: #fff;
 }
 
@@ -3103,7 +3135,7 @@ select.form-control {
 .pdp-signals-col { flex: 1; display: flex; flex-direction: column; min-width: 220px; }
 .pdp-news-col { flex: 0.9; display: flex; flex-direction: column; min-width: 200px; max-width: 100%; }
 
-.pdp-trade-col { flex: 1.4; display: flex; flex-direction: column; min-width: 360px; }
+.pdp-trade-col { flex: 1.4; display: flex; flex-direction: column; min-width: min(480px, 100%); }
 
 .pdp-tb-meta {
   font-size: 10px;
@@ -4821,7 +4853,7 @@ select.form-control {
 
 .trade-leg__close {
   background-color: rgba(var(--color-teal-500-rgb), 0.1);
-  color: var(--color-primary);
+  color: var(--color-primary-hover);
   border: 1px solid rgba(var(--color-teal-500-rgb), 0.3);
 }
 
@@ -4962,6 +4994,11 @@ td {
   background-color: rgba(var(--color-teal-500-rgb), 0.24);
   transform: translateY(-1px);
   outline: none;
+}
+
+.ticker-pill:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 
 .ticker-pill:active {
@@ -6380,12 +6417,15 @@ tr.position-itm.position-expiring-critical td,
 @media (max-width: 768px) {
   .sidebar {
     transform: translateX(-100%);
-    transition: transform var(--duration-normal) var(--ease-standard);
+    visibility: hidden;
+    transition: transform var(--duration-normal) var(--ease-standard), visibility 0s linear var(--duration-normal);
     z-index: 1000;
   }
 
   .sidebar.open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--duration-normal) var(--ease-standard);
   }
 
   .main-content {
@@ -7935,3 +7975,26 @@ button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-
 .metric-col button.metric-ticker::after { content: ''; position: absolute; inset: -4px -1px; } /* 25px hit area, rows keep their height */
 @media (pointer: coarse) { .metric-col button.metric-ticker::after { inset: -10px -2px; } }
 .metric-col button.metric-ticker:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+
+/* Phone chrome: keep the first figures on the first screen. */
+@media (max-width: 768px) {
+  .announcement-banner { gap: var(--space-8); padding: var(--space-6) var(--space-12); font-size: var(--font-size-xs); line-height: 1.4; }
+  .announcement-banner__dot { display: none; }
+  .app-header { padding: var(--space-10) var(--space-12); gap: var(--space-8); }
+  .header-left h1 { font-size: var(--font-size-xl); }
+  .header-left .market-status { margin-top: 0; }
+  .share-action__label, .file-management__sep { display: none; }
+  .file-management { flex-wrap: nowrap; gap: var(--space-4); max-width: 100%; }
+  .file-management .btn { padding: var(--space-6) var(--space-8); font-size: var(--font-size-xs); white-space: nowrap; }
+  .file-info { margin-top: 0; }
+  .sample-data-banner { margin: var(--space-12) var(--space-16) 0; padding: var(--space-10) var(--space-12); gap: var(--space-8); }
+  .watchlist-add-form { flex-wrap: wrap; }
+  .watchlist-add-input { flex: 1 1 180px; width: auto; min-width: 0; }
+}
+
+@media (max-width: 360px) {
+  .file-management { flex-wrap: wrap; justify-content: center; }
+}
+
+/* 24px hit area around the 14px glyph without moving the layout. */
+.external-analytics-icon { box-sizing: content-box; padding: 5px; margin: -5px; }

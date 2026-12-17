@@ -86,7 +86,11 @@ function initializeMobileNav(sidebar: Element): void {
         button.setAttribute('aria-expanded', String(open));
         button.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
     };
-    button.addEventListener('click', () => setOpen(!sidebar.classList.contains('open')));
+    button.addEventListener('click', () => {
+        const open = !sidebar.classList.contains('open');
+        setOpen(open);
+        if (open) sidebar.querySelector<HTMLElement>('.nav-item')?.focus();
+    });
     sidebar.addEventListener('click', (event) => {
         if (event.target instanceof Element && event.target.closest('.nav-item')) {
             setOpen(false);

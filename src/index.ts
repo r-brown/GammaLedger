@@ -14,6 +14,7 @@ declare global {
         showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>
     }
 }
+import { watchThemeChanges } from './ui/charts/chart-theme'
 import {
     APP_CONFIG,
     DEFAULT_GEMINI_MODEL,
@@ -635,6 +636,7 @@ class GammaLedger {
     async init() {
         try {
             this.initializeThemeControls();
+            watchThemeChanges(() => this.updateAllCharts());
             this.loadStartupBehaviorFromStorage();
             await this.loadSchwabConfigFromStorage();
             if (this.startupBehavior === 'manual') {
