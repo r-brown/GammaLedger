@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "How to Generate Monthly Income with Covered Calls: A Practical Guide"
+seo_title: "How to Generate Monthly Income with Covered Calls"
 slug: how-to-generate-monthly-income-with-covered-calls
 date: 2026-02-14
 description: "Step-by-step guide to generating consistent monthly income using covered calls, including strategy setup, trade management, and real examples."

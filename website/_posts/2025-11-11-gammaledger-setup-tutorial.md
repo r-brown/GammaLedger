@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Step-by-Step Tutorial: Setting Up and Tracking Your Options Trades with GammaLedger"
+seo_title: "GammaLedger Setup Tutorial: Track Your Options Trades"
 slug: gammaledger-setup-tutorial
 date: 2025-11-11
 description: "Complete guide to configuring GammaLedger, importing trades, and using analytics to improve your trading performance."

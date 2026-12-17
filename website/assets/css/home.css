@@ -726,3 +726,8 @@ body {
 @media (max-width: 768px) {
     .game-promo { grid-template-columns: 1fr; padding: var(--space-6); gap: var(--space-6); }
 }
+
+.faq-list { max-width: 68ch; margin: 0 auto; }
+.faq-item { padding: 1.5rem 0; border-top: 1px solid rgba(148, 163, 184, 0.2); }
+.faq-item h3 { font-size: 1.125rem; margin: 0 0 0.5rem; }
+.faq-item p { margin: 0; line-height: 1.65; color: var(--text-secondary, #cbd5e1); }

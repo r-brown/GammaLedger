@@ -1,7 +1,7 @@
 ---
 layout: default
-title: "GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely"
-description: "Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision."
+title: "GammaLedger: Free Options Trading Journal & Wheel Tracker"
+description: "Free, open-source options trading journal that runs in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account needed."
 keywords: "GammaLedger, options trading analytics, portfolio management, derivatives strategies, trade journal, fintech"
 permalink: /
 is_home: true
@@ -20,7 +20,7 @@ is_home: true
                 </div>
                 <div class="hero-metrics">
                     <div class="metric-card float-animation">
-                        <div class="metric-value">50+</div>
+                        <div class="metric-value">60+</div>
                         <div class="metric-label">Complex Strategies</div>
                     </div>
                     <div class="metric-card float-animation" style="animation-delay: 0.5s;">
@@ -55,7 +55,7 @@ is_home: true
                     <div class="feature-content">
                         <span class="feature-icon">🔒</span>
                         <h3 class="feature-title">Complete Data Privacy</h3>
-                        <p class="feature-description">Local-first architecture with IndexedDB - zero cloud storage, maximum privacy. Your trading data never leaves your device.</p>
+                        <p class="feature-description">Local-first: trades stay in your browser and in a JSON file you own. Nothing is sent out unless you turn on an optional AI or quote service.</p>
                     </div>
                 </div>
                 <div class="feature-card">
@@ -121,7 +121,7 @@ is_home: true
             </div>
             <div class="dashboard-preview">
                 <div class="dashboard-image">
-                    <img src="/assets/img/gammaledger-stage-01.jpg" alt="Options Tracker Dashboard" loading="lazy">
+                    <img src="/assets/img/gammaledger-stage-01.jpg" alt="GammaLedger options trading journal dashboard with P&amp;L and analytics" loading="lazy">
                 </div>
             </div>
         </div>
@@ -136,7 +136,7 @@ is_home: true
             </div>
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-value">50+</div>
+                    <div class="stat-value">60+</div>
                     <div class="stat-label">Strategies Supported</div>
                     <div class="stat-description">Complex trading strategies</div>
                 </div>
@@ -206,6 +206,23 @@ is_home: true
                         </ul>
                     </div>
                 </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+        <div class="container">
+            <div class="section-header">
+                <h2 class="section-title">Questions about GammaLedger</h2>
+            </div>
+            <div class="faq-list">
+                {% for item in site.data.faq %}
+                <div class="faq-item">
+                    <h3>{{ item.q }}</h3>
+                    <p>{{ item.a | escape }}</p>
+                </div>
+                {% endfor %}
             </div>
         </div>
     </section>

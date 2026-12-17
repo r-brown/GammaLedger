@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "How to Use Options Trading Analytics to Improve Your Trade Decisions"
+seo_title: "Using Options Analytics to Improve Trade Decisions"
 slug: options-analytics-trade-decisions
 date: 2025-10-26
 description: "Transform your trading with data-driven analytics including Greeks, probability analysis, and performance tracking."

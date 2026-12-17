@@ -1,9 +1,10 @@
 ---
 layout: post
 title: "Is There a Best Time of Year to Trade? The Best Six Months, Explained"
+seo_title: "Best Six Months for Stocks: What Options Traders Should Know"
 slug: best-six-months-for-stocks-options-traders
 date: 2026-08-23
-description: "Stocks have historically done better from November through April than from May through October. Here is what that pattern means, why you should be careful with it, and how to check it against your own options trades."
+description: "Stocks have historically done better from November through April. What that pattern means, why to be careful, and how to check it against your own trades."
 tags: [seasonality, market-timing, options, trade-review, gammaledger]
 image: /assets/img/gammaledger-dashboard-analytics.png
 ---

@@ -1,6 +1,7 @@
 // src/ui/charts/performance-trend.ts — Combined monthly+cumulative dual-axis chart.
 // Uses the .call(this, …) delegation pattern.
 
+import { axisTextColor, cumulativeColor } from './chart-theme'
 import { renderEChart } from './echarts.js'
 import {
     bucketKeyOf,
@@ -390,7 +391,7 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
         xAxis: {
             type: 'category',
             data: labels.length ? labels : ['No Data'],
-            axisLabel: { color: 'rgba(100, 116, 139, 0.9)', rotate: 45 },
+            axisLabel: { color: axisTextColor(), rotate: 45 },
             axisTick: { show: false }
         },
         yAxis: [
@@ -401,7 +402,7 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
                 min: leftAxis.min,
                 max: leftAxis.max,
                 nameTextStyle: { color: legendActiveColor, fontSize: 12 },
-                axisLabel: { color: 'rgba(100, 116, 139, 0.9)', formatter: (v: unknown) => fmt(v, 0) },
+                axisLabel: { color: axisTextColor(), formatter: (v: unknown) => fmt(v, 0) },
                 splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } }
             },
             {
@@ -411,7 +412,7 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
                 min: rightAxis.min,
                 max: rightAxis.max,
                 nameTextStyle: { color: legendActiveColor, fontSize: 12 },
-                axisLabel: { color: '#534AB7', formatter: (v: unknown) => fmt(v, 0) },
+                axisLabel: { color: cumulativeColor(), formatter: (v: unknown) => fmt(v, 0) },
                 splitLine: { show: false }
             }
         ],
@@ -436,8 +437,8 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
                 showSymbol: true,
                 symbolSize: 5,
                 smooth: 0.3,
-                lineStyle: { color: '#534AB7', width: 2 },
-                itemStyle: { color: '#534AB7' }
+                lineStyle: { color: cumulativeColor(), width: 2 },
+                itemStyle: { color: cumulativeColor() }
             },
             {
                 id: 'premium',

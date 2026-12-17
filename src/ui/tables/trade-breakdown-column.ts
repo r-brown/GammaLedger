@@ -162,6 +162,10 @@ export function renderTradeBreakdownColumn(
 
   const wrap = el('div', 'pdp-tb-table-wrap')
   if (rows.length > 8) wrap.classList.add('pdp-tb-table-wrap--scroll')
+  // Focusable so the arrow keys can scroll it.
+  wrap.tabIndex = 0
+  wrap.setAttribute('role', 'region')
+  wrap.setAttribute('aria-label', 'Trade legs')
 
   const table = el('table', 'pdp-tb-table')
   const thead = el('thead')

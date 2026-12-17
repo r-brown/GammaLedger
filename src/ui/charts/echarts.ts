@@ -132,7 +132,8 @@ export function renderEChart(
 
     const gammaChart = attachDestroy(chart);
     observeResize(gammaChart, target);
-    gammaChart.setOption(option, {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    gammaChart.setOption(still ? { ...option, animation: false } : option, {
         lazyUpdate: false,
         notMerge: false,
         ...opts

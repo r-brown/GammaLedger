@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Selling Premium Into the Selloff: April Options Watchlist"
+seo_title: "April Options Watchlist: Selling Premium Into the Selloff"
 slug: gammaledger-april-options-watchlist
 date: 2026-04-05
 description: "I ran a quantitative analysis across seven tickers on my radar — INTU, UBER, ADBE, CMCSA, OKTA, QLYS, and DXC..."

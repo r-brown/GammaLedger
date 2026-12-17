@@ -1,9 +1,10 @@
 ---
 layout: post
 title: "Reading the GammaLedger Dashboard: From P&L to Strategy Attribution"
+seo_title: "Options Dashboard Guide: P&L to Strategy Attribution"
 slug: dashboard-analytics-options-trading
 date: 2026-05-18
-description: "A walkthrough of GammaLedger dashboard analytics, including cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade, and Monte Carlo projection."
+description: "A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection."
 tags: [gammaledger, dashboard, analytics, pnl, options]
 image: /assets/img/gammaledger-dashboard-analytics.png
 ---

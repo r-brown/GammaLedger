@@ -1,0 +1,49 @@
+---
+layout: null
+permalink: /llms-full.txt
+---
+# GammaLedger: product reference
+
+Website: {{ "/" | absolute_url }}
+App: {{ "/app/" | absolute_url }}
+Source: https://github.com/r-brown/GammaLedger
+License: AGPLv3 (commercial license available)
+
+## What it does
+
+GammaLedger is an options trading journal for traders whose positions rarely stay simple: spreads get adjusted, puts get assigned and turn into covered calls, losing positions get rolled. It keeps each trade together from the first leg to the last.
+
+## Who it is for
+
+- Income and premium sellers: cash-secured puts, covered calls, the Wheel, PMCC, credit spreads.
+- Active options traders: spreads, condors, butterflies, calendars and custom multi-leg trades.
+- Investors using options around stock: collars, protective puts, covered calls, LEAPS.
+- Builders and quants: readable JSON database, CSV export, MCP server.
+
+## Features
+
+- Trade journal with more than 60 strategy types, multi-leg entry, pasted broker fills (Robinhood, IBKR, OCC symbols) and notes.
+- Automatic roll detection with cumulative credits, debits and break-even across the chain.
+- Wheel and PMCC tracker covering assignment, coverage and cost basis.
+- Leg-level realized P&L: premium on open legs is shown as pending until expiration or close.
+- Dashboard: active positions with days to expiration and attention flags, estimated Greeks and daily theta (Black-Scholes), collateral at risk, concentration by ticker, performance trend, win rate, strategy and ticker P&L, fees, time in trade, Monte Carlo projection.
+- Credit Playbook: accounting view of credit positions.
+- Watchlist with fundamentals, signals, news and earnings (needs a Finnhub key).
+- AI Coach (optional, bring your own Gemini or OpenRouter key, explicit consent): position review grounded in your own trades.
+- MCP server: read-only, local access to the saved database for Claude Desktop and other MCP clients.
+- Import OFX/QFX, Robinhood CSV, Charles Schwab CSV, any CSV through a column mapper, or a screenshot.
+- Export to JSON and CSV; shareable portfolio snapshot image without account details.
+
+## Requirements
+
+A modern browser. Chrome and Edge can save straight back to the same database file; other browsers download a copy.
+
+## Frequently asked questions
+{% for item in site.data.faq %}
+### {{ item.q }}
+
+{{ item.a }}
+{% endfor %}
+## Disclaimer
+
+GammaLedger is for record-keeping, education and analysis. It is not financial advice. Options involve substantial risk.

@@ -1,14 +1,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {% capture computed_title %}{% if page.full_title %}{{ page.full_title }}{% elsif page.layout == 'post' %}{{ page.title }} - GammaLedger Blog{% elsif page.url == '/' %}{{ page.title | default: site.title }}{% elsif page.title %}{{ page.title }} - GammaLedger{% else %}{{ site.title }}{% endif %}{% endcapture %}
+    {% capture computed_title %}{% assign with_brand = page.title | append: ' - GammaLedger' %}{% if page.full_title %}{{ page.full_title }}{% elsif page.seo_title %}{{ page.seo_title }}{% elsif page.layout == 'post' and with_brand.size > 65 %}{{ page.title }}{% elsif page.layout == 'post' %}{{ with_brand }}{% elsif page.url == '/' %}{{ page.title | default: site.title }}{% elsif page.title %}{{ page.title }} - GammaLedger{% else %}{{ site.title }}{% endif %}{% endcapture %}
     <title>{{ computed_title | strip }}</title>
     <meta name="description" content="{{ page.description | default: site.description }}">
     {% if page.keywords %}<meta name="keywords" content="{{ page.keywords }}">{% endif %}
     <meta name="author" content="{{ site.author }}">
     <meta name="copyright" content="GammaLedger">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta name="robots" content="{{ page.robots | default: 'index, follow' }}">
+    <meta name="robots" content="{{ page.robots | default: 'index, follow, max-image-preview:large, max-snippet:-1' }}">
     <link rel="canonical" href="{{ page.url | absolute_url }}">
     <!-- Open Graph -->
     <meta property="og:type" content="{% if page.layout == 'post' %}article{% else %}website{% endif %}">
@@ -28,6 +28,8 @@
     <meta name="twitter:description" content="{{ page.description | default: site.description }}">
     <meta name="twitter:image" content="{{ page.image | default: '/assets/img/gammaledger-stage-01.jpg' | absolute_url }}">
     <meta name="theme-color" content="#0a0b1a">
+    {% feed_meta %}
+    {% include jsonld.html %}
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

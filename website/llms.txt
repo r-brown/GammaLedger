@@ -1,0 +1,35 @@
+---
+layout: null
+permalink: /llms.txt
+---
+# GammaLedger
+
+> Free, open-source (AGPLv3) options trading journal and analytics dashboard that runs entirely in the browser. It tracks multi-leg trades, rolls, assignments, the Wheel and PMCC with leg-level realized P&L. No account and no GammaLedger server.
+
+Key facts:
+
+- Trade data stays in browser local storage and in a JSON file the user saves. Only optional services the user turns on (AI Coach, market quotes) send data out.
+- More than 60 options strategy types, plus custom multi-leg trades.
+- Imports OFX/QFX, Robinhood CSV, Charles Schwab CSV, other CSV files through a column mapper, pasted fills and broker screenshots.
+- Equity, ETF and index options. Stand-alone stock trading, futures and crypto options are not supported.
+- It is a record-keeping and analysis tool, not financial advice.
+
+## Product
+
+- [Web app]({{ "/app/" | absolute_url }}): opens with sample data, no sign-up
+- [Product details and FAQ]({{ "/llms-full.txt" | absolute_url }}): features, import formats, privacy, limits
+- [Source code](https://github.com/r-brown/GammaLedger)
+- [Documentation](https://github.com/r-brown/GammaLedger/wiki)
+- [Offline download](https://github.com/r-brown/GammaLedger/releases)
+- [MCP server](https://github.com/r-brown/GammaLedger/blob/main/mcp/README.md): read-only local access for AI assistants (PyPI: gammaledger-mcp)
+
+## Guides
+{% assign posts = site.posts | sort: "date" | reverse %}{% for post in posts %}
+- [{{ post.title }}]({{ post.url | absolute_url }}): {{ post.description }}{% endfor %}
+
+## Optional
+
+- [Keep the Economy Afloat]({{ "/keep-the-economy-afloat/" | absolute_url }}): free macroeconomics browser game
+- [Privacy Policy]({{ "/privacy.html" | absolute_url }})
+- [Terms of Service]({{ "/terms.html" | absolute_url }})
+- [Risk Disclaimer]({{ "/disclaimer.html" | absolute_url }})

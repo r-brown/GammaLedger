@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "The Credit Playbook: Reviewing Premium-Selling Trades in GammaLedger"
+seo_title: "Credit Playbook: Reviewing Premium-Selling Trades"
 slug: credit-playbook-premium-selling
 date: 2026-05-27
 description: "How GammaLedger's Credit Playbook helps premium sellers compare credit trades, spreads, risk per contract, time horizons, and closed outcomes."

@@ -3,6 +3,7 @@ layout: null
 permalink: /sitemap.xml
 ---
 <?xml version="1.0" encoding="UTF-8"?>
+{% assign latest = site.posts | map: "date" | sort | last | date: "%Y-%m-%d" %}
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml"
@@ -10,13 +11,13 @@ permalink: /sitemap.xml
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>{{ "/" | absolute_url }}</loc>
-    <lastmod>2026-05-16</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>{{ "/blog/" | absolute_url }}</loc>
-    <lastmod>2026-05-16</lastmod>
+    <lastmod>{{ latest }}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -34,7 +35,7 @@ permalink: /sitemap.xml
   </url>
   <url>
     <loc>{{ "/privacy.html" | absolute_url }}</loc>
-    <lastmod>2026-05-16</lastmod>
+    <lastmod>2026-10-16</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
@@ -46,7 +47,7 @@ permalink: /sitemap.xml
   </url>
   <url>
     <loc>{{ "/app/" | absolute_url }}</loc>
-    <lastmod>2026-05-16</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -54,7 +55,7 @@ permalink: /sitemap.xml
   {% for post in sitemap_posts %}
   <url>
     <loc>{{ post.url | absolute_url }}</loc>
-    <lastmod>{{ post.date | date: "%Y-%m-%d" }}</lastmod>
+    <lastmod>{{ post.last_modified_at | default: post.date | date: "%Y-%m-%d" }}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

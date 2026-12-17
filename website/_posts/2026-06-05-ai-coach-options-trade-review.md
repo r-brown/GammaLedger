@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Using the AI Coach for Options Portfolio Review"
+seo_title: "Using an AI Coach for Options Portfolio Review"
 slug: ai-coach-options-trade-review
 date: 2026-06-05
 description: "How GammaLedger's optional AI Coach works with Gemini-compatible models, portfolio context, quick prompts, consent, and screenshot trade extraction."
