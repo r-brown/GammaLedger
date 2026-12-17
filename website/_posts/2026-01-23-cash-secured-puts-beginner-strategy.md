@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Cash-Secured Puts Beginner Strategy: Get Paid to Buy Stocks at a Discount"
+seo_title: "Cash-Secured Puts for Beginners: Get Paid to Buy Stocks"
 slug: cash-secured-puts-beginner-strategy
 date: 2026-01-23
 description: "What if you could earn income from a stock you don't even own yet — and only buy it if the price drops to exactly what you wanted to pay?"

@@ -4,12 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely</title>
+    <title>GammaLedger App: Free Options Trading Journal & Tracker</title>
     <!-- Security Headers (Content-Security-Policy is injected at build time — see injectCsp in vite.config.ts) -->
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <meta http-equiv="X-XSS-Protection" content="1; mode=block">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta name="description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <meta name="description" content="Free options trading journal in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account; trades stay on your device.">
     <meta name="keywords" content="GammaLedger, options analytics, options trading journal, portfolio tracker, derivatives analytics, options strategy management">
     <meta name="author" content="GammaLedger Contributors">
     <meta name="copyright" content="GammaLedger">
@@ -18,21 +18,21 @@
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="GammaLedger">
-    <meta property="og:title" content="GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely">
-    <meta property="og:description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <meta property="og:title" content="GammaLedger App: Free Options Trading Journal & Tracker">
+    <meta property="og:description" content="Free options trading journal in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account; trades stay on your device.">
     <meta property="og:url" content="https://gammaledger.com/app/">
-    <meta property="og:image" content="https://raw.githubusercontent.com/r-brown/GammaLedger/refs/heads/main/assets/images/gammaledger-stage-01.jpg">
+    <meta property="og:image" content="https://gammaledger.com/assets/img/gammaledger-stage-01.jpg">
     <meta property="og:image:alt" content="GammaLedger options analytics dashboard">
     <meta property="og:locale" content="en_US">
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely">
-    <meta name="twitter:description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
-    <meta name="twitter:image" content="https://raw.githubusercontent.com/r-brown/GammaLedger/refs/heads/main/assets/images/gammaledger-stage-01.jpg">
+    <meta name="twitter:title" content="GammaLedger App: Free Options Trading Journal & Tracker">
+    <meta name="twitter:description" content="Free options trading journal in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account; trades stay on your device.">
+    <meta name="twitter:image" content="https://gammaledger.com/assets/img/gammaledger-stage-01.jpg">
     <meta name="twitter:image:alt" content="GammaLedger options analytics dashboard">
     <!-- Dublin Core -->
-    <meta name="DC.Title" content="GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely">
-    <meta name="DC.Description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <meta name="DC.Title" content="GammaLedger App: Free Options Trading Journal & Tracker">
+    <meta name="DC.Description" content="Free options trading journal in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account; trades stay on your device.">
     <meta name="DC.Subject" content="GammaLedger, options analytics, options trading journal, portfolio tracker, derivatives analytics, options strategy management">
     <meta name="DC.Creator" content="GammaLedger Contributors">
     <meta name="DC.Publisher" content="GammaLedger">
@@ -40,6 +40,20 @@
     <meta name="DC.Format" content="text/html">
     <meta name="DC.Language" content="en">
     <meta name="DC.Date" content="2025-10-23">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "GammaLedger",
+      "url": "https://gammaledger.com/app/",
+      "description": "Free, open-source options trading journal and analytics dashboard that runs in the browser.",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any (web browser)",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "publisher": { "@type": "Organization", "name": "GammaLedger", "url": "https://gammaledger.com/" }
+    }
+    </script>
     <link rel="stylesheet" href="/src/styles/app.css">
     <link rel="icon" type="image/png" href="%BASE_URL%gammaledger-logo-16x16.png">
     <link rel="icon" type="image/png" sizes="16x16" href="%BASE_URL%gammaledger-logo-16x16.png">
@@ -48,6 +62,9 @@
 </head>
 
 <body>
+    <noscript>
+        <p>GammaLedger is a free, open-source options trading journal that runs in your browser and needs JavaScript. <a href="https://gammaledger.com/">Read about it</a> or <a href="https://github.com/r-brown/GammaLedger">view the source</a>.</p>
+    </noscript>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Announcement banner — rendered by src/ui/announcement.ts -->
     <div id="announcement-banner"></div>

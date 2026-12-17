@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Essential Options Trading Strategies for 2025: A Beginner's Guide"
+seo_title: "Essential Options Strategies for 2025: Beginner's Guide"
 slug: essential-options-strategies-2025
 date: 2025-10-22
 description: "Comprehensive guide to fundamental options strategies including covered calls, cash-secured puts, spreads, and risk management."

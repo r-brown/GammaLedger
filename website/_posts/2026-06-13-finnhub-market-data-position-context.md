@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Adding Market Context with Finnhub: Quotes, Earnings, News, and Position Detail"
+seo_title: "Finnhub Market Data: Quotes, Earnings and News in Context"
 slug: finnhub-market-data-position-context
 date: 2026-06-13
 description: "How GammaLedger uses optional Finnhub integration to enrich position review with quotes, company data, earnings, news, recommendations, and risk context."

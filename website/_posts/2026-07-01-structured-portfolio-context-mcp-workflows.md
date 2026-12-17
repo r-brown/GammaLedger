@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Structured Portfolio Context: Using GammaLedger Data in Advanced Workflows"
+seo_title: "Options Portfolio Data for AI and MCP Workflows"
 slug: structured-portfolio-context-mcp-workflows
 date: 2026-07-01
 description: "How GammaLedger's structured analytics context supports deeper portfolio review, AI-assisted analysis, and external workflows without giving up local control."

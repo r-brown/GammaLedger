@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Tracking Multi-Leg Options Trades Without Losing the Story"
+seo_title: "Tracking Multi-Leg Options Trades Without Losing the Story"
 slug: multi-leg-options-tracking-gammaledger
 date: 2026-05-01
 description: "How GammaLedger models option legs, cash flows, rolls, closes, stock assignments, and cash settlement inside one coherent trade record."

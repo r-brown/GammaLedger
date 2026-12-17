@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Poor Man's Covered Call Guide: Income Strategies for Small Accounts"
+seo_title: "Poor Man's Covered Call (PMCC): Small Account Guide"
 slug: poor-mans-covered-call-guide
 date: 2025-12-09
 description: "Generate covered call income with 70-80% less capital using LEAPS options. Complete guide to PMCC strategy for traders with smaller accounts."

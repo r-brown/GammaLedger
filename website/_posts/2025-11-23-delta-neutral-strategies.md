@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Using Delta Neutral Strategies to Balance Your Options Portfolio"
+seo_title: "Delta Neutral Strategies for Your Options Portfolio"
 slug: delta-neutral-strategies
 date: 2025-11-23
 description: "Master delta neutral trading techniques to profit from time decay and volatility while removing directional market risk."

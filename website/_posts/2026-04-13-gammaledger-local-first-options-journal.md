@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "GammaLedger's Local-First Options Journal: Private by Default"
+seo_title: "A Local-First, Private Options Trading Journal"
 slug: gammaledger-local-first-options-journal
 date: 2026-04-13
 description: "How GammaLedger keeps options trade tracking local, private, portable, and practical for active traders."

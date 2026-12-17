@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "The Complete Wheel Strategy Guide: From Theory to Execution"
+seo_title: "The Complete Wheel Strategy Guide: Theory to Execution"
 slug: complete-wheel-strategy-guide
 date: 2025-12-01
 description: "Comprehensive guide to mastering the Wheel Strategy including stock selection, position sizing, recovery playbook, and real trade examples."

@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Real-World Case Studies: Successful Options Trades Using Analytics and GammaLedger Tools"
+seo_title: "Options Trade Case Studies: Setup to Execution"
 slug: case-studies-successful-trades
 date: 2025-11-27
 description: "Detailed analysis of successful options trades showing complete process from setup to execution using GammaLedger analytics."

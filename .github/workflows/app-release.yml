@@ -269,9 +269,8 @@ jobs:
 
           touch _gh_pages/.nojekyll
 
-          if [ -f dist/404.html ]; then
-            cp dist/404.html _gh_pages/404.html
-          fi
+          # The root 404.html belongs to the website deploy. Copying the app there
+          # served the whole app for every missing URL on the site.
 
           # Always write CNAME from the canonical copy in the repo
           cp CNAME _gh_pages/CNAME

@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Importing Broker Trades: OFX, Robinhood CSV, and AI Screenshot Drafts"
+seo_title: "Import Broker Trades: OFX, Robinhood CSV, Screenshots"
 slug: import-broker-trades-ofx-robinhood-ai-screenshots
 date: 2026-04-22
 description: "A practical look at GammaLedger's import workflow, review queue, merge tools, split-fill handling, and AI screenshot extraction."

@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Wheel and PMCC Tracking: Following the Full Lifecycle"
+seo_title: "Wheel and PMCC Tracking Across the Full Lifecycle"
 slug: wheel-pmcc-lifecycle-tracking
 date: 2026-05-09
 description: "How GammaLedger tracks assignments, covered-call coverage, rolls, cost basis, and long-call coverage for Wheel and PMCC traders."

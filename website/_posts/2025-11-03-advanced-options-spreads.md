@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Advanced Options Spreads: Iron Condors, Butterflies, and Calendar Spreads Explained"
+seo_title: "Iron Condors, Butterflies and Calendar Spreads Explained"
 slug: advanced-options-spreads
 date: 2025-11-03
 description: "Master sophisticated spread strategies for consistent income generation with defined risk and high probability of success."

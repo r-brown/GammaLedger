@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Export, Backup, and Share: Keeping Your Options Portfolio Portable"
+seo_title: "Export, Back Up and Share Your Options Portfolio"
 slug: export-backup-share-options-portfolio
 date: 2026-06-22
 description: "How GammaLedger supports local JSON backups, CSV export, portfolio snapshot sharing, and privacy-conscious reporting workflows."

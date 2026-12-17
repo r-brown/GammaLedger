@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Cash-Secured Puts vs Covered Calls: Complete Strategy Comparison"
+seo_title: "Cash-Secured Puts vs Covered Calls: Strategy Comparison"
 slug: cash-secured-puts-vs-covered-calls
 date: 2025-12-05
 description: "In-depth comparison of CSPs and covered calls with real examples, profit calculations, and guidance on when to use each strategy."

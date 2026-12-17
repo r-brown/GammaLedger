@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "The Role of Time Decay and Volatility in Options Pricing and Strategy"
+seo_title: "Time Decay and Volatility in Options Pricing"
 slug: time-decay-volatility-pricing
 date: 2025-11-19
 description: "Understand how theta and vega drive options pricing and learn to profit from these invisible market forces."
