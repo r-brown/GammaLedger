@@ -4,29 +4,80 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <title>GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely</title>
-    <meta name="description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <title>GammaLedger: Free Options Trading Journal & Wheel Tracker</title>
+    <meta name="description" content="Free, open-source options trading journal that runs in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account needed.">
     <meta name="keywords" content="GammaLedger, options trading analytics, portfolio management, derivatives strategies, trade journal, fintech">
     <meta name="author" content="GammaLedger Contributors">
     <meta name="copyright" content="GammaLedger">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
     <link rel="canonical" href="https://gammaledger.com/">
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="GammaLedger">
-    <meta property="og:title" content="GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely">
-    <meta property="og:description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <meta property="og:title" content="GammaLedger: Free Options Trading Journal & Wheel Tracker">
+    <meta property="og:description" content="Free, open-source options trading journal that runs in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account needed.">
     <meta property="og:url" content="https://gammaledger.com/">
     <meta property="og:image" content="https://gammaledger.com/assets/img/gammaledger-stage-01.jpg">
     <meta property="og:locale" content="en_US">
     
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="GammaLedger – Analyze, Track & Visualize Your Options Portfolio Securely">
-    <meta name="twitter:description" content="Powerful analytics for smarter options trading — track performance, analyze strategies, and optimize every trade with professional precision.">
+    <meta name="twitter:title" content="GammaLedger: Free Options Trading Journal & Wheel Tracker">
+    <meta name="twitter:description" content="Free, open-source options trading journal that runs in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account needed.">
     <meta name="twitter:image" content="https://gammaledger.com/assets/img/gammaledger-stage-01.jpg">
     <meta name="theme-color" content="#0a0b1a">
+    <link type="application/atom+xml" rel="alternate" href="https://gammaledger.com/feed.xml" title="GammaLedger" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://gammaledger.com/#organization",
+      "name": "GammaLedger",
+      "url": "https://gammaledger.com/",
+      "logo": "https://gammaledger.com/assets/img/gammaledger-logo-64x64.png",
+      "sameAs": ["https://github.com/r-brown/GammaLedger", "https://x.com/GammaLedger", "https://www.reddit.com/r/GammaLedger/"]
+    },
+    {
+      "@type": "WebSite",
+      "name": "GammaLedger",
+      "url": "https://gammaledger.com/",
+      "publisher": { "@id": "https://gammaledger.com/#organization" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "GammaLedger",
+      "description": "Free, open-source options trading journal that runs in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account needed.",
+      "url": "https://gammaledger.com/app/",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any (web browser)",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "screenshot": "https://gammaledger.com/assets/img/gammaledger-stage-01.jpg",
+      "featureList": ["Options trade journal", "Roll and assignment tracking", "Wheel and PMCC tracking", "Leg-level realized P&L", "Broker import (OFX, Robinhood, Schwab, CSV)", "Portfolio analytics"],
+      "publisher": { "@id": "https://gammaledger.com/#organization" }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is GammaLedger?", "acceptedAnswer": { "@type": "Answer", "text": "GammaLedger is a free, open-source options trading journal and analytics dashboard that runs in your browser. It keeps each trade together from the first leg to the last, including rolls, adjustments and assignments, so realized P&L, break-even and win rate reflect the whole trade." } },
+        { "@type": "Question", "name": "Is my trading data private?", "acceptedAnswer": { "@type": "Answer", "text": "Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server and no account. Trade data leaves your device only through optional services you turn on: the AI Coach (Gemini or OpenRouter) and market quotes (Finnhub or Schwab)." } },
+        { "@type": "Question", "name": "Is GammaLedger free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. It is free and open source under the AGPLv3 license, with no paid tier or subscription. A commercial license is available for proprietary use." } },
+        { "@type": "Question", "name": "Which brokers can I import from?", "acceptedAnswer": { "@type": "Answer", "text": "OFX or QFX activity exports from most brokers, Robinhood and Charles Schwab CSV files, any other CSV through a column mapper, pasted fills, and screenshots read by the optional AI Coach." } },
+        { "@type": "Question", "name": "Does it track the Wheel strategy and PMCCs?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Wheel and PMCC tracker follows each position through open, rolled, assigned and closed, shows premium collected next to premium actually earned, and calculates the break-even after every roll." } },
+        { "@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": { "@type": "Answer", "text": "No. Journaling, imports, lifecycle tracking and analytics work without one. Keys are only needed for the AI Coach and live market data." } },
+        { "@type": "Question", "name": "Can I use it offline?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Download the release ZIP from GitHub, unzip it and open index.html. It is the same app as a single file." } },
+        { "@type": "Question", "name": "Does it support stocks, futures or crypto options?", "acceptedAnswer": { "@type": "Answer", "text": "It is built for equity, ETF and index options. Shares are tracked when they come from assignment or form part of a strategy such as a covered call or collar. Stand-alone stock trading, futures and crypto options are not supported." } },
+        { "@type": "Question", "name": "Is the AI Coach financial advice?", "acceptedAnswer": { "@type": "Answer", "text": "No. It analyzes your positions and explains what it sees. Decisions are yours." } }
+      ]
+    }
+  ]
+}
+</script>
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,7 +127,7 @@
                 </div>
                 <div class="hero-metrics">
                     <div class="metric-card float-animation">
-                        <div class="metric-value">50+</div>
+                        <div class="metric-value">60+</div>
                         <div class="metric-label">Complex Strategies</div>
                     </div>
                     <div class="metric-card float-animation" style="animation-delay: 0.5s;">
@@ -111,7 +162,7 @@
                     <div class="feature-content">
                         <span class="feature-icon">🔒</span>
                         <h3 class="feature-title">Complete Data Privacy</h3>
-                        <p class="feature-description">Local-first architecture with IndexedDB - zero cloud storage, maximum privacy. Your trading data never leaves your device.</p>
+                        <p class="feature-description">Local-first: trades stay in your browser and in a JSON file you own. Nothing is sent out unless you turn on an optional AI or quote service.</p>
                     </div>
                 </div>
                 <div class="feature-card">
@@ -177,7 +228,7 @@
             </div>
             <div class="dashboard-preview">
                 <div class="dashboard-image">
-                    <img src="/assets/img/gammaledger-stage-01.jpg" alt="Options Tracker Dashboard" loading="lazy">
+                    <img src="/assets/img/gammaledger-stage-01.jpg" alt="GammaLedger options trading journal dashboard with P&amp;L and analytics" loading="lazy">
                 </div>
             </div>
         </div>
@@ -192,7 +243,7 @@
             </div>
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-value">50+</div>
+                    <div class="stat-value">60+</div>
                     <div class="stat-label">Strategies Supported</div>
                     <div class="stat-description">Complex trading strategies</div>
                 </div>
@@ -262,6 +313,63 @@
                         </ul>
                     </div>
                 </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+        <div class="container">
+            <div class="section-header">
+                <h2 class="section-title">Questions about GammaLedger</h2>
+            </div>
+            <div class="faq-list">
+                
+                <div class="faq-item">
+                    <h3>What is GammaLedger?</h3>
+                    <p>GammaLedger is a free, open-source options trading journal and analytics dashboard that runs in your browser. It keeps each trade together from the first leg to the last, including rolls, adjustments and assignments, so realized P&amp;L, break-even and win rate reflect the whole trade.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Is my trading data private?</h3>
+                    <p>Trades are stored in your browser&#39;s local storage and in the JSON file you save. There is no GammaLedger server and no account. Trade data leaves your device only through optional services you turn on: the AI Coach (Gemini or OpenRouter) and market quotes (Finnhub or Schwab).</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Is GammaLedger free?</h3>
+                    <p>Yes. It is free and open source under the AGPLv3 license, with no paid tier or subscription. A commercial license is available for proprietary use.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Which brokers can I import from?</h3>
+                    <p>OFX or QFX activity exports from most brokers, Robinhood and Charles Schwab CSV files, any other CSV through a column mapper, pasted fills, and screenshots read by the optional AI Coach.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Does it track the Wheel strategy and PMCCs?</h3>
+                    <p>Yes. The Wheel and PMCC tracker follows each position through open, rolled, assigned and closed, shows premium collected next to premium actually earned, and calculates the break-even after every roll.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Do I need an API key?</h3>
+                    <p>No. Journaling, imports, lifecycle tracking and analytics work without one. Keys are only needed for the AI Coach and live market data.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Can I use it offline?</h3>
+                    <p>Yes. Download the release ZIP from GitHub, unzip it and open index.html. It is the same app as a single file.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Does it support stocks, futures or crypto options?</h3>
+                    <p>It is built for equity, ETF and index options. Shares are tracked when they come from assignment or form part of a strategy such as a covered call or collar. Stand-alone stock trading, futures and crypto options are not supported.</p>
+                </div>
+                
+                <div class="faq-item">
+                    <h3>Is the AI Coach financial advice?</h3>
+                    <p>No. It analyzes your positions and explains what it sees. Decisions are yours.</p>
+                </div>
+                
             </div>
         </div>
     </section>

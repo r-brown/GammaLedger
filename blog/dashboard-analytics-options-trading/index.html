@@ -4,19 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <title>Reading the GammaLedger Dashboard: From P&L to Strategy Attribution - GammaLedger Blog</title>
-    <meta name="description" content="A walkthrough of GammaLedger dashboard analytics, including cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade, and Monte Carlo projection.">
+    <title>Options Dashboard Guide: P&L to Strategy Attribution</title>
+    <meta name="description" content="A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection.">
     
     <meta name="author" content="GammaLedger Contributors">
     <meta name="copyright" content="GammaLedger">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
     <link rel="canonical" href="https://gammaledger.com/blog/dashboard-analytics-options-trading/">
     <!-- Open Graph -->
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="GammaLedger">
-    <meta property="og:title" content="Reading the GammaLedger Dashboard: From P&L to Strategy Attribution - GammaLedger Blog">
-    <meta property="og:description" content="A walkthrough of GammaLedger dashboard analytics, including cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade, and Monte Carlo projection.">
+    <meta property="og:title" content="Options Dashboard Guide: P&L to Strategy Attribution">
+    <meta property="og:description" content="A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection.">
     <meta property="og:url" content="https://gammaledger.com/blog/dashboard-analytics-options-trading/">
     <meta property="og:image" content="https://gammaledger.com/assets/img/gammaledger-dashboard-analytics.png">
     <meta property="og:locale" content="en_US">
@@ -26,10 +26,46 @@
     
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Reading the GammaLedger Dashboard: From P&L to Strategy Attribution - GammaLedger Blog">
-    <meta name="twitter:description" content="A walkthrough of GammaLedger dashboard analytics, including cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade, and Monte Carlo projection.">
+    <meta name="twitter:title" content="Options Dashboard Guide: P&L to Strategy Attribution">
+    <meta name="twitter:description" content="A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection.">
     <meta name="twitter:image" content="https://gammaledger.com/assets/img/gammaledger-dashboard-analytics.png">
     <meta name="theme-color" content="#0a0b1a">
+    <link type="application/atom+xml" rel="alternate" href="https://gammaledger.com/feed.xml" title="GammaLedger" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://gammaledger.com/#organization",
+      "name": "GammaLedger",
+      "url": "https://gammaledger.com/",
+      "logo": "https://gammaledger.com/assets/img/gammaledger-logo-64x64.png",
+      "sameAs": ["https://github.com/r-brown/GammaLedger", "https://x.com/GammaLedger", "https://www.reddit.com/r/GammaLedger/"]
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "Reading the GammaLedger Dashboard: From P&L to Strategy Attribution",
+      "description": "A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection.",
+      "image": "https://gammaledger.com/assets/img/gammaledger-dashboard-analytics.png",
+      "datePublished": "2026-05-18T00:00:00+00:00",
+      "dateModified": "2026-05-18T00:00:00+00:00",
+      "author": { "@type": "Organization", "name": "GammaLedger" },
+      "publisher": { "@id": "https://gammaledger.com/#organization" },
+      "mainEntityOfPage": "https://gammaledger.com/blog/dashboard-analytics-options-trading/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://gammaledger.com/" },
+        { "@type": "ListItem", "position": 2, "name": "Blog", "item": "https://gammaledger.com/blog/" },
+        { "@type": "ListItem", "position": 3, "name": "Reading the GammaLedger Dashboard: From P&L to Strategy Attribution" }
+      ]
+    }
+  ]
+}
+</script>
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

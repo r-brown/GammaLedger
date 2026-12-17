@@ -1,0 +1,77 @@
+# GammaLedger: product reference
+
+Website: https://gammaledger.com/
+App: https://gammaledger.com/app/
+Source: https://github.com/r-brown/GammaLedger
+License: AGPLv3 (commercial license available)
+
+## What it does
+
+GammaLedger is an options trading journal for traders whose positions rarely stay simple: spreads get adjusted, puts get assigned and turn into covered calls, losing positions get rolled. It keeps each trade together from the first leg to the last.
+
+## Who it is for
+
+- Income and premium sellers: cash-secured puts, covered calls, the Wheel, PMCC, credit spreads.
+- Active options traders: spreads, condors, butterflies, calendars and custom multi-leg trades.
+- Investors using options around stock: collars, protective puts, covered calls, LEAPS.
+- Builders and quants: readable JSON database, CSV export, MCP server.
+
+## Features
+
+- Trade journal with more than 60 strategy types, multi-leg entry, pasted broker fills (Robinhood, IBKR, OCC symbols) and notes.
+- Automatic roll detection with cumulative credits, debits and break-even across the chain.
+- Wheel and PMCC tracker covering assignment, coverage and cost basis.
+- Leg-level realized P&L: premium on open legs is shown as pending until expiration or close.
+- Dashboard: active positions with days to expiration and attention flags, estimated Greeks and daily theta (Black-Scholes), collateral at risk, concentration by ticker, performance trend, win rate, strategy and ticker P&L, fees, time in trade, Monte Carlo projection.
+- Credit Playbook: accounting view of credit positions.
+- Watchlist with fundamentals, signals, news and earnings (needs a Finnhub key).
+- AI Coach (optional, bring your own Gemini or OpenRouter key, explicit consent): position review grounded in your own trades.
+- MCP server: read-only, local access to the saved database for Claude Desktop and other MCP clients.
+- Import OFX/QFX, Robinhood CSV, Charles Schwab CSV, any CSV through a column mapper, or a screenshot.
+- Export to JSON and CSV; shareable portfolio snapshot image without account details.
+
+## Requirements
+
+A modern browser. Chrome and Edge can save straight back to the same database file; other browsers download a copy.
+
+## Frequently asked questions
+
+### What is GammaLedger?
+
+GammaLedger is a free, open-source options trading journal and analytics dashboard that runs in your browser. It keeps each trade together from the first leg to the last, including rolls, adjustments and assignments, so realized P&L, break-even and win rate reflect the whole trade.
+
+### Is my trading data private?
+
+Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server and no account. Trade data leaves your device only through optional services you turn on: the AI Coach (Gemini or OpenRouter) and market quotes (Finnhub or Schwab).
+
+### Is GammaLedger free?
+
+Yes. It is free and open source under the AGPLv3 license, with no paid tier or subscription. A commercial license is available for proprietary use.
+
+### Which brokers can I import from?
+
+OFX or QFX activity exports from most brokers, Robinhood and Charles Schwab CSV files, any other CSV through a column mapper, pasted fills, and screenshots read by the optional AI Coach.
+
+### Does it track the Wheel strategy and PMCCs?
+
+Yes. The Wheel and PMCC tracker follows each position through open, rolled, assigned and closed, shows premium collected next to premium actually earned, and calculates the break-even after every roll.
+
+### Do I need an API key?
+
+No. Journaling, imports, lifecycle tracking and analytics work without one. Keys are only needed for the AI Coach and live market data.
+
+### Can I use it offline?
+
+Yes. Download the release ZIP from GitHub, unzip it and open index.html. It is the same app as a single file.
+
+### Does it support stocks, futures or crypto options?
+
+It is built for equity, ETF and index options. Shares are tracked when they come from assignment or form part of a strategy such as a covered call or collar. Stand-alone stock trading, futures and crypto options are not supported.
+
+### Is the AI Coach financial advice?
+
+No. It analyzes your positions and explains what it sees. Decisions are yours.
+
+## Disclaimer
+
+GammaLedger is for record-keeping, education and analysis. It is not financial advice. Options involve substantial risk.

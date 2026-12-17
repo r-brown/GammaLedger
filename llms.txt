@@ -1,0 +1,68 @@
+# GammaLedger
+
+> Free, open-source (AGPLv3) options trading journal and analytics dashboard that runs entirely in the browser. It tracks multi-leg trades, rolls, assignments, the Wheel and PMCC with leg-level realized P&L. No account and no GammaLedger server.
+
+Key facts:
+
+- Trade data stays in browser local storage and in a JSON file the user saves. Only optional services the user turns on (AI Coach, market quotes) send data out.
+- More than 60 options strategy types, plus custom multi-leg trades.
+- Imports OFX/QFX, Robinhood CSV, Charles Schwab CSV, other CSV files through a column mapper, pasted fills and broker screenshots.
+- Equity, ETF and index options. Stand-alone stock trading, futures and crypto options are not supported.
+- It is a record-keeping and analysis tool, not financial advice.
+
+## Product
+
+- [Web app](https://gammaledger.com/app/): opens with sample data, no sign-up
+- [Product details and FAQ](https://gammaledger.com/llms-full.txt): features, import formats, privacy, limits
+- [Source code](https://github.com/r-brown/GammaLedger)
+- [Documentation](https://github.com/r-brown/GammaLedger/wiki)
+- [Offline download](https://github.com/r-brown/GammaLedger/releases)
+- [MCP server](https://github.com/r-brown/GammaLedger/blob/main/mcp/README.md): read-only local access for AI assistants (PyPI: gammaledger-mcp)
+
+## Guides
+
+- [Is There a Best Time of Year to Trade? The Best Six Months, Explained](https://gammaledger.com/blog/best-six-months-for-stocks-options-traders/): Stocks have historically done better from November through April. What that pattern means, why to be careful, and how to check it against your own trades.
+- [A Weekly Options Review Ritual with GammaLedger](https://gammaledger.com/blog/trade-review-ritual-gammaledger/): A practical weekly workflow for importing trades, reviewing open risk, checking strategy performance, exporting backups, and using GammaLedger consistently.
+- [Structured Portfolio Context: Using GammaLedger Data in Advanced Workflows](https://gammaledger.com/blog/structured-portfolio-context-mcp-workflows/): How GammaLedger's structured analytics context supports deeper portfolio review, AI-assisted analysis, and external workflows without giving up local control.
+- [Export, Backup, and Share: Keeping Your Options Portfolio Portable](https://gammaledger.com/blog/export-backup-share-options-portfolio/): How GammaLedger supports local JSON backups, CSV export, portfolio snapshot sharing, and privacy-conscious reporting workflows.
+- [Adding Market Context with Finnhub: Quotes, Earnings, News, and Position Detail](https://gammaledger.com/blog/finnhub-market-data-position-context/): How GammaLedger uses optional Finnhub integration to enrich position review with quotes, company data, earnings, news, recommendations, and risk context.
+- [Using the AI Coach for Options Portfolio Review](https://gammaledger.com/blog/ai-coach-options-trade-review/): How GammaLedger's optional AI Coach works with Gemini-compatible models, portfolio context, quick prompts, consent, and screenshot trade extraction.
+- [The Credit Playbook: Reviewing Premium-Selling Trades in GammaLedger](https://gammaledger.com/blog/credit-playbook-premium-selling/): How GammaLedger's Credit Playbook helps premium sellers compare credit trades, spreads, risk per contract, time horizons, and closed outcomes.
+- [Reading the GammaLedger Dashboard: From P&L to Strategy Attribution](https://gammaledger.com/blog/dashboard-analytics-options-trading/): A walkthrough of GammaLedger analytics: cumulative P&L, win rates, strategy performance, fees, heatmaps, time in trade and Monte Carlo projection.
+- [Wheel and PMCC Tracking: Following the Full Lifecycle](https://gammaledger.com/blog/wheel-pmcc-lifecycle-tracking/): How GammaLedger tracks assignments, covered-call coverage, rolls, cost basis, and long-call coverage for Wheel and PMCC traders.
+- [Tracking Multi-Leg Options Trades Without Losing the Story](https://gammaledger.com/blog/multi-leg-options-tracking-gammaledger/): How GammaLedger models option legs, cash flows, rolls, closes, stock assignments, and cash settlement inside one coherent trade record.
+- [Importing Broker Trades: OFX, Robinhood CSV, and AI Screenshot Drafts](https://gammaledger.com/blog/import-broker-trades-ofx-robinhood-ai-screenshots/): A practical look at GammaLedger's import workflow, review queue, merge tools, split-fill handling, and AI screenshot extraction.
+- [GammaLedger's Local-First Options Journal: Private by Default](https://gammaledger.com/blog/gammaledger-local-first-options-journal/): How GammaLedger keeps options trade tracking local, private, portable, and practical for active traders.
+- [Selling Premium Into the Selloff: April Options Watchlist](https://gammaledger.com/blog/gammaledger-april-options-watchlist/): I ran a quantitative analysis across seven tickers on my radar — INTU, UBER, ADBE, CMCSA, OKTA, QLYS, and DXC...
+- [How to Generate Monthly Income with Covered Calls: A Practical Guide](https://gammaledger.com/blog/how-to-generate-monthly-income-with-covered-calls/): Step-by-step guide to generating consistent monthly income using covered calls, including strategy setup, trade management, and real examples.
+- [Cash-Secured Puts Beginner Strategy: Get Paid to Buy Stocks at a Discount](https://gammaledger.com/blog/cash-secured-puts-beginner-strategy/): What if you could earn income from a stock you don't even own yet — and only buy it if the price drops to exactly what you wanted to pay?
+- [Understanding the Wheel Strategy](https://gammaledger.com/blog/understanding-wheel-strategy/): A comprehensive guide to implementing and tracking the Wheel strategy using GammaLedger.
+- [Options Greeks: Rho](https://gammaledger.com/blog/options-greeks-rho/): Understanding rho in options trading: how it measures sensitivity to interest rate changes and when it matters.
+- [Options Greeks: Vega](https://gammaledger.com/blog/options-greeks-vega/): Exploring vega in options trading: how it measures sensitivity to implied volatility changes and its role in strategies.
+- [Options Greeks: Gamma](https://gammaledger.com/blog/options-greeks-gamma/): Understanding gamma in options trading: how it measures delta's change and its implications for risk and strategy.
+- [Options Greeks: Theta](https://gammaledger.com/blog/options-greeks-theta/): Exploring theta in options trading: understanding time decay, its uses in strategies, and its interaction with gamma.
+- [Options Greeks: Delta](https://gammaledger.com/blog/options-greeks-delta/): Understanding delta in options trading: how it measures sensitivity to underlying price changes and its role in decision-making.
+- [Options Trading Strategies For Small Accounts](https://gammaledger.com/blog/options-trading-strategies-for-small-accounts/): Options trading strategies suitable for small accounts including Wheeling, credit spreads, and LEAPS. Learn safer approaches to generate income with limited risk.
+- [Options Trading: Versatility Without Complexity](https://gammaledger.com/blog/options-trading-versatility-without-complexity/): Options trading doesn't have to be complex. Learn how to use spreads to adapt to any market condition and gain an edge in probability, leverage, and strategy.
+- [Poor Man's Covered Call Guide: Income Strategies for Small Accounts](https://gammaledger.com/blog/poor-mans-covered-call-guide/): Generate covered call income with 70-80% less capital using LEAPS options. Complete guide to PMCC strategy for traders with smaller accounts.
+- [Cash-Secured Puts vs Covered Calls: Complete Strategy Comparison](https://gammaledger.com/blog/cash-secured-puts-vs-covered-calls/): In-depth comparison of CSPs and covered calls with real examples, profit calculations, and guidance on when to use each strategy.
+- [The Complete Wheel Strategy Guide: From Theory to Execution](https://gammaledger.com/blog/complete-wheel-strategy-guide/): Comprehensive guide to mastering the Wheel Strategy including stock selection, position sizing, recovery playbook, and real trade examples.
+- [Real-World Case Studies: Successful Options Trades Using Analytics and GammaLedger Tools](https://gammaledger.com/blog/case-studies-successful-trades/): Detailed analysis of successful options trades showing complete process from setup to execution using GammaLedger analytics.
+- [Using Delta Neutral Strategies to Balance Your Options Portfolio](https://gammaledger.com/blog/delta-neutral-strategies/): Master delta neutral trading techniques to profit from time decay and volatility while removing directional market risk.
+- [The Role of Time Decay and Volatility in Options Pricing and Strategy](https://gammaledger.com/blog/time-decay-volatility-pricing/): Understand how theta and vega drive options pricing and learn to profit from these invisible market forces.
+- [Risk Management Techniques Every Options Trader Should Master](https://gammaledger.com/blog/risk-management-techniques/): Essential risk management strategies to protect your capital and ensure long-term trading success.
+- [Step-by-Step Tutorial: Setting Up and Tracking Your Options Trades with GammaLedger](https://gammaledger.com/blog/gammaledger-setup-tutorial/): Complete guide to configuring GammaLedger, importing trades, and using analytics to improve your trading performance.
+- [Navigating Market Volatility with Straddle and Strangle Options Strategies](https://gammaledger.com/blog/straddle-strangle-strategies/): Learn how to profit from volatility using straddles and strangles, whether buying or selling premium in different market conditions.
+- [Advanced Options Spreads: Iron Condors, Butterflies, and Calendar Spreads Explained](https://gammaledger.com/blog/advanced-options-spreads/): Master sophisticated spread strategies for consistent income generation with defined risk and high probability of success.
+- [Weekly Options Trading Strategies to Maximize Income and Minimize Risk](https://gammaledger.com/blog/weekly-options-strategies/): Leverage weekly options for faster theta decay and frequent income opportunities with proven strategies and risk management.
+- [How to Use Options Trading Analytics to Improve Your Trade Decisions](https://gammaledger.com/blog/options-analytics-trade-decisions/): Transform your trading with data-driven analytics including Greeks, probability analysis, and performance tracking.
+- [Essential Options Trading Strategies for 2025: A Beginner's Guide](https://gammaledger.com/blog/essential-options-strategies-2025/): Comprehensive guide to fundamental options strategies including covered calls, cash-secured puts, spreads, and risk management.
+- [Options Trading Glossary: Essential Terms](https://gammaledger.com/blog/options-trading-glossary/): Quick reference guide to essential options trading terminology and concepts.
+- [Getting Started with GammaLedger](https://gammaledger.com/blog/getting-started-with-gammaledger/): Learn how to set up GammaLedger and start tracking your options trades effectively.
+
+## Optional
+
+- [Keep the Economy Afloat](https://gammaledger.com/keep-the-economy-afloat/): free macroeconomics browser game
+- [Privacy Policy](https://gammaledger.com/privacy.html)
+- [Terms of Service](https://gammaledger.com/terms.html)
+- [Risk Disclaimer](https://gammaledger.com/disclaimer.html)
