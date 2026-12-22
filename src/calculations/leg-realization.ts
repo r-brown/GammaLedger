@@ -16,6 +16,8 @@ export interface LegRealizationSummary {
     realizedTotal: number
     /** True when any option contract has been closed, assigned, settled or has expired. */
     hasRealizedOptions: boolean
+    /** Contracts that expired without a closing leg, counted as worthless. */
+    expiredContracts: number
     /** 'YYYY-MM-DD' → everything realized that day, options and shares. Roll up to
      *  week/month via rollUpBuckets (@calculations/time-buckets). */
     realizedByDate: Map<string, number>
@@ -82,6 +84,7 @@ export function summarizeLegRealization(
         realizedStock: 0,
         realizedTotal: 0,
         hasRealizedOptions: false,
+        expiredContracts: 0,
         realizedByDate: new Map<string, number>(),
         openLots: [],
         hasOpenGroups: false,
@@ -161,6 +164,7 @@ export function summarizeLegRealization(
             optionTotal += amount
             result.hasRealizedOptions = true
         }
+        if (kind === 'expired') result.expiredContracts += quantity
         if (kind === 'orphan' && quantity > 0) orphans.add(key)
         book(date, amount)
     }

@@ -6,7 +6,7 @@ import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { LegSummary } from '@types-gl/leg-summary'
 import type { LegRealizationSummary } from './leg-realization.js'
-import { calendarDaysUntil } from '../utils/dates.js'
+import { calendarDaysHeld, calendarDaysUntil } from '../utils/dates.js'
 
 /**
  * Minimum GammaLedger context surface required by P&L calculations.
@@ -267,25 +267,10 @@ export function calculateDTE(
     return days === null ? 0 : Math.max(0, days);
 }
 
-/** Days between a trade's entry date and its exit date (or today if still open). */
+/** Calendar days from the opening to the close of a finished trade, or to today. */
 export function calculateDaysHeld(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
     if (!trade) {
         return 0;
     }
-
-    const entryDate = this.parseDateValue(trade.openedDate);
-    if (!entryDate) {
-        return 0;
-    }
-
-    const exitCandidate = this.parseDateValue(trade.closedDate);
-    const endDate = (this.isClosedStatus(trade.status) && exitCandidate) ? exitCandidate : this.currentDate;
-
-    const diffTime = endDate.getTime() - entryDate.getTime();
-    if (!Number.isFinite(diffTime) || diffTime < 0) {
-        return 0;
-    }
-
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return Math.max(1, diffDays);
+    return calendarDaysHeld(trade.openedDate, this.isClosedStatus(trade.status) ? trade.closedDate : null, this.currentDate);
 }

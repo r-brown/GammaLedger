@@ -100,6 +100,8 @@ export interface Stats {
   }
   /** Net cash booked on open option groups — collected but not yet earned */
   pendingPremium: DollarAmount
+  /** Trades with a contract that expired without a closing leg, counted as worthless. */
+  assumedWorthlessTrades: number
   /** Data-integrity flags from the leg-realization engine */
   realizationAnomalies: {
     orphanCloseGroups: number

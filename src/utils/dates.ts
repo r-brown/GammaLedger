@@ -61,10 +61,40 @@ export function calendarDaysUntil(expiration: string | Date | null | undefined, 
     return Math.round((expDay - today) / 86_400_000);
 }
 
-/** Options stop trading at the close: 21:00 UTC (4 PM ET in winter, 5 PM in summer) on expiration day. */
-export function isPastExpiryCutoff(expiration: string | Date | null | undefined, now: Date): boolean {
+/**
+ * Calendar days a trade was held: from its opening day to its closing day, or to today (local)
+ * while it is open. The day it was opened counts as 1; 0 without an opening date or when that
+ * lies in the future.
+ */
+export function calendarDaysHeld(
+    opened: string | Date | null | undefined,
+    closed: string | Date | null | undefined,
+    now: Date
+): number {
+    const from = expirationDayUTC(opened);
+    if (from === null) return 0;
+    const until = expirationDayUTC(closed) ?? Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((until - from) / 86_400_000);
+    return days < 0 ? 0 : Math.max(1, days);
+}
+
+const NEW_YORK_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' });
+
+/**
+ * When an option stops trading: 4 PM New York time on its expiration day, as UTC milliseconds.
+ * That is 20:00 UTC in summer and 21:00 UTC in winter.
+ */
+export function expiryCutoffTime(expiration: string | Date | null | undefined): number | null {
     const expDay = expirationDayUTC(expiration);
-    return expDay !== null && now.getTime() > expDay + 21 * 3_600_000;
+    if (expDay === null) return null;
+    const summerClose = expDay + 20 * 3_600_000;
+    return Number(NEW_YORK_HOUR.format(summerClose)) === 16 ? summerClose : summerClose + 3_600_000;
+}
+
+/** True once an option has stopped trading (see expiryCutoffTime). */
+export function isPastExpiryCutoff(expiration: string | Date | null | undefined, now: Date): boolean {
+    const cutoff = expiryCutoffTime(expiration);
+    return cutoff !== null && now.getTime() > cutoff;
 }
 
 export function formatDate(dateString: string | null | undefined): string {

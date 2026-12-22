@@ -1,7 +1,7 @@
 // src/trades/spreads.ts — Wave 3: Credit Playbook spread extraction helpers.
 // Uses the .call(this, …) delegation pattern.
 
-import { calendarDaysUntil, isPastExpiryCutoff } from '@utils/dates'
+import { calendarDaysHeld, calendarDaysUntil, isPastExpiryCutoff } from '@utils/dates'
 import { matchAssignedPuts } from './assignment'
 import type { NormalizedLeg } from '@types-gl/leg'
 
@@ -222,9 +222,7 @@ export function extractRolledSpread(
 
     const effectiveExitDate = exitDate || (hasExpired ? expirationDate : null) || tradeClosedAt;
 
-    const daysHeld = entryDate && (effectiveExitDate || hasExpired)
-        ? Math.ceil((((effectiveExitDate || expirationDate || now) as Date).getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000))
-        : (entryDate ? Math.ceil((now.getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000)) : null);
+    const daysHeld = entryDate ? calendarDaysHeld(entryDate, effectiveExitDate, now) : null;
 
     const multiplier = 100;
     const pricePerContract = openingQuantity > 0 ? totalGrossPremium / (openingQuantity * multiplier) : 0;
@@ -527,9 +525,7 @@ export function extractRolledPositionAcrossStrikes(
 
     const effectiveExitDate = exitDate || (hasExpired ? expirationDate : null) || tradeClosedAt;
 
-    const daysHeld = entryDate && (effectiveExitDate || hasExpired)
-        ? Math.ceil((((effectiveExitDate || expirationDate || now) as Date).getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000))
-        : (entryDate ? Math.ceil((now.getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000)) : null);
+    const daysHeld = entryDate ? calendarDaysHeld(entryDate, effectiveExitDate, now) : null;
 
     const multiplier = 100;
     const pricePerContract = absoluteQuantity > 0 ? totalGrossPremium / (absoluteQuantity * multiplier) : 0;
@@ -626,9 +622,7 @@ export function extractRolledPosition(
 
     const effectiveExitDate = exitDate || (hasExpired ? expirationDate : null) || tradeClosedAt;
 
-    const daysHeld = entryDate && (effectiveExitDate || hasExpired)
-        ? Math.ceil((((effectiveExitDate || expirationDate || now) as Date).getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000))
-        : (entryDate ? Math.ceil((now.getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000)) : null);
+    const daysHeld = entryDate ? calendarDaysHeld(entryDate, effectiveExitDate, now) : null;
 
     const multiplier = 100;
     const pricePerContract = absoluteQuantity > 0 ? totalGrossPremium / (absoluteQuantity * multiplier) : 0;
@@ -722,9 +716,7 @@ export function extractSingleLegPair(
 
     const effectiveExitDate = exitDate || (hasExpired ? expirationDate : null) || tradeClosedAt;
 
-    const daysHeld = entryDate && (effectiveExitDate || hasExpired)
-        ? Math.ceil((((effectiveExitDate || expirationDate || now) as Date).getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000))
-        : (entryDate ? Math.ceil((now.getTime() - (entryDate as Date).getTime()) / (24 * 60 * 60 * 1000)) : null);
+    const daysHeld = entryDate ? calendarDaysHeld(entryDate, effectiveExitDate, now) : null;
 
     const multiplier = 100;
     const pricePerContract = absoluteQuantity > 0 ? totalGrossPremium / (absoluteQuantity * multiplier) : 0;

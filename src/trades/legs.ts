@@ -438,10 +438,7 @@ export function summarizeLegs(
         if (!summary.nearestShortCallExpiration || exp < summary.nearestShortCallExpiration) {
             summary.nearestShortCallExpiration = exp;
         }
-        const expWithMarketClose = new Date(Date.UTC(
-            exp.getUTCFullYear(), exp.getUTCMonth(), exp.getUTCDate(), 21, 0, 0
-        ));
-        if (expWithMarketClose >= (now as Date)) {
+        if (!isPastExpiryCutoff(exp, now as Date)) {
             if (!summary.nextShortCallExpiration || exp < summary.nextShortCallExpiration) {
                 summary.nextShortCallExpiration = exp;
             }
@@ -594,46 +591,12 @@ export function hasNetOpenOptionLegs(
     return this.summarizeLegRealization(trade).hasOpenGroups;
 }
 
+/** True while a short option contract is open. */
 export function hasNonExpiredOpenShortOptions(
     this: LegsContext,
     trade: Record<string, unknown> = {}
 ): boolean {
-    const legs = Array.isArray(trade?.legs) ? trade.legs as unknown[] : [];
-    if (!legs.length) return false;
-
-    const summary = this.summarizeLegs(legs);
-    const normalizedLegs = Array.isArray(summary?.legs) ? summary.legs : [];
-    if (!normalizedLegs.length) return false;
-
-    const now = this.currentDate instanceof Date ? this.currentDate : new Date();
-    const shortNet = new Map<string, { net: number; expiration: string }>();
-
-    normalizedLegs.forEach((leg) => {
-        if (!leg || !['CALL', 'PUT'].includes((leg.type || '').toUpperCase())) return;
-        const quantity = Math.abs(Number(leg.quantity) || 0);
-        if (!quantity) return;
-        const orderType = this.getNormalizedLegOrderType(leg as unknown as Record<string, unknown>);
-        if (orderType !== 'STO' && orderType !== 'BTC') return;
-        const key = `${leg.type}|${leg.strike ?? ''}|${leg.expirationDate ?? ''}`;
-        if (!shortNet.has(key)) shortNet.set(key, { net: 0, expiration: leg.expirationDate || '' });
-        const entry = shortNet.get(key)!;
-        if (orderType === 'STO') entry.net += quantity;
-        else if (orderType === 'BTC') entry.net -= quantity;
-    });
-
-    if (!shortNet.size) return false;
-
-    for (const [, entry] of shortNet) {
-        if (entry.net <= 0) continue;
-        if (!entry.expiration) return true;
-        const expDate = this.parseDateValue(entry.expiration);
-        if (!expDate) return true;
-        const expWithMarketClose = new Date(Date.UTC(
-            expDate.getUTCFullYear(), expDate.getUTCMonth(), expDate.getUTCDate(), 21, 0, 0
-        ));
-        if ((now as Date).getTime() <= expWithMarketClose.getTime()) return true;
-    }
-    return false;
+    return this.summarizeLegRealization(trade).openLots.some(lot => lot.type !== 'STOCK' && lot.side === 'short');
 }
 
 export function getNetOpenOptionContracts(
@@ -847,11 +810,7 @@ export function determineTradeLifecycleStatus(
     // can't pin an otherwise-flat trade in "Rolling" forever.
     const contractExpired = (lifecycleKey: string): boolean => {
         const expiration = lifecycleKey.split('|')[2] || '';
-        const expDate = expiration ? this.parseDateValue(expiration) : null;
-        if (!expDate) return false;
-        return now.getTime() > Date.UTC(
-            expDate.getUTCFullYear(), expDate.getUTCMonth(), expDate.getUTCDate(), 21, 0, 0
-        );
+        return isPastExpiryCutoff(this.parseDateValue(expiration), now);
     };
 
     let matchedPairs = 0;
@@ -882,12 +841,7 @@ export function determineTradeLifecycleStatus(
     });
 
     const expirationDate = this.parseDateValue((trade.expirationDate as string) || summary.latestExpiration);
-    const expirationWithMarketClose = expirationDate
-        ? new Date(Date.UTC(
-            expirationDate.getUTCFullYear(), expirationDate.getUTCMonth(), expirationDate.getUTCDate(), 21, 0, 0
-          ))
-        : null;
-    const expirationPassed = expirationWithMarketClose ? (now as Date).getTime() > expirationWithMarketClose.getTime() : false;
+    const expirationPassed = isPastExpiryCutoff(expirationDate, now as Date);
 
     const lastActivityDate = summary.closedDate instanceof Date
         ? summary.closedDate

@@ -2,7 +2,6 @@
 // Uses the .call(this, …) delegation pattern.
 
 interface PositionsContext {
-  normalizeLeg(leg: Record<string, unknown>, index?: number): Record<string, unknown>
   getLegSide(leg: Record<string, unknown>): string
   getLegAction(leg: Record<string, unknown>): string
   getLegMultiplier(leg: Record<string, unknown>): number
@@ -25,78 +24,9 @@ interface PositionsContext {
   isAssignmentReason(reason: unknown): boolean
   inferTradeDirection(trade: Record<string, unknown>): string
   getTradeType(trade: Record<string, unknown>): string
-  isWheelPut(trade: Record<string, unknown>): boolean
-  isCoveredCall(trade: Record<string, unknown>): boolean
-  isAwaitingCoverage(trade: Record<string, unknown>): boolean
   // Self-referential
-  getPrimaryLeg(trade: Record<string, unknown>): Record<string, unknown> | null
-  deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
-  deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
   isAssignmentTrade(trade: Record<string, unknown>): boolean
   getTradeWheelCoverage(trade: Record<string, unknown>): string
-  calculateLegCashFlow(leg: Record<string, unknown>): number
-}
-
-export function getPrimaryLeg(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): Record<string, unknown> | null {
-    if (trade.primaryLeg && (trade.primaryLeg as Record<string, unknown>).id) {
-        return this.normalizeLeg(trade.primaryLeg as Record<string, unknown>);
-    }
-    if (Array.isArray(trade.legs) && trade.legs.length > 0) {
-        const candidates = (trade.legs as Record<string, unknown>[]).map((leg, index) => this.normalizeLeg(leg, index));
-        const firstOpen = candidates.find(leg => this.getLegSide(leg) === 'OPEN') || candidates[0];
-        return firstOpen;
-    }
-    return null;
-}
-
-export function deriveTradeTypeFromLeg(
-    this: PositionsContext,
-    leg: Record<string, unknown> | null
-): string {
-    if (!leg) {
-        return 'BTO';
-    }
-    const action = this.getLegAction(leg);
-    const side = this.getLegSide(leg);
-    if (action === 'BUY' && side === 'OPEN') return 'BTO';
-    if (action === 'SELL' && side === 'OPEN') return 'STO';
-    if (action === 'SELL' && side === 'CLOSE') return 'STC';
-    if (action === 'BUY' && side === 'CLOSE') return 'BTC';
-    // ROLL legs inherit previous action semantics
-    return action === 'SELL' ? 'STO' : 'BTO';
-}
-
-export function deriveTradeDirectionFromLeg(
-    this: PositionsContext,
-    leg: Record<string, unknown> | null
-): string {
-    if (!leg) {
-        return 'long';
-    }
-    const action = this.getLegAction(leg);
-    if (action === 'SELL') {
-        return 'short';
-    }
-    return 'long';
-}
-
-export function getTradeType(
-    this: PositionsContext,
-    trade: Record<string, unknown>
-): string {
-    const primaryLeg = this.getPrimaryLeg(trade);
-    return this.deriveTradeTypeFromLeg(primaryLeg);
-}
-
-export function inferTradeDirection(
-    this: PositionsContext,
-    trade: Record<string, unknown>
-): string {
-    const primaryLeg = this.getPrimaryLeg(trade);
-    return this.deriveTradeDirectionFromLeg(primaryLeg);
 }
 
 export function normalizeStatus(status: unknown): string {

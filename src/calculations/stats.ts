@@ -356,6 +356,9 @@ export function calculateAdvancedStats(this: StatsContext) {
         assumedShareTickers: Array.from(assumedShareTickers)
     };
 
+    // The app does not know what an option was worth at expiration, so these results are an assumption.
+    const assumedWorthlessTrades = [...realizations.values()].filter(realization => realization.expiredContracts > 0).length;
+
     // wheelAssignedPremium stays scoped to in-flight assigned wheel/PMCC
     // positions (see types/stats.ts) — the dashboard renders it as
     // "Wheel premium", so the broader open-trade realized total must not
@@ -537,6 +540,7 @@ export function calculateAdvancedStats(this: StatsContext) {
         unrealizedQuoteCoverage,
         pendingPremium: parseFloat(pendingPremium.toFixed(2)),
         realizationAnomalies,
+        assumedWorthlessTrades,
         avgWin,
         avgLoss,
         expectancy,
@@ -926,13 +930,11 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
     const totalAssignments = assignments.filter(assignment => !this.isClosedStatus(assignment!.trade.status)).length;
 
     const totalPremiumCollectedNet = assignments.reduce((sum, assignment) => sum + assignment!.premiumCollected, 0);
-    const avgPremiumPerAssignment = totalAssignments > 0 ? totalPremiumCollectedNet / totalAssignments : 0;
     const totalCoveredCalls = assignments.reduce((sum, assignment) => sum + assignment!.coveredCallCount, 0);
 
     return {
         totalAssignments,
         totalPremiumCollected: totalPremiumCollectedNet,
-        avgPremiumPerAssignment,
         totalCoveredCalls,
         assignments
     };
