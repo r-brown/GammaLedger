@@ -1,6 +1,5 @@
 // src/calculations/peak-risk.ts — the most an option trade could have lost at
-// any point of its life. Dependency-free (structural inputs) so it can be
-// unit-tested directly; see scripts/check-peak-risk.mjs.
+// any point of its life.
 //
 // Replay the fills date by date. After each date the trade could still lose
 //     −(cash booked so far + worst expiration payoff of the open contracts)
@@ -31,6 +30,8 @@
 //   that day's openings of the expiration. Round trips within one expiration
 //   on one day then add up (an upper bound, as their order is unknown); other
 //   expirations opened that day are left out.
+
+import { worstPayoff, type PayoffPosition } from './payoff'
 
 export interface PeakRiskLeg {
     type: string
@@ -66,13 +67,7 @@ export interface PeakRisk {
 /** Fills this close together belong to one order. */
 const SAME_ORDER_MS = 60 * 1000
 
-interface Contract {
-    type: 'CALL' | 'PUT'
-    strike: number
-    expiration: string
-    multiplier: number
-    net: number
-}
+type Contract = PayoffPosition & { type: 'CALL' | 'PUT' }
 
 const day = (value: string): string => (value || '').slice(0, 10)
 
@@ -80,37 +75,6 @@ const day = (value: string): string => (value || '').slice(0, 10)
 function pastCutoff(expiration: string, now: Date): boolean {
     const time = Date.parse(`${day(expiration)}T21:00:00Z`)
     return Number.isFinite(time) && now.getTime() > time
-}
-
-/**
- * Lowest payoff of the contracts, or null when unbounded: at each
- * expiration, the contracts expiring then or later at intrinsic value.
- */
-function worstPayoff(contracts: Contract[]): number | null {
-    const live = contracts.filter(contract => contract.net !== 0)
-    const expirations = [...new Set(live.map(contract => contract.expiration))].sort()
-    let worst = 0
-    for (const expiration of expirations) {
-        const payoff = worstSameDayPayoff(live.filter(contract => contract.expiration >= expiration))
-        if (payoff === null) return null
-        worst = Math.min(worst, payoff)
-    }
-    return worst
-}
-
-/** Lowest payoff of contracts valued together at intrinsic value. */
-function worstSameDayPayoff(live: Contract[]): number | null {
-    if (!live.length) return 0
-    // Payoff is piecewise linear in the price S with kinks at the strikes. As
-    // S → ∞ its slope is the net call position; below the lowest strike it is
-    // evaluated at S = 0.
-    const slopeUp = live.reduce((sum, c) => sum + (c.type === 'CALL' ? c.net * c.multiplier : 0), 0)
-    if (slopeUp < 0) return null
-    const payoffAt = (price: number) => live.reduce((sum, c) => {
-        const intrinsic = c.type === 'CALL' ? Math.max(0, price - c.strike) : Math.max(0, c.strike - price)
-        return sum + c.net * c.multiplier * intrinsic
-    }, 0)
-    return Math.min(payoffAt(0), ...live.map(c => payoffAt(c.strike)))
 }
 
 /**
