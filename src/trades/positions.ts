@@ -204,6 +204,22 @@ export function getTradeOpenStockShares(
     return Math.max(0, Math.round(shares));
 }
 
+/** Shares sold short and not bought back. */
+export function getTradeShortShares(
+    this: PositionsContext,
+    trade: Record<string, unknown> = {}
+): number {
+    const legs = Array.isArray(trade?.legs) ? (trade.legs as Record<string, unknown>[]) : [];
+    const shares = legs
+        .filter(leg => this.normalizeLegType(leg.type) === 'STOCK')
+        .reduce((sum, leg) => {
+            const order = this.getNormalizedLegOrderType(leg);
+            const change = order === 'STO' ? 1 : order === 'BTC' ? -1 : 0;
+            return sum + change * Math.abs(Number(leg.quantity) || 0) * this.getLegMultiplier(leg);
+        }, 0);
+    return Math.max(0, Math.round(shares));
+}
+
 /**
  * Net-open long call contracts (BTO open minus STC close).
  */
@@ -278,9 +294,9 @@ export function getTradeWheelCoverage(
     if (!isWheelPmcc) return 'n/a';
 
     const isPmcc = this.isPmccTrade(trade);
-    const baseShares = isPmcc
-        ? this.getNetOpenLongCallContracts(trade) * 100
-        : this.getTradeOpenStockShares(trade);
+    // An exercised long call of a PMCC is held as shares from then on.
+    const baseShares = this.getTradeOpenStockShares(trade)
+        + (isPmcc ? this.getNetOpenLongCallContracts(trade) * 100 : 0);
     if (baseShares <= 0) return 'n/a';
 
     const legs = Array.isArray(trade?.legs) ? (trade.legs as Record<string, unknown>[]) : [];

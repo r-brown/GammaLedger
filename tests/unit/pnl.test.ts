@@ -65,3 +65,18 @@ describe('values without enriched fields', () => {
         for (const name of ['calculatePL', 'calculateRealizedPL', 'calculateMaxRisk', 'calculateAnnualizedROI', 'calculateDaysHeld']) expect(context[name](null)).toBe(0)
     })
 })
+
+describe('ROI of a trade that is partly closed', () => {
+    test('P&L of the whole trade on the most it had at risk, not on what is left', () => {
+        // 10 puts at 100 for 3: 97,000 at risk. 9 bought back at 1: 3000 - 900 = 2100, 2.16%.
+        const enriched = createContext().enrichTradeData(trade('Cash-Secured Put', [
+            leg('STO', 'PUT', 100, 3, 10), leg('BTC', 'PUT', 100, 1, 9, undefined, '2026-12-14')
+        ]))
+        expect(enriched).toMatchObject({ maxRisk: 9700, pl: 2100, roi: 2.16 })
+    })
+
+    test('your own risk limit still decides', () => {
+        const enriched = createContext().enrichTradeData(trade('Cash-Secured Put', [leg('STO', 'PUT', 100, 3)], { maxRiskOverride: 3000 }))
+        expect(enriched.roi).toBe(10)
+    })
+})

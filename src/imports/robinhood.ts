@@ -102,7 +102,7 @@ export function parseRobinhoodTransaction(this: any, row: AnyRecord) {
     const normalizedTransCode = transCode.toString().trim().toUpperCase();
 
     // OASGN rows record which option was assigned — parse them into an
-    // implicit closing leg (BTC for puts, STC for calls) so the original
+    // implicit closing leg (BTC) so the original
     // short-option trade is marked as closed.
     if (normalizedTransCode === 'OASGN') {
         return this.parseRobinhoodAssignmentClosingLeg(row);
@@ -270,7 +270,7 @@ export function parseRobinhoodStockTransaction(this: any, data: AnyRecord) {
 }
 
 export function parseRobinhoodAssignedStockTransaction(this: any, row: AnyRecord) {
-    const { activityDate, processDate, description, instrument, quantity, price, amount, rowIndex } = row;
+    const { activityDate, processDate, description, instrument, quantity, price, amount, transCode, rowIndex } = row;
 
     // Extract number of contracts from description like "2 CRWV Options Assigned".
     // Bounds: ≤10 digits (contract qty), ≤20 letters (ticker), ≤10 whitespace chars each.
@@ -284,16 +284,18 @@ export function parseRobinhoodAssignedStockTransaction(this: any, row: AnyRecord
     const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
     const total = this.parseRobinhoodNumber(amount) || 0;
 
-    // Stock from put assignment is a BTO (Buy to Open)
-    const orderType = 'BTO';
+    // A put assignment delivers shares; a sale is a market sale unless its row names the assignment.
+    const isSale = transCode.toString().trim().toUpperCase() === 'SELL';
+    const isAssignment = !isSale || Boolean(contractMatch);
+    const orderType = isSale ? 'STC' : 'BTO';
     const timeKey = tradeDateIso.replace(/-/g, '');
-    const groupKey = [timeKey, tickerSymbol, 'OPEN', 'STOCK'].filter(Boolean).join('|');
+    const groupKey = [timeKey, tickerSymbol, isSale ? 'CLOSE' : 'OPEN', 'STOCK'].filter(Boolean).join('|');
     const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-ASSIGNED-${rowIndex}`;
 
     return {
         externalId,
         groupKey,
-        tag: 'BUYSTOCK',
+        tag: isSale ? 'SELLSTOCK' : 'BUYSTOCK',
         orderType,
         tradeDate: tradeDateIso,
         tradeTimeKey: timeKey,
@@ -309,9 +311,9 @@ export function parseRobinhoodAssignedStockTransaction(this: any, row: AnyRecord
         fees: 0,
         category: 'STOCK',
         securityId: null,
-        memo: 'Shares from put assignment',
+        memo: isSale ? '' : 'Shares from put assignment',
         currency: 'USD',
-        isAssignment: true
+        ...(isAssignment ? { isAssignment: true } : {})
     };
 }
 
@@ -336,9 +338,9 @@ export function parseRobinhoodAssignmentClosingLeg(this: any, row: AnyRecord) {
     const expirationIso = this.normalizeRobinhoodDate(expirationRaw) || '';
     const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0) || 1;
 
-    // Assigned put → exchange buys it back (BTC); assigned call → exchange sells it (STC)
-    const orderType = optionType === 'PUT' ? 'BTC' : 'STC';
-    const tag = optionType === 'PUT' ? 'BUYOPT' : 'SELLOPT';
+    // Only short options are assigned, so the contract is bought back at $0.
+    const orderType = 'BTC';
+    const tag = 'BUYOPT';
 
     const timeKey = tradeDateIso.replace(/-/g, '');
     const actionSide = this.mapOrderTypeToActionSide(orderType);

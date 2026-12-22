@@ -119,7 +119,7 @@ export function updatePerformanceGauges(this: DashboardChartsContext): void {
 export function renderRatioGauge(this: DashboardChartsContext, { chartKey, canvasId, valueElementId, value, min = 0, max = 1 }: RatioGaugeOptions): void {
     const valueElement = document.getElementById(valueElementId);
     if (valueElement) {
-        valueElement.textContent = this.formatNumber(value, { decimals: 2, useGrouping: false }) ?? '—';
+        valueElement.textContent = this.formatNumber(value ?? undefined, { decimals: 2, useGrouping: false }) ?? '—';
     }
 
     const root = getChartRoot(canvasId);

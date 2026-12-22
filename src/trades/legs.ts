@@ -77,6 +77,8 @@ interface LegsContext {
     isPmccTrade(trade: Record<string, unknown>): boolean
     getTradeWheelCoverage(trade: Record<string, unknown>): string
     getTradeOpenStockShares(trade: Record<string, unknown>): number
+    getTradeShortShares(trade: Record<string, unknown>): number
+    getPeakCapitalAtRisk(trade: Record<string, unknown>): number
     getNetOpenLongCallContracts(trade: Record<string, unknown>): number
     computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
     summarizeLegRealization(trade: Record<string, unknown>): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
@@ -217,7 +219,7 @@ export function normalizeLeg(
 
     return {
         id: parsedLeg.id || `LEG-${Date.now()}-${index}`,
-        orderType: this.getNormalizedLegOrderType(parsedLeg) as NormalizedLeg['orderType'],
+        orderType: this.getNormalizedLegOrderType({ ...parsedLeg, isAssignment: leg.isAssignment }) as NormalizedLeg['orderType'],
         type: this.normalizeLegType(parsedLeg.type) as NormalizedLeg['type'],
         quantity: normalizedQuantity,
         multiplier: this.getLegMultiplier(leg),
@@ -589,14 +591,21 @@ export function buildLegLifecycleKey(
     return `${type}|${strike}|${expiration}|${multiplier}`;
 }
 
-/** BTO, STO, BTC or STC: from the order type, or from action and side in older files. */
+/**
+ * BTO, STO, BTC or STC: from the order type, or from action and side in older files. Only a
+ * short option is ever assigned, so an assigned call saved as a sale for $0, as earlier
+ * imports did, is the end of the short call.
+ */
 export function getNormalizedLegOrderType(
     this: LegsContext,
     leg: Record<string, unknown> = {}
 ): string {
-    return this.normalizeLegOrderType(
+    const orderType = this.normalizeLegOrderType(
         leg.orderType || leg.tradeType || leg.order || this.deriveOrderTypeFromActionSide(leg.action, leg.side)
     );
+    const isAssignedCall = leg.isAssignment === true && orderType === 'STC'
+        && this.normalizeLegType(leg.type) === 'CALL' && !Number(leg.premium);
+    return isAssignedCall ? 'BTC' : orderType;
 }
 
 export function determineTradeLifecycleStatus(
@@ -635,6 +644,7 @@ export function determineTradeLifecycleStatus(
     // Track stock position separately (stocks don't expire)
     let stockBought = 0;
     let stockSold = 0;
+    let sharesShort = 0;
     legs.forEach((leg) => {
         const quantity = Math.abs(Number(leg.quantity) || 0);
         if (!quantity) {
@@ -652,6 +662,11 @@ export function determineTradeLifecycleStatus(
                 stockBought += shares;
             } else if (orderType === 'STC') {
                 stockSold += shares;
+                hasCloseActivity = true;
+            } else if (orderType === 'STO') {
+                sharesShort += shares;
+            } else {
+                sharesShort -= shares;
                 hasCloseActivity = true;
             }
             if (leg.isAssignment) hasAssignmentEvent = true;
@@ -707,6 +722,7 @@ export function determineTradeLifecycleStatus(
     });
 
     const hasOpenStockPosition = stockBought > stockSold;
+    const hasOpenShares = hasOpenStockPosition || sharesShort > 0;
 
     if (stockBought > 0) {
         hasAssignmentEvent = true;
@@ -843,7 +859,7 @@ export function determineTradeLifecycleStatus(
     }
 
     if (allPairsMatched || unmatchedExposure === 0) {
-        if (hasOpenStockPosition) {
+        if (hasOpenShares) {
             result.status = 'Open';
             return result;
         }
@@ -855,7 +871,7 @@ export function determineTradeLifecycleStatus(
         return result;
     }
 
-    if (expirationPassed && !hasLiveContract && !hasAssignmentEvent && !hasOpenStockPosition) {
+    if (expirationPassed && !hasLiveContract && !hasAssignmentEvent && !hasOpenShares) {
         result.status = 'Expired';
         if (!trade.exitReason) {
             result.exitReason = 'Expired OTM';
@@ -872,7 +888,7 @@ export function determineTradeLifecycleStatus(
     // "Rolling". Label it by whichever event flattened the position last: an
     // expiration that outlived the final closing fill means the trade expired,
     // otherwise the closing fill is what ended it.
-    if (liveUnmatchedExposure === 0 && !hasOpenStockPosition && !hasAssignmentEvent) {
+    if (liveUnmatchedExposure === 0 && !hasOpenShares && !hasAssignmentEvent) {
         const expiredLast = !lastActivityDate || lastExpiredExposureDate > lastActivityDate.toISOString().slice(0, 10);
         result.openContractsOverride = 0;
         if (expiredLast) {
@@ -1100,13 +1116,15 @@ export function enrichTradeData(
     const heldLongCallContracts = this.isPmccTrade(enriched)
         ? this.getNetOpenLongCallContracts(enriched)
         : 0;
+    const isShort = this.getTradeShortShares(enriched) > 0;
     const hasHeldExposure = !this.isClosedStatus(enriched.status)
-        && (heldStockShares > 0 || heldLongCallContracts > 0);
+        && (heldStockShares > 0 || heldLongCallContracts > 0 || isShort);
 
     if (hasHeldExposure) {
         const cb = this.computeWheelEffectiveCostBasis(enriched);
-        enriched.shares = cb.shares;
-        enriched.effectiveCostBasis = Number.isFinite(cb.effectiveCostBasis)
+        // Shares sold short are no inventory: they have a value to buy back, but no cost basis.
+        enriched.shares = isShort ? null : cb.shares;
+        enriched.effectiveCostBasis = !isShort && Number.isFinite(cb.effectiveCostBasis)
             ? Number(cb.effectiveCostBasis.toFixed(2))
             : null;
 
@@ -1126,7 +1144,7 @@ export function enrichTradeData(
             priceSource = 'snapshot';
         }
         const shareCost = cb.assignmentCostBasis - cb.longCallCost;
-        if ((!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) && cb.heldShares > 0 && shareCost > 0) {
+        if ((!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) && shareCost / cb.heldShares > 0) {
             resolvedPrice = shareCost / cb.heldShares;
             priceSource = 'fallback-strike';
             if (!this._wheelPriceFallbackWarned) {
@@ -1143,15 +1161,15 @@ export function enrichTradeData(
         enriched.marketPriceSource = null;
         enriched.unrealizedPL = null;
         if (priced) {
-            const shareValue = cb.heldShares > 0 ? resolvedPrice * cb.heldShares : 0;
+            const shareValue = cb.heldShares === 0 ? 0 : resolvedPrice * cb.heldShares;
             const unrealizedPL = shareValue + cb.longCallCost - cb.effectiveCostBasis;
-            if (cb.heldShares > 0) {
+            if (cb.heldShares !== 0) {
                 enriched.marketValue = Number(shareValue.toFixed(2));
                 enriched.marketPriceSource = priceSource;
             }
             enriched.unrealizedPL = Number(unrealizedPL.toFixed(2));
             enriched.pl = Number((unrealizedPL + this.summarizeLegRealization(enriched).realizedStock).toFixed(2));
-            enriched.roi = calculateBasisROI(enriched.pl as number, cb.effectiveCostBasis);
+            enriched.roi = calculateBasisROI(enriched.pl as number, isShort ? this.getPeakCapitalAtRisk(enriched) : cb.effectiveCostBasis);
         }
     } else {
         enriched.shares = null;

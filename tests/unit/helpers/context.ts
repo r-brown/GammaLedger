@@ -12,6 +12,11 @@ import * as legFormModule from '../../../src/trades/leg-form'
 import * as pnlModule from '../../../src/calculations/pnl'
 import * as legRealizationModule from '../../../src/calculations/leg-realization'
 import * as statsModule from '../../../src/calculations/stats'
+import * as importRobinhoodModule from '../../../src/imports/robinhood'
+import * as importSchwabModule from '../../../src/imports/schwab'
+import * as importPositionKeysModule from '../../../src/imports/position-keys'
+import * as importMergeModule from '../../../src/imports/merge'
+import { parseCsvRow } from '../../../src/utils/import-csv'
 import * as dates from '../../../src/utils/dates'
 import * as dom from '../../../src/utils/dom'
 import * as fmt from '../../../src/utils/formatting'
@@ -19,7 +24,8 @@ import * as fmt from '../../../src/utils/formatting'
 type Fn = (...args: unknown[]) => unknown
 const modules: Record<string, Record<string, unknown>> = {
     legsModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
-    legFormModule, pnlModule, legRealizationModule, statsModule, dates, dom, fmt
+    legFormModule, pnlModule, legRealizationModule, statsModule, dates, dom, fmt,
+    importRobinhoodModule, importSchwabModule, importPositionKeysModule, importMergeModule
 }
 
 const source = readFileSync(new URL('../../../src/index.ts', import.meta.url), 'utf8')
@@ -43,6 +49,7 @@ export function createContext({ now = '2026-12-22T18:00:00Z', quotes = {}, optio
         currentDate: new Date(now),
         _wheelPriceFallbackWarned: true,
         trades: [],
+        parseCsvRow,
         schwab: {
             quoteCache: new Map(),
             tradeQuoteCache: new Map(Object.entries(optionValues).map(([id, marketValue]) => [id, { marketValue }]))

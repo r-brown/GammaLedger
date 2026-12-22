@@ -18,6 +18,7 @@ interface PnlContext {
     computeMaxRiskUsingFormula(trade: EnrichedTrade, summary: LegSummary): number
     calculateMaxRisk(trade: EnrichedTrade | null | undefined): DollarAmount
     getCapitalAtRisk(trade: EnrichedTrade): number
+    getPeakCapitalAtRisk(trade: EnrichedTrade): number
     calculatePL(trade: EnrichedTrade): DollarAmount
     calculateROI(trade: EnrichedTrade): number
     calculateDaysHeld(trade: EnrichedTrade): number
@@ -76,10 +77,13 @@ export function calculateBasisROI(unrealizedPL: number, effectiveCostBasis: numb
     return parseFloat(((unrealizedPL / effectiveCostBasis) * 100).toFixed(2));
 }
 
-/** Return on investment as a percentage (e.g. 15.5 = 15.5%). */
+/**
+ * Return on investment as a percentage (e.g. 15.5 = 15.5%): the P&L of the whole trade on the
+ * most it had at risk. What is left at risk would be too small once part of it is closed.
+ */
 export function calculateROI(this: PnlContext, trade: EnrichedTrade): number {
     const pl = this.calculatePL(trade);
-    const capital = this.getCapitalAtRisk(trade);
+    const capital = this.getPeakCapitalAtRisk(trade);
 
     if (!(capital > 0)) {
         return 0;

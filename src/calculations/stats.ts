@@ -350,7 +350,8 @@ export function calculateAdvancedStats(this: StatsContext) {
     const unrealizedTrades = [...openTrades, ...awaitingCoverageTrades];
     const isMarkedTrade = (trade: EnrichedTrade): boolean => {
         const source = (trade as unknown as Record<string, unknown>).marketPriceSource;
-        const stockMarked = !this.hasAssignedInventory(trade) || (Boolean(source) && source !== 'fallback-strike');
+        const holdsShares = realizations.get(trade)!.openLots.some(lot => lot.type === 'STOCK');
+        const stockMarked = !holdsShares || (Boolean(source) && source !== 'fallback-strike');
         const optionMarketValue = this.schwab?.tradeQuoteCache.get(this.getSchwabTradeQuoteKey(trade))?.marketValue;
         const optionMarked = !this.hasNetOpenOptionLegs(trade)
             || (typeof optionMarketValue === 'number' && Number.isFinite(optionMarketValue));

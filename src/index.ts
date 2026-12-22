@@ -952,6 +952,8 @@ class GammaLedger {
     // Enhanced Max Risk calculation
     calculateMaxRisk(trade) { return pnlModule.calculateMaxRisk.call(this, trade); }
 
+    getPeakCapitalAtRisk(trade) { return riskModule.getPeakCapitalAtRisk.call(this, trade); }
+
     getCapitalAtRisk(trade) { return pnlModule.getCapitalAtRisk.call(this, trade); }
 
     // VERIFIED: Annualized ROI calculation
@@ -1000,6 +1002,8 @@ class GammaLedger {
      * Total open stock shares currently held in a trade (BUY-OPEN minus SELL legs).
      * Used to size wheel/PMCC coverage and cost-basis math.
      */
+    getTradeShortShares(trade = {}) { return positionsModule.getTradeShortShares.call(this, trade); }
+
     getTradeOpenStockShares(trade = {}) { return positionsModule.getTradeOpenStockShares.call(this, trade); }
 
     /**

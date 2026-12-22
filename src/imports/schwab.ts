@@ -224,19 +224,20 @@ export function parseSchwabTransaction(this: any, row: AnyRecord) {
         const optionType = optionMatch[4].toUpperCase() === 'P' ? 'PUT' : 'CALL';
 
         const isAssignment = normalizedAction === 'assigned';
-        // Assigned short put → bought back by the OCC (BTC); assigned short
-        // call → shares called away, the option leaves as STC. Both at $0.
+        // Only short options are assigned, so the contract is bought back (BTC) at $0.
         const orderType = isAssignment
-            ? (optionType === 'PUT' ? 'BTC' : 'STC')
+            ? 'BTC'
             : this.mapSchwabAction(action);
         if (!orderType) return null;
         if (!qty) return null;
+        // Assigned calls were imported as STC before; the id must still recognize them.
+        const idOrder = isAssignment && optionType === 'CALL' ? 'STC' : orderType;
 
         const actionSide = this.mapOrderTypeToActionSide(orderType);
         const groupKey = [timeKey, ticker, actionSide.side, 'OPTION', expirationIso].filter(Boolean).join('|');
 
         return {
-            externalId: `SCHWAB-${tradeDateIso}-${ticker}-${optionType}-${strike}-${orderType}-${rowIndex}`,
+            externalId: `SCHWAB-${tradeDateIso}-${ticker}-${optionType}-${strike}-${idOrder}-${rowIndex}`,
             groupKey,
             tag: orderType.startsWith('B') ? 'BUYOPT' : 'SELLOPT',
             orderType,

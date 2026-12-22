@@ -30,7 +30,8 @@ export function hasAssignedInventory(
  *
  * `shares` counts a PMCC's long calls as 100 shares each for coverage and per-share figures.
  * They are not shares: never multiply them by the share price. `longCallCost` is what the
- * long calls still held cost, their value until an option quote is known.
+ * long calls still held cost, their value until an option quote is known. Shares sold short
+ * count negative, in `heldShares` as well as in the cost.
  */
 export function computeWheelEffectiveCostBasis(
     this: WheelContext,
@@ -42,11 +43,10 @@ export function computeWheelEffectiveCostBasis(
     let longCalls = 0;
     let longCallCost = 0;
     for (const lot of openLots) {
-        if (lot.side !== 'long') continue;
         if (lot.type === 'STOCK') {
-            heldShares += lot.quantity;
+            heldShares += lot.side === 'long' ? lot.quantity : -lot.quantity;
             shareCost -= lot.cash;
-        } else if (lot.type === 'CALL') {
+        } else if (lot.type === 'CALL' && lot.side === 'long') {
             longCalls += lot.quantity;
             longCallCost -= lot.cash;
         }

@@ -145,3 +145,13 @@ describe('held shares and the closed-trade figures', () => {
         expect(createContext({ quotes: { TST: 105 } }).stats([assigned, elsewhere])).toMatchObject({ closedTrades: 2, wins: 2, realizedPL: 300, unrealizedPL: 500 })
     })
 })
+
+test('shares from an exercised PMCC long call stay in the unrealized total', () => {
+    // Call 90 bought for 12 and exercised, now 100 shares at 90. At 95: +500 on the shares.
+    const context = createContext({ quotes: { TST: 95 } })
+    const stats = context.stats([trade("Poor Man's Covered Call", [
+        leg('BTO', 'CALL', 90, 12), leg('STC', 'CALL', 90, 0, 1, undefined, '2026-12-14'), shares('BTO', 90, 100, '2026-12-14')
+    ])])
+    expect(context.trades[0].lifecycleStatus).toBe('awaiting_coverage')
+    expect(stats).toMatchObject({ realizedPL: -1200, unrealizedPL: 500 })
+})

@@ -50,6 +50,7 @@ interface RiskContext {
     calculateLegCashFlow(leg: Record<string, unknown>): number
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     readonly currentDate: Date
+    getCapitalAtRisk(trade: Record<string, unknown>): number
     computeMaxRiskUsingFormula(trade: Record<string, unknown>, summary: Record<string, unknown> | null): number
     buildFormulaTooltipContent(trade: Record<string, unknown>, metricType: string): string | null
     buildMaxRiskTooltip(strategyName: string, trade: Record<string, unknown>, details: Record<string, unknown>): string
@@ -126,6 +127,15 @@ export function computeMaxRiskUsingFormula(
         : computePeakRisk(legs, this.currentDate)?.maxLoss ?? computeEntryRisk(legs);
     if (risk === 'unlimited') return Number.POSITIVE_INFINITY;
     return parseFloat((risk ?? 0).toFixed(2));
+}
+
+/** The most a trade had at risk at any point so far; the user's own limit comes first. */
+export function getPeakCapitalAtRisk(this: RiskContext, trade: Record<string, unknown>): number {
+    const capital = this.getCapitalAtRisk(trade);
+    if (Number(trade.maxRiskOverride) > 0) return capital;
+    const legs = toRiskLegs(this, this.summarizeLegs((trade.legs as unknown[]) || []));
+    const peak = computePeakRisk(legs, this.currentDate)?.maxLoss ?? 0;
+    return peak === 'unlimited' ? Number.POSITIVE_INFINITY : Math.max(capital, peak);
 }
 
 export function assessRisk(
