@@ -112,7 +112,7 @@ export function renderTickerPLChart(this: TickerPLChartContext, stats: Stats): v
 
     this.charts.tickerPL = renderEChart(root, this.charts.tickerPL, {
         aria: { enabled: true },
-        grid: { top: 28, right: 96, bottom: 24, left: 64, containLabel: true },
+        grid: { top: 28, right: 96, bottom: 24, left: 64, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         legend: {
             top: 0,
             data: [

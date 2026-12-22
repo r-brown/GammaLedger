@@ -68,7 +68,7 @@ function localReleaseBundle(): import('vite').Plugin {
       if (base !== './' && base !== '') return
       if (capturedAssets.size === 0) return
 
-      const distDir = resolve(__dirname, outDir)
+      const distDir = resolve(import.meta.dirname, outDir)
       const htmlPath = resolve(distDir, 'index.html')
       let html = readFileSync(htmlPath, 'utf-8')
 
@@ -114,7 +114,7 @@ function localReleaseBundle(): import('vite').Plugin {
 
     // Step 3 – copy the (now fully self-contained) index.html to 404.html.
     closeBundle() {
-      const dist = resolve(__dirname, outDir)
+      const dist = resolve(import.meta.dirname, outDir)
       copyFileSync(`${dist}/index.html`, `${dist}/404.html`)
     },
   }

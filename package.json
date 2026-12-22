@@ -52,25 +52,26 @@
   },
   "homepage": "https://gammaledger.com",
   "devDependencies": {
-    "@types/dompurify": "^3.0.5",
-    "@types/node": "^25.6.0",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^5.0.1",
-    "typescript": "^6.0.3",
-    "vite": "^8.3.7",
-    "vite-plugin-checker": "^0.13.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-checker": "^1.1.0",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
-    "ag-grid-community": "^35.2.1",
-    "dompurify": "^3.5.0",
+    "ag-grid-community": "^37.0.0",
+    "dompurify": "^3.5.2",
     "echarts": "^6.1.0",
-    "marked": "^18.0.3",
-    "postcss": "^8.5.26",
-    "zod": "^4.6.6"
+    "marked": "^18.4.4",
+    "zod": "^4.6.7"
   },
   "allowScripts": {
     "fsevents@2.3.3": true
+  },
+  "engines": {
+    "node": "^24.11.0 || >=26.0.0"
   }
 }
