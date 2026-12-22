@@ -224,6 +224,11 @@ export function sanitizeImportedLeg(leg: ImportLeg): ImportLeg {
     return clone;
 }
 
+/** The part of a fill that belongs to one position. Its fee is shared out by quantity. */
+export function takeFromLeg(leg: ImportLeg, quantity: number): ImportLeg {
+    return { ...leg, quantity, fees: leg.quantity ? leg.fees * quantity / leg.quantity : leg.fees };
+}
+
 export function buildPositionIndex(this: PositionKeysContext, trades: EnrichedTrade[] = []) {
     const index = new Map<string, PositionMatchEntry[]>();
 

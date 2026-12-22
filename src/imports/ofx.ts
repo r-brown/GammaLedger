@@ -2,7 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
-import type { ImportGroup, parseOptionContractSymbol } from './position-keys'
+import { takeFromLeg, type ImportGroup, type parseOptionContractSymbol } from './position-keys'
 
 /** A security from the file's SECLIST. */
 export interface OfxSecurity {
@@ -19,13 +19,22 @@ export interface OfxSecurity {
     } | null
 }
 
+/** The new legs of one order. */
+interface ImportOrder {
+    ticker: string
+    opening: ImportLeg[]
+    closing: ImportLeg[]
+}
+
+type OpenedPosition = PositionMatchEntry<ImportedTrade> & { openedOn: string }
+
 interface OfxContext {
     trades: EnrichedTrade[]
     extractOfxSecurities(doc: OfxElementNode): Map<string, OfxSecurity>
     extractOfxTransactions(doc: OfxElementNode, securities: Map<string, OfxSecurity>): ImportTransaction[]
     parseOptionContractSymbol(symbol?: string): ReturnType<typeof parseOptionContractSymbol>
     parseOfxDate(value: unknown): Date | null
-    mapOfxOrderType(tag: string, rawType: unknown, units?: number): string
+    mapOfxOrderType(tag: string, rawType: unknown): string
     mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
     sanitizeExternalLegId(value: unknown): string
     groupTransactionsForImport(transactions: ImportTransaction[]): Map<string, ImportGroup>
@@ -38,7 +47,6 @@ interface OfxContext {
     buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
     consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
     buildExistingExternalIdSet(): Set<string>
-    tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null): boolean
     enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
     saveToStorage(): void
     markUnsavedChanges(): void
@@ -535,7 +543,7 @@ export function parseOfxDate(value: unknown) {
     return null;
 }
 
-export function mapOfxOrderType(tag: string, rawType: unknown, units = 0) {
+export function mapOfxOrderType(tag: string, rawType: unknown) {
     const normalized = (rawType || '').toString().trim().toUpperCase();
     switch (tag) {
         case 'BUYOPT':
@@ -548,10 +556,8 @@ export function mapOfxOrderType(tag: string, rawType: unknown, units = 0) {
             if (normalized === 'SELLSHORT') {
                 return 'STO';
             }
-            if (normalized === 'SELLTOCLOSE') {
-                return 'STC';
-            }
-            return units < 0 ? 'STO' : 'STC';
+            // Units are negative in every sale; only SELLSHORT opens a position.
+            return 'STC';
         default:
             return 'BTO';
     }
@@ -614,7 +620,7 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
                     ? getText(node, 'BUYTYPE')
                     : getText(node, 'SELLTYPE');
 
-        const orderType = this.mapOfxOrderType(tag, rawOrderType, units);
+        const orderType = this.mapOfxOrderType(tag, rawOrderType);
         const actionSide = this.mapOrderTypeToActionSide(orderType);
 
         const isOption = tag.includes('OPT');
@@ -724,153 +730,136 @@ export function buildOfxImportPayload(this: OfxContext, parsed: { transactions: 
 
     const groups = this.groupTransactionsForImport(transactions);
     const positionIndex = this.buildPositionIndex(this.trades);
-const existingExternalIds = this.buildExistingExternalIdSet();
-const seenExternalIds = new Set<string>();
+    const seenExternalIds = this.buildExistingExternalIdSet();
 
     stats.totalGroups = groups.size;
 
+    // Each order's new legs, without those imported before.
+    const orders: ImportOrder[] = [];
     groups.forEach((group) => {
-        if (!group || !Array.isArray(group.transactions) || group.transactions.length === 0) {
-            return;
-        }
-
         const legs: ImportLeg[] = [];
         group.transactions.forEach((tx) => {
             const leg = this.buildLegFromTransaction(tx);
             if (!leg) {
                 return;
             }
-            if (leg.externalId && (existingExternalIds.has(leg.externalId) || seenExternalIds.has(leg.externalId))) {
+            if (leg.externalId && seenExternalIds.has(leg.externalId)) {
                 stats.duplicateLegs += 1;
                 return;
+            }
+            if (leg.externalId) {
+                seenExternalIds.add(leg.externalId);
             }
             if (batchId) {
                 leg.importBatchId = batchId;
             }
             legs.push(leg);
         });
+        if (legs.length) {
+            orders.push({
+                ticker: (group.ticker || legs[0].tickerSymbol || '').toUpperCase() || 'UNKNOWN',
+                opening: legs.filter((leg) => this.getLegSide(leg) === 'OPEN'),
+                closing: legs.filter((leg) => this.getLegSide(leg) === 'CLOSE')
+            });
+        }
+    });
 
-        if (!legs.length) {
+    // Open all positions first: brokers do not all list the oldest order first.
+    const openedHere = new Map<string, OpenedPosition[]>();
+    orders.forEach(({ ticker, opening, closing }) => {
+        stats.openingLegs += opening.length;
+        if (!opening.length) {
             return;
         }
 
-        const ticker = (group.ticker || legs[0]?.tickerSymbol || '').toUpperCase();
-        const openingLegs = legs.filter((leg) => this.getLegSide(leg) === 'OPEN');
-        const closingLegs = legs.filter((leg) => this.getLegSide(leg) === 'CLOSE');
-        const unmatchedClosingLegs: ImportLeg[] = [];
+        const trade: ImportedTrade = {
+            id: `IMP-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+            ticker,
+            strategy: this.inferStrategyFromLegs(opening),
+            exitReason: '',
+            notes: this.composeImportNotes(context, { legCount: opening.length, hasClosings: closing.length > 0 }),
+            legs: opening.map((leg) => this.sanitizeImportedLeg(leg)),
+            importBatchId: batchId,
+            importReview: false
+        };
+        newTrades.push(trade);
+        stats.tradesCreated += 1;
+        stats.legsAddedToNewTrades += opening.length;
 
-        stats.openingLegs += openingLegs.length;
-        stats.closingLegs += closingLegs.length;
-
-        closingLegs.forEach((leg) => {
-            const key = this.buildPositionKey(ticker, leg, { forMatching: true });
-            const match = this.consumePositionMatches(positionIndex, key, leg);
-
-            if (match.matched.length) {
-                match.matched.forEach((entry) => {
-                    const targetTrade = entry.trade;
-                    if (this.tradeContainsExternalId(targetTrade, leg.externalId)) {
-                        return;
-                    }
-                    if (leg.externalId && (existingExternalIds.has(leg.externalId) || seenExternalIds.has(leg.externalId))) {
-                        return;
-                    }
-
-                    const bucket = updates.get(targetTrade.id) || [];
-                    const legClone: ImportLeg = { ...leg, quantity: entry.quantity };
-                    if (batchId) {
-                        legClone.importBatchId = batchId;
-                    }
-                    bucket.push(this.sanitizeImportedLeg(legClone));
-                    updates.set(targetTrade.id, bucket);
-                    stats.legsAddedToUpdates += 1;
-                    stats.matchedClosingLegs += entry.quantity;
-                });
+        opening.forEach((leg) => {
+            const key = this.buildPositionKey(ticker, leg);
+            const positions = openedHere.get(key) || [];
+            const position = positions.find((entry) => entry.trade === trade);
+            if (position) {
+                position.remaining += leg.quantity;
+            } else {
+                positions.push({ trade, remaining: leg.quantity, openedOn: leg.executionDate });
             }
+            openedHere.set(key, positions);
+        });
+    });
+    openedHere.forEach((positions) => positions.sort((a, b) => a.openedOn.localeCompare(b.openedOn)));
 
-            const unmatchedQty = Math.max(0, match.unmatched);
-            if (!match.matched.length || unmatchedQty > 0) {
-                const remainder = { ...leg };
-                if (unmatchedQty > 0 && remainder.quantity !== unmatchedQty) {
-                    remainder.quantity = unmatchedQty;
-                }
-                if (match.matched.length && remainder.externalId) {
-                    remainder.externalId = `${remainder.externalId}-UNMATCHED`;
-                }
-                if (batchId) {
-                    remainder.importBatchId = batchId;
-                }
-                unmatchedClosingLegs.push(remainder);
-                stats.unmatchedClosingLegs += remainder.quantity || 0;
-            }
+    // Then close them, oldest first: positions already in the journal before those of this file.
+    const closings = orders
+        .flatMap((order) => order.closing.map((leg) => ({ order, leg })))
+        .sort((a, b) => a.leg.executionDate.localeCompare(b.leg.executionDate));
+    const unmatched = new Map<ImportOrder, ImportLeg[]>();
 
-            if (leg.externalId) {
-                seenExternalIds.add(leg.externalId);
-            }
+    closings.forEach(({ order, leg }) => {
+        stats.closingLegs += 1;
+        const key = this.buildPositionKey(order.ticker, leg, { forMatching: true });
+
+        const existing = this.consumePositionMatches(positionIndex, key, leg);
+        existing.matched.forEach(({ trade, quantity }) => {
+            const bucket = updates.get(trade.id) || [];
+            bucket.push(this.sanitizeImportedLeg(takeFromLeg(leg, quantity)));
+            updates.set(trade.id, bucket);
+            stats.legsAddedToUpdates += 1;
+            stats.matchedClosingLegs += quantity;
         });
 
-        if (openingLegs.length > 0) {
-            const note = this.composeImportNotes(context, {
-                legCount: openingLegs.length,
-                hasClosings: closingLegs.length > 0
-            });
+        let remaining = existing.unmatched;
+        (openedHere.get(key) || []).forEach((position) => {
+            const quantity = Math.min(position.remaining, remaining);
+            if (quantity <= 0 || position.openedOn > leg.executionDate) {
+                return;
+            }
+            position.trade.legs.push(this.sanitizeImportedLeg(takeFromLeg(leg, quantity)));
+            position.remaining -= quantity;
+            remaining -= quantity;
+            stats.legsAddedToNewTrades += 1;
+            stats.matchedClosingLegs += quantity;
+        });
 
-            const sanitizedLegs = openingLegs.map((leg) => {
-                if (leg.externalId) {
-                    seenExternalIds.add(leg.externalId);
-                }
-                return this.sanitizeImportedLeg(leg);
-            });
-
-            const resolvedTicker = (ticker || (openingLegs[0]?.tickerSymbol || '')).toUpperCase() || 'UNKNOWN';
-            const tradeId = `IMP-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-
-            newTrades.push({
-                id: tradeId,
-                ticker: resolvedTicker,
-                strategy: this.inferStrategyFromLegs(openingLegs),
-                exitReason: '',
-                notes: note,
-                legs: sanitizedLegs,
-                importBatchId: batchId,
-                importReview: false
-            });
-
-            stats.tradesCreated += 1;
-            stats.legsAddedToNewTrades += sanitizedLegs.length;
+        if (remaining > 0) {
+            const rest = takeFromLeg(leg, remaining);
+            if (remaining < leg.quantity && rest.externalId) {
+                rest.externalId = `${rest.externalId}-UNMATCHED`;
+            }
+            unmatched.set(order, [...(unmatched.get(order) || []), rest]);
+            stats.unmatchedClosingLegs += remaining;
         }
+    });
 
-        if (unmatchedClosingLegs.length > 0) {
-            const note = this.composeImportNotes(context, {
-                legCount: unmatchedClosingLegs.length,
+    unmatched.forEach((legs, { ticker }) => {
+        const reviewId = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+        newTrades.push({
+            id: reviewId,
+            ticker,
+            strategy: 'Import Review',
+            exitReason: '',
+            notes: this.composeImportNotes(context, {
+                legCount: legs.length,
                 note: 'Review required: closing legs have no matching open position.'
-            });
-
-            const sanitizedLegs = unmatchedClosingLegs.map((leg) => {
-                if (leg.externalId) {
-                    seenExternalIds.add(leg.externalId);
-                }
-                return this.sanitizeImportedLeg(leg);
-            });
-
-            const resolvedTicker = (ticker || (unmatchedClosingLegs[0]?.tickerSymbol || '')).toUpperCase() || 'UNKNOWN';
-            const reviewId = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-
-            newTrades.push({
-                id: reviewId,
-                ticker: resolvedTicker,
-                strategy: 'Import Review',
-                exitReason: '',
-                notes: note,
-                legs: sanitizedLegs,
-                importBatchId: batchId,
-                importReview: true
-            });
-
-            reviewTradeIds.push(reviewId);
-            stats.reviewTradesCreated += 1;
-            stats.legsAddedToNewTrades += sanitizedLegs.length;
-        }
+            }),
+            legs: legs.map((leg) => this.sanitizeImportedLeg(leg)),
+            importBatchId: batchId,
+            importReview: true
+        });
+        reviewTradeIds.push(reviewId);
+        stats.reviewTradesCreated += 1;
+        stats.legsAddedToNewTrades += legs.length;
     });
 
     stats.totalTradesCreated = newTrades.length;

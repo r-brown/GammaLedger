@@ -2068,7 +2068,7 @@ class GammaLedger {
 
     parseOfxDate(value: unknown) { return importOfxModule.parseOfxDate.call(this, value); }
 
-    mapOfxOrderType(tag: string, rawType: unknown, units = 0) { return importOfxModule.mapOfxOrderType.call(this, tag, rawType, units); }
+    mapOfxOrderType(tag: string, rawType: unknown) { return importOfxModule.mapOfxOrderType(tag, rawType); }
 
     extractOfxTransactions(doc: Parameters<typeof importOfxModule.extractOfxTransactions>[0], securities: Parameters<typeof importOfxModule.extractOfxTransactions>[1]) { return importOfxModule.extractOfxTransactions.call(this, doc, securities); }
 
