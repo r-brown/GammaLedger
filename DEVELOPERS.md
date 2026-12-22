@@ -25,8 +25,8 @@
 
 | Tool | Minimum version | Notes |
 |------|----------------|-------|
-| Node.js | 20 LTS | Required by Vite 8 |
-| npm | 10 | Comes with Node 20 |
+| Node.js | 24 LTS | 26 LTS works too |
+| npm | 11 | Comes with Node 24 |
 | Git | any | Version control |
 
 No global installs are required beyond Node/npm.
@@ -61,97 +61,28 @@ The dev server:
 
 ```
 gammaledger/
-├── index.html              ← App shell; loads src/legacy/app.js as a module
-├── vite.config.ts          ← Vite config + path aliases
-├── tsconfig.json           ← TypeScript config (permissive; strict added per module)
-├── package.json
-│
+├── index.html          ← App shell; loads src/index.ts
+├── vite.config.ts      ← Vite config and path aliases
+├── tsconfig.json       ← Root TypeScript config (seven src/ folders add strict mode)
 ├── src/
-│   ├── index.js            ← Future entry point (placeholder); populated per phase-1-module-map.md
-│   ├── legacy/
-│   │   ├── app.js          ← Main monolith (class GammaLedger, ~19 000 LOC — being migrated out)
-│   │   └── app.css         ← Global stylesheet
-│   │
-│   ├── core/               ← App-wide constants, storage, state
-│   │   ├── config.js       ← APP_CONFIG, storage keys, RUNTIME_TRADE_FIELDS / RUNTIME_LEG_FIELDS
-│   │   ├── sample-data.js  ← Built-in demo dataset
-│   │   ├── state.js        ← (placeholder)
-│   │   └── storage.js      ← safeLocalStorage wrapper
-│   │
-│   ├── utils/              ← Pure helpers with no class state
-│   │   ├── dates.js        ← formatDate, parseDateValue, calculateDaysBetween, …
-│   │   ├── dom.js          ← DOM query helpers
-│   │   ├── formatting.js   ← formatCurrency, parseDecimal, formatPercent, …
-│   │   ├── crypto.js       ← Encryption helpers for stored API keys
-│   │   ├── export.js       ← CSV export helpers
-│   │   └── import-csv.js   ← CSV row parser
-│   │
-│   ├── calculations/       ← Financial math (no DOM, no storage)
-│   │   ├── pnl.js          ← P&L calculations
-│   │   ├── stats.js        ← Portfolio statistics
-│   │   ├── daysheld.js     ← Days-held helpers
-│   │   └── monte-carlo.js  ← Monte Carlo projection
-│   │
-│   ├── trades/             ← Trade domain logic
-│   │   ├── legs.js         ← Leg normalization and summarization
-│   │   ├── leg-form.js     ← Add-trade form rendering
-│   │   ├── positions.js    ← Position enrichment
-│   │   ├── wheel.js        ← Wheel strategy tracker
-│   │   ├── pmcc.js         ← Poor Man's Covered Call tracker
-│   │   ├── spreads.js      ← Spread strategies
-│   │   └── risk.js         ← Risk / max-loss calculations
-│   │
-│   ├── ui/                 ← DOM rendering modules
-│   │   ├── dashboard.js    ← Dashboard view
-│   │   ├── filters.js      ← Trades-table filter UI
-│   │   ├── notifications.js← Toast notifications
-│   │   ├── share-card.js   ← Portfolio snapshot card
-│   │   ├── sidebar.js      ← Sidebar nav
-│   │   ├── views.js        ← View switching
-│   │   ├── charts/         ← ECharts wrappers
-│   │   ├── credit-playbook/← Credit Playbook view
-│   │   ├── modals/         ← Modal components
-│   │   └── tables/         ← Table renderers
-│   │
-│   ├── imports/            ← Broker import pipeline
-│   │   ├── ofx.js          ← OFX/QFX parser
-│   │   ├── robinhood.js    ← Robinhood CSV parser
-│   │   ├── merge.js        ← Trade-merge logic
-│   │   ├── controls.js     ← Import UI controls
-│   │   ├── log.js          ← Import log renderer
-│   │   └── position-keys.js← Dedup key generation
-│   │
-│   ├── integrations/       ← External API clients
-│   │   ├── finnhub.js      ← Finnhub live-quote client
-│   │   ├── gemini.js       ← Google Gemini API wrapper
-│   │   └── mcp.js          ← MCP context bridge
-│   │
-│   ├── ai/                 ← AI coach agents
-│   │   ├── local-agent.js  ← Local heuristic coach
-│   │   └── gemini-agent.js ← Gemini-backed coach
-│   │
-│   ├── payoff/             ← Payoff diagram calculations
-│   │   ├── pricing.js
-│   │   ├── render.js
-│   │   ├── series.js
-│   │   └── summary.js
-│   │
-│   ├── database/
-│   │   └── persist.js      ← Higher-level load/save (target for Wave 11)
-│   │
-│   ├── settings/
-│   │   └── default-fee.js  ← Default per-contract fee settings
-│   │
-│   └── styles/             ← (CSS modules — populated as legacy CSS is split out)
-│
-├── public/                 ← Static assets served as-is
-│   ├── gammaledger-logo-16x16.png
-│   ├── gammaledger-logo-32x32.png
-│   └── gammaledger-logo-64x64.png
-│
-├── docs/superpowers/       ← Feature plans and implementation specs
-├── tests/                  ← Reference JSON fixtures and OFX samples
-└── mcp/                    ← MCP server (Python, separate from the browser app)
+│   ├── index.ts        ← GammaLedger class; wires the modules below as thin delegators
+│   ├── core/           ← Config, storage, schemas, migration, sample data
+│   ├── utils/          ← Pure helpers (dates, formatting, DOM, crypto, CSV)
+│   ├── calculations/   ← Financial math (no DOM, no storage)
+│   ├── trades/         ← Legs, positions, risk, wheel, PMCC, spreads
+│   ├── ui/             ← Views, charts (ECharts), tables (AG Grid), modals
+│   ├── imports/        ← Broker imports (OFX, Robinhood, Schwab) and merging
+│   ├── integrations/   ← Quotes, broker and AI provider clients, MCP context
+│   ├── ai/             ← AI coach, prompts, watchlist scans
+│   ├── database/       ← Loading and saving database files
+│   ├── settings/       ← User settings
+│   ├── styles/         ← app.css
+│   └── types/          ← Shared types (`@types-gl`)
+├── public/             ← Static assets served as they are
+├── scripts/            ← Checks and release helpers
+├── tests/unit/         ← Vitest tests (the rest of tests/ is ignored by git)
+├── website/            ← Jekyll site
+└── mcp/                ← MCP server (Python 3.11+, separate from the browser app)
 ```
 
 ### Browser APIs
@@ -173,89 +104,33 @@ The share-card PNG export uses browser-native Canvas APIs, not a CDN runtime:
 | `npm run dev` | Start Vite dev server with HMR at http://localhost:5173 |
 | `npm run build` | Type-check (`tsc --noEmit`) then produce a `dist/` bundle |
 | `npm run preview` | Serve the last `dist/` build locally at http://localhost:4173 |
-| `npm run typecheck` | Run `tsc --noEmit` without building — fast type check only |
+| `npm run typecheck` | Type-check the root and the seven strict folders, without building |
+| `npm test` | Run the unit tests |
+| `npm run test:coverage` | Run the unit tests with the coverage gate |
+| `npm run check:all` | Run the script-based checks |
 
-### Editing JS modules
+### Adding or changing a module
 
-The live app currently runs from `src/legacy/app.js`. The modules under `src/core/`,
-`src/utils/`, etc. are extracted pieces that `app.js` imports as the Phase 1 migration
-advances. If you add or modify logic:
+1. Extend a module in the matching `src/` folder, or add a `.ts` file there.
+2. Export plain functions typed `this: SomeContext`, listing only the fields they need.
+3. Add a one-line delegator in `GammaLedger` (`src/index.ts`).
+4. Keep code outside `src/ui/` free of DOM references.
+5. Write the failing test first, in `tests/unit/`.
 
-1. Check whether the code belongs in an existing extracted module or still lives in `app.js`.
-2. Prefer adding to extracted modules; wire them into `app.js` via `import`.
-3. Keep extracted modules free of DOM references unless the module lives under `src/ui/`.
-
-### Adding new modules
-
-```bash
-# Example: add a new utility module
-touch src/utils/my-helper.js
-
-# Export from it
-# src/utils/my-helper.js
-export function myHelper(x) { … }
-
-# Import it wherever needed using either the relative path or the path alias
-import { myHelper } from '@utils/my-helper.js'
-```
-
-Vite resolves the `@utils` alias to `/src/utils` (see [`vite.config.ts`](./vite.config.ts)).
+See [AGENTS.md](./AGENTS.md) for the rules that apply to all code.
 
 ---
 
 ## TypeScript Setup
 
-TypeScript is being introduced **incrementally** (Phase 2 — see [CLAUDE.md](./CLAUDE.md)).
-JS and TS files coexist. The configuration is permissive by design; strict mode is
-activated per directory as modules are converted.
+The root `tsconfig.json` is not strict. `core`, `trades`, `calculations`, `utils`, `ui`,
+`imports` and `integrations` each have their own `tsconfig.json` with `strict: true`;
+`npm run typecheck` checks the root and all seven.
 
-### Key `tsconfig.json` settings
-
-```jsonc
-{
-  "compilerOptions": {
-    "allowJs": true,       // .js files are included in the TS project
-    "checkJs": false,      // JS files are NOT type-checked (avoids noise)
-    "strict": false,       // Strict mode off globally; enabled per directory
-    "skipLibCheck": true,  // Skips node_modules .d.ts checks
-    "isolatedModules": true// Required for Vite's transpile-only mode
-  }
-}
-```
-
-### Converting a JS module to TypeScript
-
-1. Rename `src/foo/bar.js` → `src/foo/bar.ts`
-2. Add parameter and return types; import types from `@types-gl`
-3. Run `npm run typecheck` — fix all new errors before committing
-4. Run `npm run dev` and smoke-test the affected feature
-5. Commit: `git commit -m "types(foo): convert bar to TypeScript"`
-
-### Path alias for types
+Shared types come from `src/types/`:
 
 ```ts
-// Import from the shared type library
 import type { Trade, DollarAmount } from '@types-gl'
-// Resolves to src/types/index.ts
-```
-
-Type files live in `src/types/` (created during Phase 2; not yet populated).
-
-### Enabling strict mode for a directory
-
-Add a local `tsconfig.json` that extends the root:
-
-```jsonc
-// src/calculations/tsconfig.json
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "strict": true,
-    "noImplicitAny": true,
-    "strictNullChecks": true
-  },
-  "include": ["./**/*"]
-}
 ```
 
 ---
@@ -268,7 +143,7 @@ npm run build
 
 This runs two steps in sequence:
 
-1. **`tsc --noEmit`** — type-checks all TS (and opted-in JS) files; fails on errors
+1. **`tsc --noEmit`** — type-checks all TS files, including the strict folders; fails on errors
 2. **`vite build`** — bundles everything into `dist/`
 
 The output in `dist/` is:
@@ -276,13 +151,13 @@ The output in `dist/` is:
 - `assets/` — hashed JS and CSS bundles
 - `public/` static files copied verbatim
 
-> **Note:** TypeScript adds **zero runtime overhead** — it is stripped at build time by Vite's esbuild transformer.
+> **Note:** TypeScript adds **zero runtime overhead** — it is stripped at build time by Vite.
 
 ### Bundle size
 
 The build is a single-page app with npm dependencies bundled by Vite.
 Apache ECharts and AG Grid are bundled from npm; share-card PNG export uses the browser Canvas API.
-Current production bundle size is roughly 2.24 MB JS and 367 KB CSS uncompressed.
+Current production bundle size is roughly 2.6 MB JS (780 KB gzipped) and 470 KB CSS (77 KB gzipped).
 
 ---
 
@@ -384,7 +259,7 @@ import { safeLocalStorage } from '../../core/storage.js'
 ## Key Conventions
 
 ### File naming
-- Source files: `kebab-case.js` / `kebab-case.ts`
+- Source files: `kebab-case.ts`
 - Type files: `kebab-case.ts` under `src/types/`
 
 ### TypeScript types
@@ -395,18 +270,18 @@ import { safeLocalStorage } from '../../core/storage.js'
 
 ### Financial values
 - Dollar amounts are always `number` (never `string`) once past the input boundary
-- The `parseDecimal` helper in `src/utils/formatting.js` is the canonical way to
+- The `parseDecimal` helper in `src/utils/formatting.ts` is the canonical way to
   coerce user input or stored strings to numbers
 - Never use `Number(x) || 0` for financial values — `0` is a valid and distinct value
 
 ### Dates
 - Persisted dates: ISO 8601 string `"YYYY-MM-DD"`
 - Internal calculations: `Date` objects
-- Convert at boundaries using `parseDateValue` (`src/utils/dates.js`)
+- Convert at boundaries using `parseDateValue` (`src/utils/dates.ts`)
 
 ### localStorage
-- All keys are listed in `APP_CONFIG.STORAGE` (`src/core/config.js`)
-- Use `safeLocalStorage` (`src/core/storage.js`) for all reads and writes —
+- All keys are listed in `APP_CONFIG.STORAGE` (`src/core/config.ts`)
+- Use `safeLocalStorage` (`src/core/storage.ts`) for all reads and writes —
   it handles quota errors and private-mode gracefully
 - Never mutate stored data structures in place; always write back the full object
 
@@ -423,7 +298,7 @@ import { safeLocalStorage } from '../../core/storage.js'
 
 Run after any non-trivial change and before every PR:
 
-- [ ] `npm run typecheck` exits with **0 errors** for all converted files
+- [ ] `npm run typecheck` exits with **0 errors**
 - [ ] `npm run dev` — app loads at http://localhost:5173 with no console errors
 - [ ] Dashboard renders with existing `localStorage` data
 - [ ] Add a new trade — it persists after a page reload

@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ["3.11", "3.13", "3.14"]
     env:
       # Keep `uv sync` and every later `uv run` on the matrix interpreter; otherwise
       # uv follows mcp/.python-version, recreates the venv and drops the dev extras.
@@ -41,19 +41,19 @@ jobs:
         working-directory: mcp
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "latest"
           enable-cache: true
           cache-dependency-glob: mcp/uv.lock
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -78,12 +78,12 @@ jobs:
     name: Build and smoke-test wheel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "latest"
 
@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           WHEEL="$(ls mcp/dist/*.whl)"
-          uv venv --python 3.12 "$RUNNER_TEMP/smoke"
+          uv venv --python 3.13 "$RUNNER_TEMP/smoke"
           uv pip install --python "$RUNNER_TEMP/smoke/bin/python" "${WHEEL}"
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/smoke/bin/python" "$GITHUB_WORKSPACE/mcp/scripts/smoke_installed.py" \
