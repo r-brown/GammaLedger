@@ -1,8 +1,7 @@
 # GammaLedger — AI Agent Code Context
 
 Privacy-first, local-first options trading journal and analytics dashboard. Single-page
-TypeScript + Vite app (~83 ES modules → one bundle in `dist/`), no backend. No automated
-test runner — see TDD section below. Live: https://gammaledger.com. AGPLv3.
+TypeScript + Vite app (~83 ES modules → one bundle in `dist/`), no backend. Live: https://gammaledger.com. AGPLv3.
 
 ## Commands
 ```bash
@@ -10,6 +9,9 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # typecheck + production bundle
 npm run typecheck    # tsc --noEmit + 7 strict subproject checks
+npm test             # Vitest unit tests (tests/unit)
+npm run test:coverage
+npm run check:all    # script-based checks (scripts/check-*.mjs)
 ```
 File System Access API (save/load `.json` db files) requires Chrome/Edge.
 
@@ -56,6 +58,12 @@ on external JSON (use `isGeminiApiResponse()`/Zod) · no module-level mutable st
 - Gemini calls require `AI_COACH_CONSENT_STORAGE_KEY` consent.
 - ECharts: update via `renderEChart()`, never new instances for existing roots. AG Grid
   uses `theme: 'legacy'` — don't change.
+
+## Tests
+Write the failing test first, in `tests/unit/`. Expected values are worked out by hand or by
+`helpers/oracle.ts`, never copied from app output. `helpers/context.ts` wires the calculation
+modules exactly as `src/index.ts` does. The rest of `tests/` is ignored by git: it can hold
+personal trading data, so never commit it.
 
 ## Workflow
 New feature: extend a module in the right `src/` subdir → export `this`-typed functions →

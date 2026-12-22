@@ -5,7 +5,8 @@ node_modules
 dist
 .vite
 playwright-report
-tests
+tests/*
+!tests/unit/
 # the MCP server's own pytest suite and fixture databases are source, not scratch output
 !mcp/tests/
 test-results
@@ -14,3 +15,4 @@ test-results
 .claude
 .impeccable
 graphify-out/
+coverage
