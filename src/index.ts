@@ -1700,7 +1700,7 @@ class GammaLedger {
 
     getActiveLLMProvider(): LLMProvider { return resolveActiveLLMProvider(this); }
 
-    buildCoachContext(): string { return gatherCoachContext.call(this as never); }
+    buildCoachContext(): string { return gatherCoachContext.call(this); }
 
     getAICoachConsent() { return aiCoachConsentModule.getAICoachConsent.call(this); }
 
