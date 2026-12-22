@@ -1,18 +1,13 @@
-// scripts/check-peak-risk.mjs — capital at risk of a finished, rolled option trade
-// (Vite SSR, no network).
+// @ts-nocheck — ported unchanged from scripts/check-peak-risk.mjs
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+// capital at risk of a finished, rolled option trade
 //
 // Rule under test: at every fill date the trade could still lose
 //   −(cash booked so far + worst expiration payoff of the open contracts),
 // and the trade is sized by the peak of that over its life. For one cycle this is
 // the textbook max loss (width − credit, strike − credit); across rolls it counts
 // buyback debits and overlapping cycles, and a same-day roll replaces the position.
-import assert from 'node:assert/strict'
-import { createServer } from 'vite'
-
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
-const load = (path) => server.ssrLoadModule('/src/calculations/peak-risk.ts').then(m => m)
-const tests = []
-const test = (name, fn) => tests.push({ name, fn })
 
 // leg(order, type, strike, price, qty, expiration, executed); fees 0 unless given.
 const leg = (orderType, type, strike, price, quantity, expirationDate, executionDate, fees = 0) => {
@@ -26,7 +21,7 @@ const leg = (orderType, type, strike, price, quantity, expirationDate, execution
 const NOW = new Date('2026-11-29T12:00:00Z')
 
 test('one bull put spread: width − credit', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '2026-08-03'),
         leg('BTO', 'PUT', 95, 0.5, 1, '2026-09-18', '2026-08-03')
@@ -35,7 +30,7 @@ test('one bull put spread: width − credit', async () => {
 })
 
 test('fees add to the loss', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '2026-08-03', 0.65),
         leg('BTO', 'PUT', 95, 0.5, 1, '2026-09-18', '2026-08-03', 0.65)
@@ -44,7 +39,7 @@ test('fees add to the loss', async () => {
 })
 
 test('rolled credit spread: a losing roll raises the risk by the buyback debit', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // Aug: 5-wide for 1.50 → risk 350. Sep: buy back for 3.00, re-sell for 2.50 →
     // cash so far 150 − 300 + 250 = 100, so risk 500 − 100 = 400. Oct: closed for 0.50.
     const r = computePeakRisk([
@@ -57,7 +52,7 @@ test('rolled credit spread: a losing roll raises the risk by the buyback debit',
 })
 
 test('cash-secured put rolled down and out: sized by one put, not the sum of every roll', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // 100P for 2 → 9,800. Roll to 95P: cash 200 − 300 + 350 = 250 → 9,250.
     // Roll to 90P: cash 250 − 300 + 350 = 300 → 8,700. Peak 9,800.
     const r = computePeakRisk([
@@ -70,7 +65,7 @@ test('cash-secured put rolled down and out: sized by one put, not the sum of eve
 })
 
 test('cycles held at the same time add up', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // Two puts open together on Sep 1: 100×100 + 90×100 − (200 + 150) = 18,650.
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '2026-08-21'),
@@ -82,7 +77,7 @@ test('cycles held at the same time add up', async () => {
 })
 
 test('a contract that expired before the next fill no longer counts', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // Sep 100P expires worthless; Oct 90P sold after it → 9,000 − (200 + 150) = 8,650; peak 9,800.
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '2026-08-21'),
@@ -92,7 +87,7 @@ test('a contract that expired before the next fill no longer counts', async () =
 })
 
 test('a naked short call at any point makes the risk unlimited', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'CALL', 100, 2, 1, '2026-09-18', '2026-08-21'),
         leg('BTC', 'CALL', 100, 3, 1, '2026-09-18', '2026-09-01'), leg('STO', 'CALL', 105, 3.5, 1, '2026-10-16', '2026-09-01'),
@@ -102,7 +97,7 @@ test('a naked short call at any point makes the risk unlimited', async () => {
 })
 
 test('calendar: the long option at intrinsic value, so the debit is the risk', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'CALL', 100, 2, 1, '2026-09-18', '2026-08-21'),
         leg('BTO', 'CALL', 100, 3.5, 1, '2026-10-16', '2026-08-21'),
@@ -112,7 +107,7 @@ test('calendar: the long option at intrinsic value, so the debit is the risk', a
 })
 
 test('reverse calendar: a long that expires first does not cover the short, so risk is unlimited', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'CALL', 60, 1.4, 1, '2025-03-21', '2025-03-03'),
         leg('BTO', 'CALL', 60, 1, 1, '2025-03-14', '2025-03-03'),
@@ -123,7 +118,7 @@ test('reverse calendar: a long that expires first does not cover the short, so r
 })
 
 test('PMCC: a short call left to expire is gone when the next one is sold that day', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // Long 40C (18.00) + short 70C (2.00): debit 1,600, risk 1,600.
     // Sep 19: the 70C expires, the 62C is sold the same day → one short, not two.
     const r = computePeakRisk([
@@ -139,7 +134,7 @@ test('PMCC: a short call left to expire is gone when the next one is sold that d
 })
 
 test('0DTE: a contract opened on its expiration day still counts that day', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 410, 0.2, 2, '2025-07-09', '2025-07-09'),
         leg('BTO', 'PUT', 405, 0.05, 2, '2025-07-09', '2025-07-09'),
@@ -150,7 +145,7 @@ test('0DTE: a contract opened on its expiration day still counts that day', asyn
 })
 
 test('a live contract means the trade is not finished', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-11-20', '2026-10-21'),
         leg('BTC', 'PUT', 100, 3, 1, '2026-11-20', '2026-11-10'), leg('STO', 'PUT', 95, 3.5, 1, '2026-12-18', '2026-11-10')
@@ -159,12 +154,12 @@ test('a live contract means the trade is not finished', async () => {
 })
 
 test('legs without an execution date cannot be replayed', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     assert.equal(computePeakRisk([leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '')], NOW), null)
 })
 
 test('same-day round trips are sized by the position held during the day', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const day = (date, closeShort, closeLong) => [
         leg('STO', 'PUT', 100, 2, 1, date, date), leg('BTO', 'PUT', 95, 0.5, 1, date, date),
         leg('BTC', 'PUT', 100, closeShort, 1, date, date), leg('STC', 'PUT', 95, closeLong, 1, date, date)
@@ -175,7 +170,7 @@ test('same-day round trips are sized by the position held during the day', async
 })
 
 test('a large same-day trade before a small swing trade sets the peak', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 500, 3, 1, '2026-09-18', '2026-09-01'), leg('BTC', 'PUT', 500, 1, 1, '2026-09-18', '2026-09-01'),
         leg('STO', 'PUT', 20, 0.5, 1, '2026-10-16', '2026-09-10'), leg('BTC', 'PUT', 20, 0.1, 1, '2026-10-16', '2026-09-20')
@@ -184,7 +179,7 @@ test('a large same-day trade before a small swing trade sets the peak', async ()
 })
 
 test('a same-day trade is not stacked on another expiration opened later that day', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     // Round trip in the 500P, then a 20P kept: the day peaks at 49,700, not 49,700 + 1,950.
     const r = computePeakRisk([
         leg('STO', 'PUT', 500, 3, 1, '2026-09-18', '2026-09-01'), leg('BTC', 'PUT', 500, 3, 1, '2026-09-18', '2026-09-01'),
@@ -194,7 +189,7 @@ test('a same-day trade is not stacked on another expiration opened later that da
 })
 
 test('buying back part of the short on expiration day keeps the long that covers the rest', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 2, '2026-09-18', '2026-08-03'), leg('BTO', 'PUT', 95, 0.5, 2, '2026-09-18', '2026-08-03'),
         leg('BTC', 'PUT', 100, 0.05, 1, '2026-09-18', '2026-09-18'),
@@ -204,7 +199,7 @@ test('buying back part of the short on expiration day keeps the long that covers
 })
 
 test('a roll within one expiration counts as adjusted and is sized by its peak', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([
         leg('STO', 'PUT', 100, 2, 1, '2026-09-18', '2026-08-21'), leg('BTO', 'PUT', 95, 0.5, 1, '2026-09-18', '2026-08-21'),
         leg('BTC', 'PUT', 100, 3.5, 1, '2026-09-18', '2026-09-01'), leg('STC', 'PUT', 95, 1.5, 1, '2026-09-18', '2026-09-01'),
@@ -221,19 +216,19 @@ const spreadAt = (open, close) => [
 ]
 
 test('timed round trips of one expiration on one day are not stacked', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const r = computePeakRisk([...spreadAt('09:35:00', '10:00:00'), ...spreadAt('11:00:00', '12:00:00')], NOW)
     assert.deepEqual(r, { maxLoss: 350, cycles: 1, finished: true, adjusted: true })
 })
 
 test('timed positions held at the same time still add up', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const [a, b] = [spreadAt('09:35:00', '12:00:00'), spreadAt('11:00:00', '12:00:00')]
     assert.equal(computePeakRisk([...a, ...b], NOW).maxLoss, 700)
 })
 
 test('fills of one order a few seconds apart are one position', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const legs = spreadAt('09:35:00', '10:00:00')
     legs[1] = at('09:35:04', legs[1])
     legs[3] = at('10:00:03', legs[3])
@@ -242,21 +237,21 @@ test('fills of one order a few seconds apart are one position', async () => {
 })
 
 test('without a time on every fill, same-day trades are still added up as a bound', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const legs = [...spreadAt('09:35:00', '10:00:00'), ...spreadAt('11:00:00', '12:00:00')]
     delete legs[0].executionTimestamp
     assert.equal(computePeakRisk(legs, NOW).maxLoss, 700)
 })
 
 test('a fill time from another date (the date was edited) is not used for ordering', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const legs = [...spreadAt('09:35:00', '10:00:00'), ...spreadAt('11:00:00', '12:00:00')]
         .map(l => ({ ...l, executionTimestamp: l.executionTimestamp.replace('2026-09-01', '2026-08-15') }))
     assert.equal(computePeakRisk(legs, NOW).maxLoss, 700)
 })
 
 test('timed: an untraded contract expiring that day does not stack on its replacement', async () => {
-    const { computePeakRisk } = await load()
+    const { computePeakRisk } = await import('../../src/calculations/peak-risk')
     const fill = (time, l) => ({ ...l, executionTimestamp: `2025-09-19T${time}-04:00` })
     // Long 40C; the 70C expires Sep 19. That day a 62C is sold and a 55P traded in and out.
     const r = computePeakRisk([
@@ -267,16 +262,3 @@ test('timed: an untraded contract expiring that day does not stack on its replac
     ], NOW)
     assert.notEqual(r.maxLoss, 'unlimited')
 })
-
-// ── run ──────────────────────────────────────────────────────────────────────
-
-let failed = 0
-try {
-    for (const { name, fn } of tests) {
-        try { await fn(); console.log(`  ✓ ${name}`) } catch (error) { failed++; console.error(`  ✗ ${name}\n    ${error?.stack?.split('\n').slice(0, 3).join('\n    ') || error}`) }
-    }
-} finally {
-    await server.close()
-}
-if (failed) { console.error(`\n${failed} of ${tests.length} check(s) failed.`); process.exit(1) }
-console.log(`\nAll ${tests.length} checks passed.`)
