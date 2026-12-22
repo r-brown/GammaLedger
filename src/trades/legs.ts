@@ -7,7 +7,7 @@ import type { LegLifecycleResult } from '@types-gl/lifecycle'
 import type { ExitReason } from '@types-gl/common'
 import { NormalizedLegInputSchema } from '@core/schema'
 import { toRiskValue } from './risk'
-import { matchAssignedPuts, priceAssignmentShares } from './assignment'
+import { matchAssignedPuts, matchCalledAwayCalls, priceAssignmentShares } from './assignment'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
 
@@ -881,21 +881,14 @@ export function determineTradeLifecycleStatus(
             });
     }
 
-    if (stockBought > 0 && stockSold >= stockBought) {
-        let sharesRemaining = stockSold;
-        pairMap.forEach((bucket, key) => {
-            if (!key.startsWith('CALL|') || sharesRemaining <= 0) return;
-            const parts = key.split('|');
-            const multiplier = assertPositiveMultiplier(parts[3], 'lifecycle key');
-            const unmatched = bucket.shortOpen - bucket.shortClose;
-            if (unmatched <= 0) return;
-            const contracts = Math.min(unmatched, Math.floor(sharesRemaining / multiplier));
-            if (contracts > 0) {
+    if (stockBought > 0 && stockSold > 0) {
+        matchCalledAwayCalls(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
+            .contracts.forEach((contracts, key) => {
+                const bucket = pairMap.get(key);
+                if (!bucket) return;
                 bucket.shortClose += contracts;
-                sharesRemaining -= contracts * multiplier;
                 hasCloseActivity = true;
-            }
-        });
+            });
     }
 
     const now: Date = this.currentDate instanceof Date ? this.currentDate : new Date();
@@ -983,13 +976,19 @@ export function determineTradeLifecycleStatus(
         return result;
     }
 
-    if (hasAssignmentEvent && !hasOpenStockPosition && stockBought > 0 && stockSold >= stockBought && (allPairsMatched || unmatchedExposure === 0)) {
+    if (hasAssignmentEvent && !hasOpenStockPosition && stockBought > 0 && liveUnmatchedExposure === 0) {
         result.status = 'Closed';
         result.exitReason = ((trade.exitReason as string) || 'Assignment resolved') as ExitReason;
         result.openContractsOverride = 0;
         if (!result.effectiveClosedDate && lastActivityDate) {
             result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
         }
+        return result;
+    }
+
+    // Shares sold at market while a contract is still running: only that contract is left.
+    if (hasAssignmentEvent && !hasOpenStockPosition && stockBought > 0) {
+        result.status = 'Rolling';
         return result;
     }
 

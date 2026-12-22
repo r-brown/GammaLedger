@@ -1,4 +1,5 @@
-// src/trades/assignment.ts — which short puts were closed by buying the shares.
+// src/trades/assignment.ts — which short puts were closed by buying the shares, and which
+// short calls by selling them.
 //
 // Put assignment (OCC): the writer buys 100 shares per contract at the strike.
 // The premium is separate and is not part of the share price. The short put
@@ -61,18 +62,18 @@ interface Candidate {
 }
 
 /**
- * Open short puts a purchase on `date` could have closed, nearest expiration
- * first, then expired ones (latest first). A put sold on the purchase date
- * counts only if it expires that day: assignment is booked after the sale.
+ * Open short contracts that a share booking on `date` could have closed, nearest
+ * expiration first, then expired ones (latest first). A contract sold on that
+ * date counts only if it expires that day: assignment is booked after the sale.
  */
-function candidatePuts(
-    puts: NormalizedLeg[],
+function openShortContracts(
+    options: NormalizedLeg[],
     keyOf: (leg: NormalizedLeg) => string,
     date: number,
     taken: Map<string, number>
 ): Candidate[] {
     const byKey = new Map<string, NormalizedLeg[]>();
-    for (const leg of puts) {
+    for (const leg of options) {
         const key = keyOf(leg);
         byKey.set(key, [...(byKey.get(key) ?? []), leg]);
     }
@@ -111,7 +112,7 @@ function candidatePuts(
 /**
  * Matches share purchases to the short puts they closed, only where the legs
  * establish it. Each share counts once, and only against puts open on the
- * purchase date (see candidatePuts).
+ * purchase date (see openShortContracts).
  *
  * A purchase with a price matches puts at that strike; shares bought at any
  * other price are a market purchase. The one exception is a price equal to the
@@ -192,11 +193,11 @@ export function matchAssignments(
         if (price > 0) {
             const atPrice = puts.filter(leg => Math.abs(Number(leg.strike) - price) <= 0.01);
             useBuybacks(nearbyBuybacks(atPrice));
-            assign(candidatePuts(atPrice, keyOf, date, contracts));
+            assign(openShortContracts(atPrice, keyOf, date, contracts));
             if (purchase.explainedShares > 0) continue;
 
             const buybacks = nearbyBuybacks(puts);
-            const open = candidatePuts(puts, keyOf, date, contracts);
+            const open = openShortContracts(puts, keyOf, date, contracts);
             const parts = [
                 ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: Math.abs(leg.quantity) * leg.multiplier })),
                 ...open.map(candidate => ({ strike: candidate.strike, shares: candidate.count * candidate.multiplier }))
@@ -211,7 +212,7 @@ export function matchAssignments(
         }
 
         useBuybacks(nearbyBuybacks(puts));
-        const live = candidatePuts(puts, keyOf, date, contracts)
+        const live = openShortContracts(puts, keyOf, date, contracts)
             .filter(candidate => !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));
         if (new Set(live.map(candidate => candidate.strike)).size === 1 || sharesOf(live) <= sharesLeft) {
             assign(live);
@@ -229,6 +230,51 @@ export function matchAssignedPuts(
     keyOf: (leg: NormalizedLeg) => string
 ): Map<string, number> {
     return matchAssignments(legs, keyOf).contracts;
+}
+
+/**
+ * Short calls closed by selling the shares, the mirror of matchAssignments: the writer sells
+ * 100 shares per contract at the strike. A sale at the strike of an open short call, or one
+ * flagged as an assignment, closes as many of those calls as the shares cover; a sale at any
+ * other price is a market sale and leaves the calls open. A call that expired longer before the
+ * sale than a late booking explains was not assigned. The date is never after the expiration.
+ */
+export function matchCalledAwayCalls(
+    legs: NormalizedLeg[],
+    keyOf: (leg: NormalizedLeg) => string
+): { contracts: Map<string, number>; dates: Map<string, string> } {
+    const sales = new Map<string, { price: number; date: number; day: string; shares: number; flagged: boolean }>();
+    for (const leg of legs) {
+        if (leg.type !== 'STOCK' || leg.orderType !== 'STC') continue;
+        const price = sharePrice(leg);
+        const id = `${price}|${leg.executionDate}|${leg.isAssignment === true}`;
+        const sale = sales.get(id) ?? {
+            price, date: dayTime(leg.executionDate), day: (leg.executionDate || '').slice(0, 10),
+            shares: 0, flagged: leg.isAssignment === true
+        };
+        sale.shares += Math.abs(leg.quantity) * leg.multiplier;
+        sales.set(id, sale);
+    }
+
+    const calls = legs.filter(leg => leg.type === 'CALL');
+    const contracts = new Map<string, number>();
+    const dates = new Map<string, string>();
+    for (const { price, date, day, shares, flagged } of [...sales.values()].sort((a, b) => a.date - b.date)) {
+        let sharesLeft = shares;
+        const candidates = openShortContracts(calls, keyOf, date, contracts).filter(candidate =>
+            (flagged || Math.abs(candidate.strike - price) <= 0.01)
+            && !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));
+        for (const candidate of candidates) {
+            const count = Math.min(candidate.count, Math.floor(sharesLeft / candidate.multiplier));
+            if (count <= 0) continue;
+            sharesLeft -= count * candidate.multiplier;
+            contracts.set(candidate.key, (contracts.get(candidate.key) ?? 0) + count);
+            const expiration = (candidate.legs[0].expirationDate || '').slice(0, 10);
+            const ended = expiration && (!day || expiration < day) ? expiration : day;
+            if (ended > (dates.get(candidate.key) ?? '')) dates.set(candidate.key, ended);
+        }
+    }
+    return { contracts, dates };
 }
 
 /**
