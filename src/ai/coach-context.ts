@@ -11,6 +11,7 @@ import {
     type TradeQuoteLike
 } from '../calculations/market-facts.js'
 import type { Stats } from '../types/stats.js'
+import { toFiniteNumber } from '@utils/formatting'
 
 type AnyRecord = Record<string, unknown>
 
@@ -113,9 +114,8 @@ function lastMonths(asOf: string, count: number): string[] {
     return keys
 }
 
-function dteBucket(dte: unknown): string {
-    const n = Number(dte)
-    if (!Number.isFinite(n) || n < 0) return 'expired'
+function dteBucket(n: number): string {
+    if (n < 0) return 'expired'
     if (n <= 7) return '0-7'
     if (n <= 21) return '8-21'
     if (n <= 45) return '22-45'
@@ -219,7 +219,9 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
     // ── DTE buckets
     const dteBuckets: Record<string, number> = { '0-7': 0, '8-21': 0, '22-45': 0, '46-90': 0, '90+': 0 }
     openTrades.forEach(t => {
-        const bucket = dteBucket(t.dte)
+        const dte = toFiniteNumber(t.dte)
+        if (dte === null) return
+        const bucket = dteBucket(dte)
         dteBuckets[bucket] = (dteBuckets[bucket] ?? 0) + 1
     })
     if (!dteBuckets.expired) delete dteBuckets.expired
@@ -251,7 +253,7 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
             pos: positionLabel(t),
             ticker,
             strategy: t.strategy,
-            dte: isNum(Number(t.dte)) ? Number(t.dte) : null,
+            dte: toFiniteNumber(t.dte),
             qty: t.quantity,
             strikes: t.displayStrike ?? t.strikePrice ?? null,
             cash: r2(t.cashFlow),

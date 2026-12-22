@@ -15,6 +15,7 @@ import {
   createPositionDetailPanelRenderer,
   type PositionDetailPanelContext
 } from './position-detail-panel.js'
+import { toFiniteNumber } from '@utils/formatting'
 
 type TradeRecord = Record<string, unknown>
 
@@ -66,11 +67,6 @@ interface TradesTableContext extends PositionDetailPanelContext {
 }
 
 const MERGE_COLUMN_ID = 'mergeSelect';
-
-function safeNumber(value: unknown): number | null {
-    const num = Number(value);
-    return Number.isFinite(num) ? num : null;
-}
 
 function tradeRowKey(trade: TradeRecord | null | undefined, fallback = 'trade'): string {
     const source = trade?.id ?? trade?.tradeId ?? trade?.uniqueId ?? fallback;
@@ -268,11 +264,11 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             colId: 'strikePrice',
             headerName: 'Strike',
             width: 110,
-            valueGetter: params => safeNumber(params.data?.strikePrice),
+            valueGetter: params => toFiniteNumber(params.data?.strikePrice),
             cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
                 const trade = params.data;
                 const strikeDisplay = trade?.displayStrike || null;
-                const strikePrice = safeNumber(trade?.strikePrice);
+                const strikePrice = toFiniteNumber(trade?.strikePrice);
                 if (strikeDisplay) {
                     return String(strikeDisplay);
                 }
@@ -284,9 +280,9 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             colId: 'quantity',
             headerName: 'Qty',
             width: 90,
-            valueGetter: params => safeNumber(params.data?.quantity),
+            valueGetter: params => toFiniteNumber(params.data?.quantity),
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? String(Math.abs(value)) : '—';
             },
             filter: 'agNumberColumnFilter'
@@ -312,9 +308,9 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             field: 'dte',
             headerName: 'DTE',
             width: 90,
-            valueGetter: params => safeNumber(params.data?.dte),
+            valueGetter: params => toFiniteNumber(params.data?.dte),
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? String(value) : '—';
             },
             filter: 'agNumberColumnFilter'
@@ -335,9 +331,9 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             field: 'daysHeld',
             headerName: 'Days Held',
             width: 120,
-            valueGetter: params => safeNumber(params.data?.daysHeld),
+            valueGetter: params => toFiniteNumber(params.data?.daysHeld),
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? String(value) : '—';
             },
             filter: 'agNumberColumnFilter'
@@ -346,10 +342,10 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             colId: 'maxRisk',
             headerName: 'Max Risk',
             width: 140,
-            valueGetter: params => safeNumber(params.data?.maxRisk),
+            valueGetter: params => toFiniteNumber(params.data?.maxRisk),
             cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
                 const trade = params.data || {};
-                const maxRiskValue = safeNumber(trade.maxRisk);
+                const maxRiskValue = toFiniteNumber(trade.maxRisk);
                 const text = (trade.maxRiskLabel as string) ||
                     (maxRiskValue !== null ? this.formatCurrency(maxRiskValue) : '—');
                 const formulaIcon = trade.strategy && (trade.maxRiskLabel || maxRiskValue !== null)
@@ -368,10 +364,10 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             colId: 'pl',
             headerName: 'P&L',
             width: 125,
-            valueGetter: params => safeNumber(params.data?.pl),
+            valueGetter: params => toFiniteNumber(params.data?.pl),
             cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
                 const trade = params.data || {};
-                const plValue = safeNumber(trade.pl);
+                const plValue = toFiniteNumber(trade.pl);
                 const text = plValue !== null ? this.formatCurrency(plValue, { signed: true }) : '—';
                 const formulaIcon = trade.strategy && plValue !== null
                     ? this.createFormulaIcon(trade, 'pl')
@@ -383,7 +379,7 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
                 return metricEl;
             },
             cellClass: params => {
-                const plValue = safeNumber(params.data?.pl);
+                const plValue = toFiniteNumber(params.data?.pl);
                 return plValue !== null
                     ? (plValue > 0 ? 'pl-positive' : plValue < 0 ? 'pl-negative' : 'pl-neutral')
                     : 'pl-neutral';
@@ -394,13 +390,13 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             colId: 'roi',
             headerName: 'ROI',
             width: 105,
-            valueGetter: params => safeNumber(params.data?.roi),
+            valueGetter: params => toFiniteNumber(params.data?.roi),
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? (value > 0 ? '+' : '') + this.formatPercent(value, '—').replace('-', '\u2212') : '—';
             },
             cellClass: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null
                     ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
                     : 'pl-neutral';
@@ -414,14 +410,14 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             width: 125,
             valueGetter: params => {
                 const trade = params.data;
-                return trade && this.isClosedStatus(trade.status) ? safeNumber(trade.weeklyROI) : null;
+                return trade && this.isClosedStatus(trade.status) ? toFiniteNumber(trade.weeklyROI) : null;
             },
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? this.formatPercent(value, '—') : '—';
             },
             cellClass: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null
                     ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
                     : 'pl-neutral';
@@ -435,14 +431,14 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             width: 130,
             valueGetter: params => {
                 const trade = params.data;
-                return trade && this.isClosedStatus(trade.status) ? safeNumber(trade.monthlyROI) : null;
+                return trade && this.isClosedStatus(trade.status) ? toFiniteNumber(trade.monthlyROI) : null;
             },
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? this.formatPercent(value, '—') : '—';
             },
             cellClass: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null
                     ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
                     : 'pl-neutral';
@@ -456,14 +452,14 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             width: 120,
             valueGetter: params => {
                 const trade = params.data;
-                return trade && this.isClosedStatus(trade.status) ? safeNumber(trade.annualizedROI) : null;
+                return trade && this.isClosedStatus(trade.status) ? toFiniteNumber(trade.annualizedROI) : null;
             },
             valueFormatter: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null ? this.formatPercent(value, '—') : '—';
             },
             cellClass: params => {
-                const value = safeNumber(params.value);
+                const value = toFiniteNumber(params.value);
                 return value !== null
                     ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
                     : 'pl-neutral';

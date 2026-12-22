@@ -133,12 +133,12 @@ export function calculateMonthlyROI(this: PnlContext, trade: EnrichedTrade | nul
     return periodROI(this, trade, 30);
 }
 
-/** Days to expiration from today. Returns 0 if already expired or trade is closed. */
+/** Days to expiration from today, 0 once expired or closed. Null without an expiration, as for shares. */
 export function calculateDTE(
     this: PnlContext,
     expirationDate: string | null | undefined,
     trade: EnrichedTrade
-): number {
+): number | null {
     let expDate = this.parseDateValue(expirationDate);
 
     if (!expDate && this.isPmccTrade(trade)) {
@@ -148,14 +148,17 @@ export function calculateDTE(
         }
     }
 
-    if (!expDate || this.isClosedStatus(trade.status)) {
+    if (!expDate) {
+        return null;
+    }
+    if (this.isClosedStatus(trade.status)) {
         return 0;
     }
 
     // Calendar days, not rounded-up hours: a UTC-midnight expiry read 0 DTE from 8 PM ET the
     // evening before, and still 1 DTE after midnight on expiration day in Europe.
     const days = calendarDaysUntil(expDate, this.currentDate);
-    return days === null ? 0 : Math.max(0, days);
+    return days === null ? null : Math.max(0, days);
 }
 
 /** Calendar days from the opening to the close of a finished trade, or to today. */

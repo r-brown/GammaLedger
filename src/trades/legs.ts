@@ -93,7 +93,7 @@ interface LegsContext {
     calculateROI(trade: Record<string, unknown>): number
     calculateMaxRisk(trade: Record<string, unknown> | null | undefined): number
     calculateDaysHeld(trade: Record<string, unknown> | null | undefined): number
-    calculateDTE(expirationDate: string | null | undefined, trade: Record<string, unknown>): number
+    calculateDTE(expirationDate: string | null | undefined, trade: Record<string, unknown>): number | null
     calculateWeeklyROI(trade: Record<string, unknown> | null | undefined): number
     calculateMonthlyROI(trade: Record<string, unknown> | null | undefined): number
     calculateAnnualizedROI(trade: Record<string, unknown> | null | undefined): number

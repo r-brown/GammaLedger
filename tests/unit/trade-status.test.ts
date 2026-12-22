@@ -65,7 +65,7 @@ describe('how a trade ended', () => {
     })
 
     test('an option without an expiration date stays open', () => {
-        expect(enrich('Long Call', [leg('BTO', 'CALL', 100, 2, 1, '')])).toMatchObject({ status: 'Open', expirationDate: '', dte: 0 })
+        expect(enrich('Long Call', [leg('BTO', 'CALL', 100, 2, 1, '')])).toMatchObject({ status: 'Open', expirationDate: '', dte: null })
     })
 })
 

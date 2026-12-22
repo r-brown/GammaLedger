@@ -21,6 +21,7 @@ import {
     type TradeQuoteLike
 } from '../calculations/market-facts.js'
 import { positionLabel, shortLegDistancePct } from './coach-context.js'
+import { toFiniteNumber } from '@utils/formatting'
 
 type AnyRecord = Record<string, unknown>
 
@@ -175,7 +176,7 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
         position = {
             pos: positionLabel(t),
             status: input.tradeClosed ? 'closed' : 'open',
-            dte: input.tradeClosed ? null : finite(Number(t.dte)),
+            dte: input.tradeClosed ? null : toFiniteNumber(t.dte),
             strikes: (t.displayStrike ?? t.strikePrice ?? null) as string | number | null,
             cash: finite(Number(t.cashFlow)) === null ? null : round(Number(t.cashFlow), 2),
             capitalAtRisk: capital !== null && capital > 0 ? round(capital, 2) : null,

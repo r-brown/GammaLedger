@@ -25,7 +25,7 @@ export interface MCPTrade {
   pl?: DollarAmount
   roi?: number
   daysHeld?: number
-  dte?: number
+  dte?: number | null
   tradeDirection?: string
   tradeType?: string
   [key: string]: unknown

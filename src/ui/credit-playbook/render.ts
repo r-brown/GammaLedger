@@ -218,13 +218,7 @@ export function mapCreditTradeToEntry(this: CreditPlaybookRenderContext, trade: 
     const openedAt = this.resolveCreditPlaybookOpenedAt(trade, summary);
     const openedDate = openedAt ? openedAt.toISOString().slice(0, 10) : '';
 
-    let dte = this.parseInteger(trade.dte, null, { allowNegative: true });
-    if (!Number.isFinite(dte) && summary.latestExpiration instanceof Date) {
-        const diffMs = (summary.latestExpiration as Date).getTime() - (this.currentDate as Date).getTime();
-        if (Number.isFinite(diffMs)) {
-            dte = Math.round(diffMs / (24 * 60 * 60 * 1000));
-        }
-    }
+    const dte = this.parseInteger(trade.dte, null, { allowNegative: true });
 
     const expiration = summary.nextShortCallExpiration
         || summary.nearestShortCallExpiration
