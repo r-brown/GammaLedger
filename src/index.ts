@@ -801,47 +801,7 @@ class GammaLedger {
 
     summarizeLegs(legs = []) { return legsModule.summarizeLegs.call(this, legs); }
 
-
-    hasNetOpenOptionLegs(trade: Record<string, unknown> = {}) {
-        const legs = Array.isArray((trade as Record<string, unknown>)?.legs) ? (trade as Record<string, unknown>).legs as Record<string, unknown>[] : [];
-        if (!legs.length) {
-            return false;
-        }
-
-        const summary = this.summarizeLegs(legs);
-        const normalizedLegs = Array.isArray(summary?.legs) ? summary.legs : [];
-        if (!normalizedLegs.length) {
-            return false;
-        }
-
-        const optionNet = new Map();
-
-        normalizedLegs.forEach((leg) => {
-            if (!leg || !['CALL', 'PUT'].includes((leg.type || '').toUpperCase())) {
-                return;
-            }
-
-            const quantity = Math.abs(Number(leg.quantity) || 0);
-            if (!quantity) {
-                return;
-            }
-
-            const key = `${leg.type}|${leg.strike ?? ''}|${leg.expirationDate ?? ''}`;
-            const side = this.getLegSide(leg);
-
-            if (side === 'OPEN') {
-                optionNet.set(key, (optionNet.get(key) || 0) + quantity);
-            } else if (side === 'CLOSE') {
-                optionNet.set(key, (optionNet.get(key) || 0) - quantity);
-            }
-        });
-
-        if (!optionNet.size) {
-            return false;
-        }
-
-        return Array.from(optionNet.values()).some(count => count > 0);
-    }
+    hasNetOpenOptionLegs(trade = {}) { return legsModule.hasNetOpenOptionLegs.call(this, trade); }
 
     /**
      * Check whether a trade has any SHORT option legs that are both net-open AND not yet expired.
@@ -861,14 +821,6 @@ class GammaLedger {
      */
     getNetOpenShortCalls(legs = []) { return legsModule.getNetOpenShortCalls.call(this, legs); }
 
-    buildRiskFormulaContext(trade = {}, details = null) { return riskModule.buildRiskFormulaContext.call(this, trade, details); }
-
-    computeDefaultMaxRisk(context) { return riskModule.computeDefaultMaxRisk.call(this, context); }
-
-    getStrategyRiskHandlers() { return riskModule.getStrategyRiskHandlers.call(this); }
-
-    evaluateStrategyMaxRisk(strategyName, context) { return riskModule.evaluateStrategyMaxRisk.call(this, strategyName, context); }
-
     computeMaxRiskUsingFormula(trade = {}, summary = null) { return riskModule.computeMaxRiskUsingFormula.call(this, trade, summary); }
 
     formatStrikeValue(value) { return riskModule.formatStrikeValue.call(this, value); }
@@ -883,15 +835,11 @@ class GammaLedger {
 
     // --- Formula Tooltip Data and Helpers -----------------------------------
 
-    getFormulaData() { return riskModule.getFormulaData.call(this); }
-
     buildFormulaTooltipContent(trade, metricType) { return riskModule.buildFormulaTooltipContent.call(this, trade, metricType); }
 
-    buildMaxRiskTooltip(strategyName, strategyInfo, context, trade) { return riskModule.buildMaxRiskTooltip.call(this, strategyName, strategyInfo, context, trade); }
+    buildMaxRiskTooltip(strategyName, trade, details) { return riskModule.buildMaxRiskTooltip.call(this, strategyName, trade, details); }
 
-    buildPLTooltip(trade, details, context) { return riskModule.buildPLTooltip.call(this, trade, details, context); }
-
-    buildVariablesWithExplanations(context, formulaData, trade) { return riskModule.buildVariablesWithExplanations.call(this, context, formulaData, trade); }
+    buildPLTooltip(trade, details) { return riskModule.buildPLTooltip.call(this, trade, details); }
 
     buildPLVariables(trade, details) { return riskModule.buildPLVariables.call(this, trade, details); }
 

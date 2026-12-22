@@ -217,6 +217,11 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
     const pf = Number.isFinite(stats.profitFactor) ? stats.profitFactor.toFixed(2) : '∞'
     const anomalies = stats.realizationAnomalies.orphanCloseGroups + stats.realizationAnomalies.closeAfterExpiryLegs
 
+    const roiHelp = 'Capital-days weighted average of per-trade annualized returns.\nUses simple (non-compounded) annualization — ROI × 365 ÷ days held — the options-industry convention for annualized return on collateral.'
+        + (stats.unlimitedRiskClosedTrades > 0
+            ? `\nNot included: ${stats.unlimitedRiskClosedTrades} closed trade(s) whose loss had no upper limit, as there is no capital to divide by.`
+            : '')
+
     root.innerHTML = `
       <div class="metric-col">
         ${buildBridgeColumn.call(this, stats)}
@@ -229,13 +234,14 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         ${stats.realizationAnomalies.unpricedShareLegs > 0 ? `<div class="row"><span class="rl">&#x26A0; Unpriced shares&nbsp;${infoPopoverIcon(`${String(stats.realizationAnomalies.unpricedShareLegs)} share purchase(s) have no price, and no assigned put establishes it, so their cost basis reads $0 and P&L is overstated by the share value.\nShares from a put assignment are priced at the strike automatically; these are not.\nFix: edit the trade and enter the price per share on the stock leg.`, 'Explain: unpriced shares')}</span><span class="rv-neg">${tickerLinks(stats.realizationAnomalies.unpricedShareTickers)}</span></div>` : ''}
         ${stats.realizationAnomalies.assumedShareTickers.length > 0 ? `<div class="row"><span class="rl">&#x26A0; Share price assumed&nbsp;${infoPopoverIcon('These shares have no recorded price. The app priced them at the strike of an open short put, assuming it was assigned early; nothing else in the legs shows that.\nTo confirm: edit the trade, choose Use this price on the stock leg and save. If the shares came from elsewhere, enter what you paid.', 'Explain: share price assumed')}</span><span class="rv-warn">${tickerLinks(stats.realizationAnomalies.assumedShareTickers)}</span></div>` : ''}
         <div class="row"><span class="rl">Top-ticker concentration</span><span class="${topOver ? 'rv-warn' : 'rv'}">${topLabel}${topOver ? ` <span class="chip chip-warn">&#x26A0; limit ${APP_CONFIG.RISK_RULES.TARGET_SHARE_PCT}%</span>` : ''}</span></div>
+        ${stats.unlimitedRiskPositions > 0 ? `<div class="row"><span class="rl">Undefined-risk positions&nbsp;${infoPopoverIcon('Open positions whose loss has no upper limit, such as an uncovered short call.\nNo amount can stand for that risk, so they are not included in capital at risk, concentration or ROI. Set a max risk on the trade to include it.')}</span><span class="rv-warn">${escapeHtml(String(stats.unlimitedRiskPositions))}</span></div>` : ''}
         <div class="row"><span class="rl">Active positions</span><span class="rv">${escapeHtml(String(stats.activePositions))} / ${APP_CONFIG.RISK_RULES.TARGET_POSITION_COUNT}</span></div>
         <div class="row"><span class="rl">Assigned (Wheel/PMCC)</span><span class="rv">${escapeHtml(String(stats.assignedPositions))} positions</span></div>
         <div class="row"><span class="rl">Max drawdown&nbsp;${infoPopoverIcon('Largest peak-to-trough dip of the cumulative realized P&L curve, in trade-close order.\nThe percentage is relative to the P&L peak — not to account equity, since GammaLedger does not track account size.')}</span><span class="${stats.maxDrawdown > 20 ? 'rv-neg' : 'rv-warn'}">${fmtSigned$(-Math.abs(stats.maxDrawdownDollars))} (${stats.maxDrawdown.toFixed(1)}% of peak)</span></div>
       </div>
       <div class="metric-col">
         <h3>Trade Quality</h3>
-        <div class="row"><span class="rl">Total ROI&nbsp;${infoPopoverIcon('Capital-days weighted average of per-trade annualized returns.\nUses simple (non-compounded) annualization — ROI × 365 ÷ days held — the options-industry convention for annualized return on collateral.')}</span><span class="${plClass(stats.totalROI)}">${signPct(fmtPct(stats.totalROI), stats.totalROI)}</span></div>
+        <div class="row"><span class="rl">Total ROI&nbsp;${infoPopoverIcon(roiHelp)}</span><span class="${plClass(stats.totalROI)}">${signPct(fmtPct(stats.totalROI), stats.totalROI)}</span></div>
         <div class="row"><span class="rl">Win rate</span><span class="rv">${stats.winRate.toFixed(1)}%</span></div>
         <div class="win-bar-wrap"><div class="win-bar" style="width:${Math.max(0, Math.min(100, stats.winRate))}%"></div></div>
         <div class="win-bar-foot"><span>${escapeHtml(String(stats.wins))}W</span><span>${escapeHtml(String(stats.losses))}L</span></div>
