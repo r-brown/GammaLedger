@@ -2,7 +2,6 @@
 
 import { z } from 'zod'
 import { AI_PROVIDER_IDS, CURRENT_STORAGE_VERSION, OPENROUTER_MAX_FALLBACK_MODELS } from './config.js'
-import type { CompanyProfile, EarningsSurprise, SignalsData, StockMetrics } from '../types/integrations.js'
 
 export const UNDERLYING_TYPES = ['Stock', 'ETF', 'Index', 'Future'] as const;
 const ORDER_TYPES = ['BTO', 'STO', 'BTC', 'STC'] as const;
@@ -302,7 +301,7 @@ const METRIC_NUMBER_KEYS = [
     'debtToEquity', 'interestCoverage'
 ] as const;
 
-const StockMetricsShape = z.object({
+const StockMetricsSchema = z.object({
     ...Object.fromEntries(METRIC_NUMBER_KEYS.map(key => [key, NullableNumber])) as Record<typeof METRIC_NUMBER_KEYS[number], typeof NullableNumber>,
     week52HighDate: z.string().nullable(),
     week52LowDate: z.string().nullable(),
@@ -312,7 +311,7 @@ const StockMetricsShape = z.object({
     fcfPerShareSeries: SeriesSchema
 }).strict();
 
-const SignalsDataShape = z.object({
+const SignalsDataSchema = z.object({
     recommendation: z.object({
         period: z.string(), strongBuy: z.number(), buy: z.number(), hold: z.number(), sell: z.number(), strongSell: z.number()
     }).strict().nullable(),
@@ -325,21 +324,14 @@ const SignalsDataShape = z.object({
     }).strict())
 }).strict();
 
-const EarningsSurpriseListShape = z.array(z.object({
+const EarningsSurpriseListSchema = z.array(z.object({
     period: z.string(), quarter: z.number(), year: z.number(),
     actual: NullableNumber, estimate: NullableNumber, surprisePercent: NullableNumber
 }).strict());
 
-const CompanyProfileShape = z.object({
+const CompanyProfileSchema = z.object({
     name: z.string(), industry: z.string(), logo: z.string(), exchange: z.string()
 }).strict();
-
-// The shapes validate; z.custom keeps the app's own interfaces as the output type (outside the strict
-// subprojects Zod infers every nullable field as optional, which those interfaces don't allow).
-const StockMetricsSchema = z.custom<StockMetrics>(value => StockMetricsShape.safeParse(value).success);
-const SignalsDataSchema = z.custom<SignalsData>(value => SignalsDataShape.safeParse(value).success);
-const EarningsSurpriseListSchema = z.custom<EarningsSurprise[]>(value => EarningsSurpriseListShape.safeParse(value).success);
-const CompanyProfileSchema = z.custom<CompanyProfile>(value => CompanyProfileShape.safeParse(value).success);
 
 /** Next earnings date as last checked; date null = none found in the look-ahead window. */
 const EarningsDateRecordSchema = z.object({

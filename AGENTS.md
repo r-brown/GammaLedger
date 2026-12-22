@@ -8,7 +8,7 @@ TypeScript + Vite app (~83 ES modules → one bundle in `dist/`), no backend. Li
 npm install
 npm run dev          # http://localhost:5173
 npm run build        # typecheck + production bundle
-npm run typecheck    # tsc --noEmit + 7 strict subproject checks
+npm run typecheck    # tsc --noEmit, strict for all of src/
 npm test             # Vitest unit tests (tests/unit)
 npm run test:coverage
 npm run check:all    # script-based checks (scripts/check-*.mjs)
@@ -27,9 +27,8 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
   No module-level mutable state — everything lives on the class instance.
 - Path aliases: `@core`, `@trades`, `@calculations`, `@ui`, `@utils`, `@types-gl` (barrel
   + subpaths) — see `tsconfig.json`/`vite.config.ts`.
-- Root `tsconfig.json` is `strict: false`. Seven subdirs (core, trades, calculations,
-  utils, ui, imports, integrations) are `strict: true` — new modules there must pass
-  `npm run typecheck:strict`.
+- One `tsconfig.json`, `strict: true`. No `any` in `src/` (`npm run check:no-any` fails on
+  it): use a real type, or `unknown` plus a check.
 
 ## Data model
 - `Trade` (persisted, `src/types/trade.ts`) → `EnrichedTrade` (runtime) via
