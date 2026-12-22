@@ -1,6 +1,5 @@
 // Closing orders in an OFX file belong to the positions opened earlier, also when those are in the same file.
 import { describe, expect, it } from 'vitest'
-import * as ofx from '../../src/imports/ofx'
 import { createContext, type TestContext } from './helpers/context'
 
 type Order = [id: string, kind: 'STO' | 'BTC' | 'BTO' | 'STC' | 'BUY' | 'SELL' | 'SELLSHORT' | 'BUYTOCOVER', units: number, price: number, date: string, commission?: number]
@@ -25,17 +24,11 @@ function file(orders: Order[]): string {
         + '<STOCKINFO><SECINFO><SECID><UNIQUEID>XYZ</UNIQUEID></SECID><SECNAME>XYZ</SECNAME><TICKER>XYZ</TICKER></SECINFO></STOCKINFO></SECLIST></OFX>'
 }
 
-function createTracker(): TestContext {
-    const context = createContext()
-    for (const [name, fn] of Object.entries(ofx)) context[name] = (...args: unknown[]) => (fn as (...a: unknown[]) => unknown).apply(context, args)
-    return context
-}
-
 const read = (context: TestContext, orders: Order[]) => context.buildOfxImportPayload(context.parseOfx(file(orders)), { batchId: 'OFX-1' })
 
 /** Imports the orders into an empty journal and returns the finished trades. */
 function importOrders(orders: Order[]) {
-    const context = createTracker()
+    const context = createContext()
     const result = read(context, orders)
     context.stats(result.newTrades)
     return { trades: context.trades, result, context }

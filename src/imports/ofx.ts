@@ -2,7 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
-import { takeFromLeg, type ImportGroup, type parseOptionContractSymbol } from './position-keys'
+import { isOpenedAfter, takeFromLeg, type ImportGroup, type OpenedPosition, type parseOptionContractSymbol } from './position-keys'
 
 /** A security from the file's SECLIST. */
 export interface OfxSecurity {
@@ -25,8 +25,6 @@ interface ImportOrder {
     opening: ImportLeg[]
     closing: ImportLeg[]
 }
-
-type OpenedPosition = PositionMatchEntry<ImportedTrade> & { openedOn: string }
 
 interface OfxContext {
     trades: EnrichedTrade[]
@@ -822,7 +820,7 @@ export function buildOfxImportPayload(this: OfxContext, parsed: { transactions: 
         let remaining = existing.unmatched;
         (openedHere.get(key) || []).forEach((position) => {
             const quantity = Math.min(position.remaining, remaining);
-            if (quantity <= 0 || position.openedOn > leg.executionDate) {
+            if (quantity <= 0 || isOpenedAfter(position.openedOn, leg)) {
                 return;
             }
             position.trade.legs.push(this.sanitizeImportedLeg(takeFromLeg(leg, quantity)));

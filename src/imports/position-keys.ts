@@ -1,7 +1,7 @@
 // src/imports/position-keys.js — Wave 7: Position key building for trade matching.
 // Uses the .call(this, …) delegation pattern.
 
-import type { EnrichedTrade, ImportContext, ImportLeg, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult } from '@types-gl'
+import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult } from '@types-gl'
 
 interface PositionKeysContext {
     trades: EnrichedTrade[]
@@ -224,9 +224,17 @@ export function sanitizeImportedLeg(leg: ImportLeg): ImportLeg {
     return clone;
 }
 
+/** A position opened by the file being imported. */
+export type OpenedPosition = PositionMatchEntry<ImportedTrade> & { openedOn: string }
+
 /** The part of a fill that belongs to one position. Its fee is shared out by quantity. */
 export function takeFromLeg(leg: ImportLeg, quantity: number): ImportLeg {
     return { ...leg, quantity, fees: leg.quantity ? leg.fees * quantity / leg.quantity : leg.fees };
+}
+
+/** Whether the position was opened after this close, so the close cannot belong to it. */
+export function isOpenedAfter(openedOn: string, close: ImportLeg): boolean {
+    return Boolean(close.executionDate) && openedOn > close.executionDate;
 }
 
 export function buildPositionIndex(this: PositionKeysContext, trades: EnrichedTrade[] = []) {

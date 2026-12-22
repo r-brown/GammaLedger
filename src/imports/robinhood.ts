@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, OrderType, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
+import { isOpenedAfter, takeFromLeg, type OpenedPosition } from './position-keys'
 
 /** One CSV row, as text. */
 export interface RobinhoodRow {
@@ -599,7 +600,7 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
     });
 
     // Create trades from opening leg groups and build a new position index for matching closing legs
-    const newPositionIndex = new Map<string, PositionMatchEntry<ImportedTrade>[]>();
+    const newPositionIndex = new Map<string, OpenedPosition[]>();
     const pendingTrades: Array<{ trade: ImportedTrade; consolidatedLegs: ImportLeg[]; ticker: string }> = [];
 
     openingGroups.forEach((group, positionKey) => {
@@ -639,15 +640,17 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
             if (!quantity) return;
 
             const bucket = newPositionIndex.get(key) || [];
-            bucket.push({ trade: newTrade, remaining: quantity });
+            bucket.push({ trade: newTrade, remaining: quantity, openedOn: leg.executionDate });
             newPositionIndex.set(key, bucket);
         });
     });
 
-    // Match closing legs to existing trades first, then to newly created trades
+    newPositionIndex.forEach((entries) => entries.sort((a, b) => a.openedOn.localeCompare(b.openedOn)));
+
+    // Match closing legs, oldest first, to existing trades and then to newly created trades
     const unmatchedClosingLegs: ImportLeg[] = [];
 
-    closingLegs.forEach((closingLeg) => {
+    [...closingLegs].sort((a, b) => a.executionDate.localeCompare(b.executionDate)).forEach((closingLeg) => {
         const ticker = (closingLeg.tickerSymbol || '').toUpperCase();
         const key = this.buildPositionKey(ticker, closingLeg, { forMatching: true });
         let remainingQty = Math.abs(Number(closingLeg.quantity) || 0);
@@ -662,7 +665,7 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
                 if (this.tradeContainsExternalId(targetTrade, closingLeg.externalId)) return;
 
                 const bucket = updates.get(targetTrade.id) || [];
-                const legClone: ImportLeg = { ...closingLeg, quantity: entry.quantity };
+                const legClone = takeFromLeg(closingLeg, entry.quantity);
                 if (batchId) legClone.importBatchId = batchId;
                 bucket.push(this.sanitizeImportedLeg(legClone));
                 updates.set(targetTrade.id, bucket);
@@ -676,11 +679,11 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
         if (remainingQty > 0 && newPositionIndex.has(key)) {
             const entries = newPositionIndex.get(key) || [];
             entries.forEach((entry) => {
-                if (remainingQty <= 0 || entry.remaining <= 0) return;
+                if (remainingQty <= 0 || entry.remaining <= 0 || isOpenedAfter(entry.openedOn, closingLeg)) return;
                 const matchQty = Math.min(entry.remaining, remainingQty);
 
                 // Add closing leg to the pending trade
-                const legClone: ImportLeg = { ...closingLeg, quantity: matchQty };
+                const legClone = takeFromLeg(closingLeg, matchQty);
                 if (batchId) legClone.importBatchId = batchId;
                 entry.trade.legs.push(this.sanitizeImportedLeg(legClone));
 
@@ -700,7 +703,7 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
 
         // Any remaining unmatched quantity goes to review
         if (remainingQty > 0) {
-            const remainder: ImportLeg = { ...closingLeg, quantity: remainingQty };
+            const remainder = takeFromLeg(closingLeg, remainingQty);
             if (batchId) remainder.importBatchId = batchId;
             unmatchedClosingLegs.push(remainder);
             stats.unmatchedClosingLegs += remainingQty;
