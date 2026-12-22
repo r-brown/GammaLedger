@@ -14,8 +14,122 @@ import {
     type RequestScheduler
 } from './request-scheduler'
 import { loadOrCreateAesKey } from '@utils/crypto'
+import type { SafeLocalStorage } from '@core/storage'
+import type { EncryptedPayload } from '@utils/crypto'
+import type { EnrichedTrade } from '@types-gl/trade'
+import type {
+    AIStatusVariant, CachedQuoteEntry, FinnhubState, LiveQuote, NormalizedQuote, QuoteEntry, SchwabState,
+    EarningsCalendarEntry, StockMetrics, DividendCalendarEntry, CompanyProfile, EarningsSurprise,
+    SignalsData, RecommendationTrend, NewsItem, InsiderTransaction
+} from '@types-gl/integrations'
 
-type AnyRecord = Record<string, any>
+type QuotesMap = Map<string, QuoteEntry>
+type TradeLike = Record<string, unknown>
+interface RefreshOptions { force?: boolean; immediate?: boolean; prime?: boolean }
+
+interface QuotesContext {
+    finnhub: FinnhubState
+    schwab: Pick<SchwabState, 'vault' | 'automaticRefresh' | 'quoteCache'>
+    earningsMap: Map<string, EarningsCalendarEntry>
+    trades: EnrichedTrade[]
+    currentView: string
+
+    activeQuoteEntries: QuotesMap
+    assignedPositionsQuoteEntries?: QuotesMap
+    creditPlaybookQuoteEntries?: QuotesMap
+    quoteRefreshKeys: string[]
+    quoteRefreshCursor: number
+    quoteRefreshIntervalId: ReturnType<typeof setInterval> | null
+    quotePnlRefreshTimerId: ReturnType<typeof setTimeout> | null
+    autoRefreshIntervalMs: number
+    assignedPositionsQuoteCursor: number
+    creditPlaybookQuoteCursor: number
+    creditPlaybookQuoteCycleKeys: Set<string>
+    creditPlaybookQuotePauseUntil: number
+    creditPlaybookQuoteRefreshSuppressed: boolean
+    creditPlaybookNeedsRefresh: boolean
+
+    safeLocalStorage: SafeLocalStorage
+    getCrypto(): Crypto | null
+    encryptString(plainText: string, cryptoApi: Crypto, key: CryptoKey): Promise<EncryptedPayload>
+    decryptString(payload: EncryptedPayload, cryptoApi: Crypto, key: CryptoKey): Promise<string>
+    formatCurrency(amount: unknown): string
+    formatNumber(value: unknown, options?: { decimals?: number; useGrouping?: boolean }): string | null
+    markUnsavedChanges(): void
+    showView(name: string): void
+
+    // Finnhub settings
+    getFinnhubStorageKey(): string
+    getFinnhubSecretStorageKey(): string
+    ensureFinnhubEncryptionKey(cryptoApi: Crypto | null): Promise<CryptoKey | null>
+    encryptAndStoreFinnhubApiKey(cryptoApi: Crypto | null): Promise<boolean>
+    setFinnhubApiKey(value: string, options?: { persist?: boolean; updateUI?: boolean; markUnsaved?: boolean }): void
+    saveFinnhubConfigToStorage(): void
+    removeFinnhubConfigFromStorage(): void
+    saveFinnhubRateLimitToStorage(): void
+    removeFinnhubRateLimitFromStorage(): void
+    initializeFinnhubRateLimitControls(): void
+    updateFinnhubStatus(message: string, variant?: AIStatusVariant, autoClearMs?: number): void
+    updateFinnhubRateStatus(element: HTMLElement | null, message?: string | null, variant?: AIStatusVariant): void
+    initMarketStatus(): void
+
+    // Quotes
+    getSchwabUnderlyingQuote(ticker: string, forceRefresh?: boolean): Promise<{ price: number; capturedAt: string; providerTimestamp: string | null }>
+    isSchwabQuoteStale(capturedAt: string): boolean
+    getCurrentPrice(ticker: string, options?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<LiveQuote>
+    getCachedQuote(ticker: string): CachedQuoteEntry | null
+    setCachedQuote(ticker: string, value: NormalizedQuote): void
+    enqueueFinnhubRequest(symbol: string, options?: { scope?: string; priority?: number }): Promise<NormalizedQuote>
+    performFinnhubFetch(symbol: string, signal?: AbortSignal): Promise<NormalizedQuote>
+    getQuoteChangePercent(quote: LiveQuote): number | null
+    getQuoteChangeValue(quote: LiveQuote): number | null
+    getQuoteErrorMessage(error: unknown): string
+
+    // Refresh schedule
+    computeAutoRefreshInterval(): number
+    rebuildQuoteRefreshSchedule(): void
+    startQuoteAutoRefreshIfNeeded(): void
+    stopQuoteAutoRefresh(): void
+    restartQuoteRefreshWithNewRate(): void
+    refreshActivePositionsQuotes(options?: RefreshOptions): void
+    refreshAssignedPositionsQuotes(options?: RefreshOptions): void
+    refreshCreditPlaybookQuotes(options?: RefreshOptions & { manual?: boolean }): void
+
+    // Tables and views
+    populateQuoteCell(cell: HTMLElement | null, trade: TradeLike, row: HTMLElement | null, options?: QuoteCellOptions): void
+    renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: TradeLike, quote: LiveQuote): void
+    setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: TradeLike, message: string): void
+    applyPositionHighlight(row: HTMLElement | null, trade: TradeLike, currentPrice: number | null): void
+    updateItmHighlight(row: HTMLElement | null, trade: TradeLike, currentPrice: number | null): void
+    updateActivePositionsTable(): void
+    updateAssignedPositionMetrics(entry: QuoteEntry, quote: LiveQuote): void
+    updateCreditPlaybookView(): void
+    syncCreditPlaybookQuoteRefreshStatus(): void
+    updateDashboard(): void
+
+    // Positions
+    enrichTradeData(trade: TradeLike): EnrichedTrade
+    isClosedStatus(status: unknown): boolean
+    isPmccTrade(trade: TradeLike): boolean
+    getTradeOpenStockShares(trade: TradeLike): number
+    getTradeShortShares(trade: TradeLike): number
+    getNetOpenLongCallContracts(trade: TradeLike): number
+}
+
+interface QuoteCellOptions {
+    forceRefresh?: boolean
+    deferNetworkFetch?: boolean
+    silentIfCached?: boolean
+    suppressLoadingText?: boolean
+    scope?: string
+    priority?: number
+}
+
+/** The ticker as Finnhub expects it, or '' when the trade has none. */
+function tickerOf(trade: TradeLike | null | undefined): string {
+    return String(trade?.ticker || '').trim().toUpperCase();
+}
+
 const CREDIT_PLAYBOOK_QUOTE_CYCLE_PAUSE_MS = 5 * 60 * 1000;
 
 /**
@@ -52,7 +166,7 @@ const VIEW_BOUND_SCOPES: string[] = Object.keys(SCOPE_REQUIRED_VIEW);
  * view-bound: the user asked for those directly, or they feed data the whole
  * app reads from cache.
  */
-export function isQuoteScopeVisible(this: any, scope: string): boolean {
+export function isQuoteScopeVisible(this: QuotesContext, scope: string): boolean {
     const requiredView = SCOPE_REQUIRED_VIEW[scope];
     if (!requiredView) return true;
     return this.currentView === requiredView;
@@ -64,7 +178,7 @@ export function isQuoteScopeVisible(this: any, scope: string): boolean {
  * constructor wiring stays untouched, and re-synced with the user's configured
  * rate limit on every access (it is the single source of truth for the budget).
  */
-export function getRequestScheduler(this: any): RequestScheduler {
+export function getRequestScheduler(this: QuotesContext): RequestScheduler {
     if (!this.finnhub.scheduler) {
         this.finnhub.scheduler = createRequestScheduler({
             maxConcurrent: 4,
@@ -78,7 +192,7 @@ export function getRequestScheduler(this: any): RequestScheduler {
             Number(this.finnhub.maxRequestsPerMinute) || DEFAULT_FINNHUB_RATE_LIMIT
         );
     }
-    return this.finnhub.scheduler as RequestScheduler;
+    return this.finnhub.scheduler;
 }
 
 /**
@@ -87,7 +201,7 @@ export function getRequestScheduler(this: any): RequestScheduler {
  * user just left is dropped and its in-flight fetches aborted, so the newly
  * opened view gets the whole per-minute budget immediately.
  */
-export function syncQuoteScopesToActiveView(this: any): void {
+export function syncQuoteScopesToActiveView(this: QuotesContext): void {
     const scheduler: RequestScheduler = getRequestScheduler.call(this);
     VIEW_BOUND_SCOPES.forEach((scope) => {
         if (!isQuoteScopeVisible.call(this, scope)) scheduler.cancelScope(scope);
@@ -102,35 +216,20 @@ export function syncQuoteScopesToActiveView(this: any): void {
 }
 
 /**
- * Runs one Finnhub HTTP call under the scheduler: rate-limited, capped in
- * concurrency, aborted if it stalls, and cancellable by scope. `key` dedupes
- * concurrent callers asking for the same thing.
- */
-function scheduleFinnhubRequest<T>(
-    this: any,
-    key: string,
-    scope: string,
-    priority: number,
-    run: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-    const scheduler: RequestScheduler = getRequestScheduler.call(this);
-    return scheduler.submit<T>({ key, scope, priority, run });
-}
-
-/**
  * Shared transport for the non-quote endpoints. Wrapping them in the scheduler
  * keeps the rate-limit budget honest (they draw on the same 60/minute) and,
  * more importantly, gives every one of them the abort deadline they previously
  * lacked — an untimed fetch here used to hang forever with no way out.
  */
 async function fetchFinnhubJson(
-    this: any,
+    this: QuotesContext,
     url: string,
     key: string,
     scope: string,
     priority: number
 ): Promise<unknown> {
-    return scheduleFinnhubRequest.call(this, key, scope, priority, async (signal: AbortSignal) => {
+    const scheduler: RequestScheduler = getRequestScheduler.call(this);
+    return scheduler.submit<unknown>({ key, scope, priority, run: async (signal) => {
         const response = await fetch(url, { cache: 'no-store', signal });
         if (!response.ok) {
             throw new Error(response.status === 429
@@ -140,7 +239,7 @@ async function fetchFinnhubJson(
                     : `Finnhub API error (${response.status})`);
         }
         return response.json();
-    });
+    } });
 }
 
 interface FinnhubQuotePayload {
@@ -194,7 +293,7 @@ function parseFinnhubQuotePayload(payload: unknown): FinnhubQuotePayload {
     return quote;
 }
 
-export function initializeFinnhubControls(this: any) {
+export function initializeFinnhubControls(this: QuotesContext) {
     const container = document.getElementById('finnhub-controls');
     if (!container) {
         return;
@@ -266,7 +365,7 @@ export function initializeFinnhubControls(this: any) {
     this.initializeFinnhubRateLimitControls();
 }
 
-export function initializeFinnhubRateLimitControls(this: any) {
+export function initializeFinnhubRateLimitControls(this: QuotesContext) {
     const rateLimitInput = document.getElementById('finnhub-rate-limit') as HTMLInputElement | null;
     const rateSaveButton = document.getElementById('finnhub-rate-save');
     const rateResetButton = document.getElementById('finnhub-rate-reset');
@@ -274,7 +373,7 @@ export function initializeFinnhubRateLimitControls(this: any) {
 
     // Initialize input with current value
     if (rateLimitInput) {
-        rateLimitInput.value = this.finnhub.maxRequestsPerMinute;
+        rateLimitInput.value = String(this.finnhub.maxRequestsPerMinute);
     }
 
     // Update status display
@@ -318,7 +417,7 @@ export function initializeFinnhubRateLimitControls(this: any) {
     });
 }
 
-export function updateFinnhubRateStatus(this: any, element: HTMLElement | null, message: string | null = null, variant = 'neutral') {
+export function updateFinnhubRateStatus(this: QuotesContext, element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') {
     if (!element) {
         return;
     }
@@ -345,7 +444,7 @@ export function updateFinnhubRateStatus(this: any, element: HTMLElement | null, 
     }
 }
 
-export function loadFinnhubRateLimitFromStorage(this: any) {
+export function loadFinnhubRateLimitFromStorage(this: QuotesContext) {
     const stored = this.safeLocalStorage.getItem(FINNHUB_RATE_LIMIT_STORAGE_KEY);
     if (stored !== null) {
         const value = parseInt(stored, 10);
@@ -356,23 +455,23 @@ export function loadFinnhubRateLimitFromStorage(this: any) {
     return DEFAULT_FINNHUB_RATE_LIMIT;
 }
 
-export function saveFinnhubRateLimitToStorage(this: any) {
+export function saveFinnhubRateLimitToStorage(this: QuotesContext) {
     if (this.finnhub?.maxRequestsPerMinute) {
         this.safeLocalStorage.setItem(FINNHUB_RATE_LIMIT_STORAGE_KEY, String(this.finnhub.maxRequestsPerMinute));
     }
 }
 
-export function removeFinnhubRateLimitFromStorage(this: any) {
+export function removeFinnhubRateLimitFromStorage(this: QuotesContext) {
     this.safeLocalStorage.removeItem(FINNHUB_RATE_LIMIT_STORAGE_KEY);
 }
 
-export function updateFinnhubStatus(this: any, message: string, variant = 'neutral', autoClearMs = 0) {
+export function updateFinnhubStatus(this: QuotesContext, message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) {
     const statusEl = this.finnhub?.elements?.status;
     if (!statusEl || !message) {
         return;
     }
 
-    const normalizedVariant = ['success', 'error', 'neutral'].includes(variant) ? variant : 'neutral';
+    const normalizedVariant: AIStatusVariant = ['success', 'error', 'neutral'].includes(variant) ? variant : 'neutral';
     statusEl.textContent = message;
     statusEl.classList.remove('is-success', 'is-error');
     if (normalizedVariant === 'success') {
@@ -398,7 +497,7 @@ export function updateFinnhubStatus(this: any, message: string, variant = 'neutr
     }
 }
 
-export function setFinnhubApiKey(this: any, value: string, { persist = false, updateUI = true, markUnsaved = false } = {}) {
+export function setFinnhubApiKey(this: QuotesContext, value: string, { persist = false, updateUI = true, markUnsaved = false } = {}) {
     const sanitized = (value || '').trim();
     if (sanitized === this.finnhub.apiKey) {
         return;
@@ -421,11 +520,11 @@ export function setFinnhubApiKey(this: any, value: string, { persist = false, up
     }
 }
 
-export function getFinnhubStorageKey(this: any) {
+export function getFinnhubStorageKey(this: QuotesContext) {
     return FINNHUB_STORAGE_KEY;
 }
 
-export function saveFinnhubConfigToStorage(this: any) {
+export function saveFinnhubConfigToStorage(this: QuotesContext) {
     try {
         const payload = { apiKey: this.finnhub.apiKey };
         this.safeLocalStorage.setItem(this.getFinnhubStorageKey(), JSON.stringify(payload));
@@ -434,7 +533,7 @@ export function saveFinnhubConfigToStorage(this: any) {
     }
 }
 
-export function removeFinnhubConfigFromStorage(this: any) {
+export function removeFinnhubConfigFromStorage(this: QuotesContext) {
     try {
         this.safeLocalStorage.removeItem(this.getFinnhubStorageKey());
     } catch (error) {
@@ -442,11 +541,11 @@ export function removeFinnhubConfigFromStorage(this: any) {
     }
 }
 
-export function getFinnhubSecretStorageKey(this: any) {
+export function getFinnhubSecretStorageKey(this: QuotesContext) {
     return FINNHUB_SECRET_STORAGE_KEY;
 }
 
-export async function loadFinnhubConfigFromStorage(this: any) {
+export async function loadFinnhubConfigFromStorage(this: QuotesContext) {
     try {
         const raw = this.safeLocalStorage.getItem(this.getFinnhubStorageKey());
         if (!raw) {
@@ -489,7 +588,7 @@ export async function loadFinnhubConfigFromStorage(this: any) {
     }
 }
 
-export async function ensureFinnhubEncryptionKey(this: any, cryptoApi = this.getCrypto()) {
+export async function ensureFinnhubEncryptionKey(this: QuotesContext, cryptoApi: Crypto | null = this.getCrypto()) {
     if (!cryptoApi?.subtle) {
         return null;
     }
@@ -503,7 +602,7 @@ export async function ensureFinnhubEncryptionKey(this: any, cryptoApi = this.get
     return cryptoKey;
 }
 
-export async function encryptAndStoreFinnhubApiKey(this: any, cryptoApi = this.getCrypto()) {
+export async function encryptAndStoreFinnhubApiKey(this: QuotesContext, cryptoApi: Crypto | null = this.getCrypto()) {
     try {
         if (!cryptoApi?.subtle) {
             throw new Error('Web Crypto API unavailable');
@@ -529,14 +628,14 @@ export async function encryptAndStoreFinnhubApiKey(this: any, cryptoApi = this.g
 }
 
 export async function getCurrentPrice(
-    this: any,
+    this: QuotesContext,
     ticker: string,
     {
         forceRefresh = false,
         scope = QUOTE_SCOPE.MANUAL,
         priority = PRIORITY.VISIBLE_EMPTY
     }: { forceRefresh?: boolean; scope?: string; priority?: number } = {}
-) {
+): Promise<LiveQuote> {
     const symbol = (ticker || '').toString().trim().toUpperCase();
     if (!symbol) {
         throw new Error('Invalid symbol');
@@ -594,7 +693,7 @@ export async function getCurrentPrice(
     }
 
     const request = this.enqueueFinnhubRequest(symbol, { scope, priority })
-        .then((result: AnyRecord) => {
+        .then((result) => {
             this.setCachedQuote(symbol, result);
             return result;
         })
@@ -616,7 +715,7 @@ export async function getCurrentPrice(
     return request;
 }
 
-export function getQuoteEntryKey(this: any, trade: AnyRecord) {
+export function getQuoteEntryKey(this: QuotesContext, trade: TradeLike) {
     if (!trade || typeof trade !== 'object') {
         return 'unknown';
     }
@@ -626,13 +725,13 @@ export function getQuoteEntryKey(this: any, trade: AnyRecord) {
         return `id:${candidateId}`;
     }
 
-    const ticker = (trade.ticker || '').toString().trim().toUpperCase();
+    const ticker = tickerOf(trade);
     const entryDate = trade.openedDate || '';
     const strike = trade.strikePrice || '';
     return `fallback:${ticker}|${entryDate}|${strike}`;
 }
 
-export function rebuildQuoteRefreshSchedule(this: any) {
+export function rebuildQuoteRefreshSchedule(this: QuotesContext) {
     if (!(this.activeQuoteEntries instanceof Map)) {
         this.activeQuoteEntries = new Map();
     }
@@ -645,7 +744,7 @@ export function rebuildQuoteRefreshSchedule(this: any) {
         lowPriority: [] as string[]
     };
 
-    this.activeQuoteEntries.forEach((entry: AnyRecord, key: string) => {
+    this.activeQuoteEntries.forEach((entry: QuoteEntry, key: string) => {
         const state = entry.cell?.dataset?.priceState;
         // High priority: idle, error, loading, refreshing, or no state
         // This includes rate-limited, unavailable, and any other error conditions
@@ -662,7 +761,7 @@ export function rebuildQuoteRefreshSchedule(this: any) {
     this.quoteRefreshCursor = 0;
 }
 
-export function startQuoteAutoRefreshIfNeeded(this: any) {
+export function startQuoteAutoRefreshIfNeeded(this: QuotesContext) {
     // Only refresh quotes for the currently active view to reduce API calls
     if (!(this.activeQuoteEntries instanceof Map)) {
         this.activeQuoteEntries = new Map();
@@ -716,11 +815,11 @@ export function startQuoteAutoRefreshIfNeeded(this: any) {
             if (this.activeQuoteEntries.size > 0) {
                 sources.push({ refresh: () => this.refreshActivePositionsQuotes({ force: true }) });
             }
-            if (this.assignedPositionsQuoteEntries.size > 0) {
+            if (this.assignedPositionsQuoteEntries?.size) {
                 sources.push({ refresh: () => this.refreshAssignedPositionsQuotes({ force: true }) });
             }
         } else if (isCurrentlyCreditPlaybook) {
-            if (this.creditPlaybookQuoteEntries.size > 0) {
+            if (this.creditPlaybookQuoteEntries?.size) {
                 sources.push({ refresh: () => this.refreshCreditPlaybookQuotes({ force: true }) });
             }
         }
@@ -736,7 +835,7 @@ export function startQuoteAutoRefreshIfNeeded(this: any) {
     }, this.autoRefreshIntervalMs);
 }
 
-export function stopQuoteAutoRefresh(this: any) {
+export function stopQuoteAutoRefresh(this: QuotesContext) {
     if (this.quoteRefreshIntervalId) {
         clearInterval(this.quoteRefreshIntervalId);
         this.quoteRefreshIntervalId = null;
@@ -748,7 +847,7 @@ export function stopQuoteAutoRefresh(this: any) {
     }
 }
 
-export function restartQuoteRefreshWithNewRate(this: any) {
+export function restartQuoteRefreshWithNewRate(this: QuotesContext) {
     // The scheduler owns the per-minute budget — keep it in step with the
     // user's new setting before recomputing the polling cadence.
     getRequestScheduler.call(this);
@@ -790,18 +889,19 @@ export function restartQuoteRefreshWithNewRate(this: any) {
  * must be there the moment the column scrolls into view.
  */
 function refreshQuoteEntry(
-    this: any,
-    entry: AnyRecord,
+    this: QuotesContext,
+    entry: QuoteEntry,
     scope: string,
     { force = false, priority }: { force?: boolean; priority?: number } = {}
 ): boolean {
-    const ticker = (entry?.trade?.ticker || '').toString().trim().toUpperCase();
-    if (!ticker) return false;
+    const { trade } = entry;
+    const ticker = tickerOf(trade);
+    if (!trade || !ticker) return false;
 
     const cell = entry.cell as HTMLElement | null;
     if (cell?.isConnected) {
         const hasPrice = cell.dataset.priceState === 'ready';
-        this.populateQuoteCell(cell, entry.trade, entry.row, {
+        this.populateQuoteCell(cell, trade, entry.row ?? null, {
             forceRefresh: force,
             silentIfCached: !force,
             suppressLoadingText: hasPrice,
@@ -821,8 +921,8 @@ function refreshQuoteEntry(
 }
 
 function primeQuoteEntries(
-    this: any,
-    entries: Map<string, AnyRecord> | undefined,
+    this: QuotesContext,
+    entries: QuotesMap | undefined,
     scope: string
 ): void {
     if (!(entries instanceof Map) || entries.size === 0) return;
@@ -839,7 +939,7 @@ function primeQuoteEntries(
     }
 }
 
-export function refreshActivePositionsQuotes(this: any, { force = false, immediate = false, prime = false }: { force?: boolean; immediate?: boolean; prime?: boolean } = {}) {
+export function refreshActivePositionsQuotes(this: QuotesContext, { force = false, immediate = false, prime = false }: RefreshOptions = {}) {
     // Process ONE Active Positions quote per call to respect rate limits
     // Called by unified auto-refresh timer that alternates between tables
     if (!(this.activeQuoteEntries instanceof Map) || this.activeQuoteEntries.size === 0) {
@@ -877,7 +977,7 @@ export function refreshActivePositionsQuotes(this: any, { force = false, immedia
         this.quoteRefreshCursor = (normalizedCursor + 1) % this.quoteRefreshKeys.length;
         attempts += 1;
 
-        if (!entry || !entry.cell?.isConnected) {
+        if (!entry?.trade || !entry.cell?.isConnected) {
             this.activeQuoteEntries.delete(key);
             this.quoteRefreshKeys.splice(normalizedCursor, 1);
             if (this.quoteRefreshKeys.length === 0) {
@@ -887,7 +987,7 @@ export function refreshActivePositionsQuotes(this: any, { force = false, immedia
             continue;
         }
 
-        this.populateQuoteCell(entry.cell, entry.trade, entry.row, {
+        this.populateQuoteCell(entry.cell, entry.trade, entry.row ?? null, {
             forceRefresh: force,
             silentIfCached: !force,
             suppressLoadingText: !immediate,
@@ -902,7 +1002,7 @@ export function refreshActivePositionsQuotes(this: any, { force = false, immedia
     }
 }
 
-export function refreshAssignedPositionsQuotes(this: any, { force = false, immediate = false, prime = false }: { force?: boolean; immediate?: boolean; prime?: boolean } = {}) {
+export function refreshAssignedPositionsQuotes(this: QuotesContext, { force = false, immediate = false, prime = false }: RefreshOptions = {}) {
     // Process ONE Assigned Positions quote per call to respect rate limits
     // Called by unified auto-refresh timer that alternates between tables
     if (!(this.assignedPositionsQuoteEntries instanceof Map) || this.assignedPositionsQuoteEntries.size === 0) {
@@ -919,7 +1019,7 @@ export function refreshAssignedPositionsQuotes(this: any, { force = false, immed
     // scanning from the start of the Map on every call re-selects row 1 (or 2)
     // forever and rows further down are never reached — persist the cursor on
     // `this` (like quoteRefreshCursor/creditPlaybookQuoteCursor) instead.
-    const entries: Array<[string, AnyRecord]> = [];
+    const entries: Array<[string, QuoteEntry]> = [];
     for (const [key, entry] of this.assignedPositionsQuoteEntries.entries()) {
         if (!entry || !entry.key) {
             this.assignedPositionsQuoteEntries.delete(key);
@@ -936,7 +1036,7 @@ export function refreshAssignedPositionsQuotes(this: any, { force = false, immed
         this.assignedPositionsQuoteCursor = 0;
     }
 
-    const hasNoPrice = (entry: AnyRecord) => {
+    const hasNoPrice = (entry: QuoteEntry) => {
         const marketValueText = entry.marketValueCell?.textContent || '';
         return !marketValueText || marketValueText === '—' || marketValueText === 'Loading…';
     };
@@ -982,20 +1082,21 @@ export function refreshAssignedPositionsQuotes(this: any, { force = false, immed
  * cells. Returns false when the entry has no usable ticker (caller drops it).
  */
 function fetchAssignedPositionQuote(
-    this: any,
-    entry: AnyRecord,
+    this: QuotesContext,
+    entry: QuoteEntry,
     force: boolean,
     priority: number
 ): boolean {
-    const ticker = (entry.trade?.ticker || '').toString().trim().toUpperCase();
-    if (!ticker) return false;
+    const { trade } = entry;
+    const ticker = tickerOf(trade);
+    if (!trade || !ticker) return false;
 
     this.getCurrentPrice(ticker, {
         forceRefresh: force,
         scope: QUOTE_SCOPE.ASSIGNED_POSITIONS,
         priority
     })
-        .then((quote: AnyRecord) => {
+        .then((quote: LiveQuote) => {
             updateLiveTradeSnapshotFromQuote.call(this, entry.trade, quote);
             this.updateAssignedPositionMetrics(entry, quote);
         })
@@ -1017,7 +1118,7 @@ function fetchAssignedPositionQuote(
     return true;
 }
 
-function updateLiveTradeSnapshotFromQuote(this: any, quoteTrade: AnyRecord, quote: AnyRecord): void {
+function updateLiveTradeSnapshotFromQuote(this: QuotesContext, quoteTrade: TradeLike | undefined, quote: LiveQuote): void {
     if (!Array.isArray(this.trades) || !quoteTrade || !quote) {
         return;
     }
@@ -1033,7 +1134,7 @@ function updateLiveTradeSnapshotFromQuote(this: any, quoteTrade: AnyRecord, quot
         return;
     }
 
-    const matches = this.trades.filter((candidate: AnyRecord) => {
+    const matches = this.trades.filter((candidate) => {
         if (!candidate || typeof candidate !== 'object' || this.isClosedStatus(candidate.status)) {
             return false;
         }
@@ -1063,7 +1164,7 @@ function updateLiveTradeSnapshotFromQuote(this: any, quoteTrade: AnyRecord, quot
         : new Date().toISOString();
     const changedIds = new Set<string>();
 
-    this.trades = this.trades.map((candidate: AnyRecord) => {
+    this.trades = this.trades.map((candidate) => {
         if (!matches.includes(candidate)) {
             return candidate;
         }
@@ -1105,7 +1206,7 @@ function updateLiveTradeSnapshotFromQuote(this: any, quoteTrade: AnyRecord, quot
     }, 0);
 }
 
-export function refreshCreditPlaybookQuotes(this: any, { force = false, immediate = false, manual = false, prime = false }: { force?: boolean; immediate?: boolean; manual?: boolean; prime?: boolean } = {}) {
+export function refreshCreditPlaybookQuotes(this: QuotesContext, { force = false, immediate = false, manual = false, prime = false }: RefreshOptions & { manual?: boolean } = {}) {
     // Process ONE Credit Playbook quote per call to respect rate limits
     // Called by unified auto-refresh timer that alternates between tables
     if (!(this.creditPlaybookQuoteEntries instanceof Map) || this.creditPlaybookQuoteEntries.size === 0) {
@@ -1141,7 +1242,7 @@ export function refreshCreditPlaybookQuotes(this: any, { force = false, immediat
     // absent or detached is kept: that only means AG Grid has not rendered the
     // Current Price column (it is virtualised out at normal window widths), and
     // the quote is still wanted for the cache and the P&L snapshot.
-    const entries: Array<[string, AnyRecord]> = [];
+    const entries: Array<[string, QuoteEntry]> = [];
     for (const [key, entry] of this.creditPlaybookQuoteEntries.entries()) {
         if (!entry || !entry.trade?.ticker) {
             this.creditPlaybookQuoteEntries.delete(key);
@@ -1165,7 +1266,7 @@ export function refreshCreditPlaybookQuotes(this: any, { force = false, immediat
     }
 
     const startIndex = this.creditPlaybookQuoteCursor % entries.length;
-    const findEntry = (predicate: (entry: AnyRecord) => boolean): [string, AnyRecord, number] | null => {
+    const findEntry = (predicate: (entry: QuoteEntry) => boolean): [string, QuoteEntry, number] | null => {
         for (let offset = 0; offset < entries.length; offset += 1) {
             const index = (startIndex + offset) % entries.length;
             const [key, entry] = entries[index];
@@ -1179,7 +1280,7 @@ export function refreshCreditPlaybookQuotes(this: any, { force = false, immediat
     let selected = findEntry((entry) => {
         // No cell rendered → judge by the cache instead of the DOM.
         if (!entry.cell) {
-            return !this.getCachedQuote((entry.trade?.ticker || '').toString().trim().toUpperCase());
+            return !this.getCachedQuote(tickerOf(entry.trade));
         }
         const state = entry.cell?.dataset?.priceState;
         return !state || state === 'idle' || state === 'error' || state === 'loading' || state === 'refreshing';
@@ -1224,7 +1325,7 @@ export function refreshCreditPlaybookQuotes(this: any, { force = false, immediat
     }
 }
 
-export function populateQuoteCell(this: any, cell: HTMLElement | null, trade: AnyRecord, row: HTMLElement | null, options: { forceRefresh?: boolean; deferNetworkFetch?: boolean; silentIfCached?: boolean; suppressLoadingText?: boolean; scope?: string; priority?: number } = {}) {
+export function populateQuoteCell(this: QuotesContext, cell: HTMLElement | null, trade: TradeLike, row: HTMLElement | null, options: QuoteCellOptions = {}) {
     const {
         forceRefresh = false,
         deferNetworkFetch = false,
@@ -1237,7 +1338,7 @@ export function populateQuoteCell(this: any, cell: HTMLElement | null, trade: An
         return;
     }
 
-    const ticker = (trade?.ticker || '').toString().trim().toUpperCase();
+    const ticker = tickerOf(trade);
     if (!ticker) {
         cell.dataset.priceState = 'idle';
         cell.textContent = '—';
@@ -1293,7 +1394,7 @@ export function populateQuoteCell(this: any, cell: HTMLElement | null, trade: An
     }
 
     this.getCurrentPrice(ticker, { forceRefresh, scope, priority })
-        .then((quote: AnyRecord) => {
+        .then((quote: LiveQuote) => {
             if (!cell.isConnected) {
                 return;
             }
@@ -1314,7 +1415,7 @@ export function populateQuoteCell(this: any, cell: HTMLElement | null, trade: An
         });
 }
 
-export function renderQuoteValue(this: any, cell: HTMLElement | null, row: HTMLElement | null, trade: AnyRecord, quote: AnyRecord) {
+export function renderQuoteValue(this: QuotesContext, cell: HTMLElement | null, row: HTMLElement | null, trade: TradeLike, quote: LiveQuote) {
     if (!cell) {
         return;
     }
@@ -1350,7 +1451,7 @@ export function renderQuoteValue(this: any, cell: HTMLElement | null, row: HTMLE
     priceEl.textContent = this.formatCurrency(numeric);
     cell.appendChild(priceEl);
 
-    if (Number.isFinite(changePercent)) {
+    if (changePercent !== null) {
         const changeEl = document.createElement('span');
         changeEl.className = 'quote-change';
 
@@ -1369,7 +1470,7 @@ export function renderQuoteValue(this: any, cell: HTMLElement | null, row: HTMLE
             changeEl.classList.add('is-flat');
         }
 
-        if (Number.isFinite(changeValue)) {
+        if (changeValue !== null) {
             const changeMagnitude = Math.abs(changeValue);
             const changeNumber = this.formatCurrency(changeMagnitude);
             const changePrefix = changeValue > 0 ? '+' : changeValue < 0 ? '-' : '';
@@ -1395,7 +1496,7 @@ export function renderQuoteValue(this: any, cell: HTMLElement | null, row: HTMLE
     }
 }
 
-export function getQuoteChangePercent(this: any, quote: AnyRecord) {
+export function getQuoteChangePercent(this: QuotesContext, quote: LiveQuote) {
     const percent = Number(quote?.changePercent);
     if (Number.isFinite(percent)) {
         return percent;
@@ -1415,7 +1516,7 @@ export function getQuoteChangePercent(this: any, quote: AnyRecord) {
     return null;
 }
 
-export function getQuoteChangeValue(this: any, quote: AnyRecord) {
+export function getQuoteChangeValue(this: QuotesContext, quote: LiveQuote) {
     const change = Number(quote?.change);
     if (Number.isFinite(change)) {
         return change;
@@ -1430,7 +1531,7 @@ export function getQuoteChangeValue(this: any, quote: AnyRecord) {
     return null;
 }
 
-export function setQuoteCellError(this: any, cell: HTMLElement | null, row: HTMLElement | null, trade: AnyRecord, message: string) {
+export function setQuoteCellError(this: QuotesContext, cell: HTMLElement | null, row: HTMLElement | null, trade: TradeLike, message: string) {
     if (!cell) {
         return;
     }
@@ -1452,7 +1553,7 @@ export function setQuoteCellError(this: any, cell: HTMLElement | null, row: HTML
     this.applyPositionHighlight(row, trade, null);
 }
 
-export function getQuoteErrorMessage(this: any, error: unknown) {
+export function getQuoteErrorMessage(this: QuotesContext, error: unknown) {
     const message = (error instanceof Error ? error.message : '').toLowerCase();
     if (!message) {
         return 'Unavailable';
@@ -1475,7 +1576,7 @@ export function getQuoteErrorMessage(this: any, error: unknown) {
     return 'Unavailable';
 }
 
-export function getCachedQuote(this: any, ticker: string) {
+export function getCachedQuote(this: QuotesContext, ticker: string) {
     if (!ticker) {
         return null;
     }
@@ -1490,7 +1591,7 @@ export function getCachedQuote(this: any, ticker: string) {
     return cached;
 }
 
-export function setCachedQuote(this: any, ticker: string, value: AnyRecord) {
+export function setCachedQuote(this: QuotesContext, ticker: string, value: NormalizedQuote) {
     if (!ticker) {
         return;
     }
@@ -1511,20 +1612,17 @@ export function setCachedQuote(this: any, ticker: string, value: AnyRecord) {
  * pool lanes draining.
  */
 export function enqueueFinnhubRequest(
-    this: any,
+    this: QuotesContext,
     symbol: string,
     { scope = QUOTE_SCOPE.MANUAL, priority = PRIORITY.VISIBLE_EMPTY }: { scope?: string; priority?: number } = {}
-) {
-    return scheduleFinnhubRequest.call(
-        this,
-        `quote:${symbol}`,
-        scope,
-        priority,
-        (signal: AbortSignal) => this.performFinnhubFetch(symbol, signal)
-    );
+): Promise<NormalizedQuote> {
+    const scheduler: RequestScheduler = getRequestScheduler.call(this);
+    return scheduler.submit<NormalizedQuote>({
+        key: `quote:${symbol}`, scope, priority, run: (signal) => this.performFinnhubFetch(symbol, signal)
+    });
 }
 
-export async function performFinnhubFetch(this: any, symbol: string, signal?: AbortSignal) {
+export async function performFinnhubFetch(this: QuotesContext, symbol: string, signal?: AbortSignal): Promise<NormalizedQuote> {
     const url = new URL('https://finnhub.io/api/v1/quote');
     url.searchParams.set('symbol', symbol);
     url.searchParams.set('token', String(this.finnhub.apiKey || ''));
@@ -1585,15 +1683,6 @@ interface FinnhubMarketStatusPayload {
     timezone: string
 }
 
-interface FinnhubContext {
-    finnhub: {
-        apiKey: string
-        marketStatusTimer: ReturnType<typeof setTimeout> | null
-        marketStatusCountdownTimer: ReturnType<typeof setInterval> | null
-    }
-    showView(name: string): void
-}
-
 function getNextRefreshMs(session: string): number {
     const etNow = new Date(
         new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })
@@ -1643,7 +1732,7 @@ function getCountdownText(session: string): string {
     return '';
 }
 
-export function updateMarketStatusBadge(this: FinnhubContext, payload: FinnhubMarketStatusPayload | null): void {
+export function updateMarketStatusBadge(this: QuotesContext, payload: FinnhubMarketStatusPayload | null): void {
     const badge = document.getElementById('market-status');
     const label = document.getElementById('market-status-label');
     const countdown = document.getElementById('market-status-countdown');
@@ -1682,17 +1771,17 @@ export function updateMarketStatusBadge(this: FinnhubContext, payload: FinnhubMa
     }
 }
 
-function scheduleNextMarketStatusFetch(this: FinnhubContext, session: string): void {
+function scheduleNextMarketStatusFetch(this: QuotesContext, session: string): void {
     if (this.finnhub.marketStatusTimer !== null) {
         clearTimeout(this.finnhub.marketStatusTimer);
     }
     const delay = getNextRefreshMs(session);
     this.finnhub.marketStatusTimer = setTimeout(() => {
-        fetchMarketStatus.call(this as any);
+        fetchMarketStatus.call(this);
     }, delay);
 }
 
-export async function fetchMarketStatus(this: FinnhubContext): Promise<void> {
+export async function fetchMarketStatus(this: QuotesContext): Promise<void> {
     const apiKey = this.finnhub.apiKey;
     if (!apiKey) return;
 
@@ -1700,7 +1789,7 @@ export async function fetchMarketStatus(this: FinnhubContext): Promise<void> {
     try {
         const url = `https://finnhub.io/api/v1/stock/market-status?exchange=US&token=${encodeURIComponent(apiKey)}`;
         payload = await fetchFinnhubJson.call(
-            this as any, url, 'market-status', QUOTE_SCOPE.ENRICHMENT, PRIORITY.BACKGROUND
+            this, url, 'market-status', QUOTE_SCOPE.ENRICHMENT, PRIORITY.BACKGROUND
         );
     } catch {
         return;
@@ -1757,7 +1846,7 @@ export async function fetchMarketStatus(this: FinnhubContext): Promise<void> {
     }
 }
 
-export function initMarketStatus(this: FinnhubContext): void {
+export function initMarketStatus(this: QuotesContext): void {
     if (this.finnhub.marketStatusTimer !== null) {
         clearTimeout(this.finnhub.marketStatusTimer);
         this.finnhub.marketStatusTimer = null;
@@ -1772,7 +1861,7 @@ export function initMarketStatus(this: FinnhubContext): void {
         return;
     }
 
-    fetchMarketStatus.call(this as any);
+    fetchMarketStatus.call(this);
 }
 
 // ---------------------------------------------------------------------------
@@ -1780,7 +1869,7 @@ export function initMarketStatus(this: FinnhubContext): void {
 // ---------------------------------------------------------------------------
 
 export async function fetchEarningsCalendar(
-    this: any,
+    this: QuotesContext,
     tickers: string[],
     toDate: string
 ): Promise<void> {
@@ -1816,10 +1905,10 @@ export async function fetchEarningsCalendar(
             const date = typeof e.date === 'string' ? e.date : null;
             if (!symbol || !date || !tickerSet.has(symbol)) continue;
             // Keep earliest upcoming date per ticker
-            const existing = (this.earningsMap as Map<string, import('../types/integrations.js').EarningsCalendarEntry>).get(symbol);
+            const existing = this.earningsMap.get(symbol);
             if (!existing || date < existing.date) {
                 const safeN = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
-                (this.earningsMap as Map<string, import('../types/integrations.js').EarningsCalendarEntry>).set(symbol, {
+                this.earningsMap.set(symbol, {
                     date,
                     hour: typeof e.hour === 'string' ? e.hour : '',
                     quarter: safeN(e.quarter),
@@ -1840,10 +1929,10 @@ export async function fetchEarningsCalendar(
  * replacing whatever the market-wide calendar had. Rejects when the request itself failed.
  */
 export async function fetchEarningsDate(
-    this: any,
+    this: QuotesContext,
     ticker: string,
     toDate: string
-): Promise<import('../types/integrations.js').EarningsCalendarEntry | null> {
+): Promise<EarningsCalendarEntry | null> {
     const apiKey = this.finnhub?.apiKey;
     const symbol = ticker.trim().toUpperCase();
     if (!apiKey) throw new Error('Finnhub API key missing');
@@ -1863,7 +1952,7 @@ export async function fetchEarningsDate(
         throw new Error('Unexpected earnings calendar response');
     }
     const safeN = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
-    let best: import('../types/integrations.js').EarningsCalendarEntry | null = null;
+    let best: EarningsCalendarEntry | null = null;
     for (const event of (data as { earningsCalendar: unknown[] }).earningsCalendar) {
         if (!event || typeof event !== 'object') continue;
         const e = event as Record<string, unknown>;
@@ -1873,7 +1962,7 @@ export async function fetchEarningsDate(
             best = { date, hour: typeof e.hour === 'string' ? e.hour : '', quarter: safeN(e.quarter), year: safeN(e.year), epsEstimate: safeN(e.epsEstimate) };
         }
     }
-    const map = this.earningsMap as Map<string, import('../types/integrations.js').EarningsCalendarEntry>;
+    const map = this.earningsMap;
     if (best) map.set(symbol, best);
     else map.delete(symbol);
     return best;
@@ -1884,9 +1973,9 @@ export async function fetchEarningsDate(
 // ---------------------------------------------------------------------------
 
 export async function fetchStockMetrics(
-    this: any,
+    this: QuotesContext,
     ticker: string
-): Promise<import('../types/integrations.js').StockMetrics | null> {
+): Promise<StockMetrics | null> {
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey) return null;
 
@@ -1924,8 +2013,7 @@ export async function fetchStockMetrics(
                 .filter(item => Number.isFinite(item.v));
         }
 
-        const quoteCache = this.finnhub?.cache;
-        const cachedEntry = (quoteCache instanceof Map ? quoteCache.get(ticker.toUpperCase()) : null) as { value?: Record<string, unknown> } | null;
+        const cachedEntry = this.finnhub?.cache?.get(ticker.toUpperCase());
         // Cached quotes are normalized (`price`), not raw Finnhub keys (`c`).
         const currentPrice = safeNum(cachedEntry?.value?.price);
 
@@ -1977,13 +2065,13 @@ export async function fetchStockMetrics(
 // ---------------------------------------------------------------------------
 
 export function getEarningsDateForTrade(
-    this: any,
+    this: QuotesContext,
     trade: Record<string, unknown>
-): import('../types/integrations.js').EarningsCalendarEntry | null {
+): EarningsCalendarEntry | null {
     const ticker = typeof trade.ticker === 'string' ? trade.ticker.toUpperCase() : null;
     const expiration = typeof trade.expirationDate === 'string' ? trade.expirationDate : null;
     if (!ticker || !expiration) return null;
-    const entry = (this.earningsMap as Map<string, import('../types/integrations.js').EarningsCalendarEntry>).get(ticker);
+    const entry = this.earningsMap.get(ticker);
     if (!entry) return null;
     return entry.date <= expiration ? entry : null;
 }
@@ -1993,10 +2081,10 @@ export function getEarningsDateForTrade(
 // ---------------------------------------------------------------------------
 
 export async function fetchDividendCalendar(
-    this: any,
+    this: QuotesContext,
     fromYYYYMMDD: string,
     toYYYYMMDD: string
-): Promise<import('../types/integrations.js').DividendCalendarEntry[]> {
+): Promise<DividendCalendarEntry[]> {
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey) return [];
 
@@ -2006,13 +2094,13 @@ export async function fetchDividendCalendar(
     url.searchParams.set('token', String(apiKey));
 
     try {
-        const data: any = await fetchFinnhubJson.call(
+        const data = await fetchFinnhubJson.call(
             this, url.toString(), `dividend:${fromYYYYMMDD}:${toYYYYMMDD}`,
             QUOTE_SCOPE.ENRICHMENT, PRIORITY.BACKGROUND
         );
-        if (!data || !Array.isArray(data.calendar)) return [];
-        
-        return data.calendar as import('../types/integrations.js').DividendCalendarEntry[];
+        if (!isRecord(data) || !Array.isArray(data.calendar)) return [];
+        return data.calendar.filter(isRecord).flatMap(({ symbol, date }) =>
+            typeof symbol === 'string' && typeof date === 'string' ? [{ symbol, date }] : []);
     } catch (error) {
         console.warn(`[Finnhub] failed to fetch dividend calendar:`, error);
         return [];
@@ -2024,9 +2112,9 @@ export async function fetchDividendCalendar(
 // ---------------------------------------------------------------------------
 
 export async function fetchCompanyProfile(
-    this: any,
+    this: QuotesContext,
     ticker: string
-): Promise<import('../types/integrations.js').CompanyProfile | null> {
+): Promise<CompanyProfile | null> {
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey) return null;
 
@@ -2060,9 +2148,9 @@ export async function fetchCompanyProfile(
 // ---------------------------------------------------------------------------
 
 export async function fetchEarningsSurprise(
-    this: any,
+    this: QuotesContext,
     ticker: string
-): Promise<import('../types/integrations.js').EarningsSurprise[] | null> {
+): Promise<EarningsSurprise[] | null> {
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey) return null;
 
@@ -2104,9 +2192,9 @@ export async function fetchEarningsSurprise(
 // ---------------------------------------------------------------------------
 
 export async function fetchSignalsData(
-    this: any,
+    this: QuotesContext,
     ticker: string
-): Promise<import('../types/integrations.js').SignalsData | null> {
+): Promise<SignalsData | null> {
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey) return null;
 
@@ -2148,7 +2236,7 @@ export async function fetchSignalsData(
     ]);
 
     // Recommendation — results[0] is the most recent period
-    let recommendation: import('../types/integrations.js').RecommendationTrend | null = null;
+    let recommendation: RecommendationTrend | null = null;
     if (recResult.status === 'fulfilled' && Array.isArray(recResult.value) && recResult.value.length > 0) {
         const r = recResult.value[0] as Record<string, unknown>;
         recommendation = {
@@ -2162,7 +2250,7 @@ export async function fetchSignalsData(
     }
 
     // News — up to 5 items sorted newest first
-    let news: import('../types/integrations.js').NewsItem[] = [];
+    let news: NewsItem[] = [];
     if (newsResult.status === 'fulfilled' && Array.isArray(newsResult.value)) {
         news = (newsResult.value as Record<string, unknown>[])
             .filter(item => item && typeof item === 'object')
@@ -2178,7 +2266,7 @@ export async function fetchSignalsData(
     }
 
     // Insider transactions — up to 5 most recent
-    let insiderTransactions: import('../types/integrations.js').InsiderTransaction[] = [];
+    let insiderTransactions: InsiderTransaction[] = [];
     if (insiderResult.status === 'fulfilled' && insiderResult.value && typeof insiderResult.value === 'object') {
         const data = (insiderResult.value as Record<string, unknown>).data;
         if (Array.isArray(data)) {

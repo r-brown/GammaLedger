@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import { LegFormInputSchema, formatZodIssues } from '@core/schema'
+import type { ToastVariant } from '@types-gl/common'
 
 function escapeHtml(s: string): string {
     return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] as string))
@@ -44,7 +45,7 @@ interface LegFormContext {
     autoFillUnderlyingPricesForLegs(): Promise<void>
     getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<{ price?: unknown }>
     getDefaultFeeForQuantity(qty: number): number | null
-    showNotification(msg: string, type: import('@types-gl/common').ToastVariant): void
+    showNotification(msg: string, type: ToastVariant): void
 }
 
 export function getLegsContainer(this: LegFormContext): HTMLElement | null {

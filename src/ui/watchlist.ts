@@ -264,7 +264,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
                 // Pre-fill missing ones with a dummy to prevent endless fetching
                 for (const ticker of tickers) {
                     if (!this.dividendMap.has(ticker)) {
-                        this.dividendMap.set(ticker, { symbol: ticker, date: '9999-12-31' } as any)
+                        this.dividendMap.set(ticker, { symbol: ticker, date: '9999-12-31' })
                     }
                 }
                 if (updated && this.currentView === 'watchlist') {

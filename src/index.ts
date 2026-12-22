@@ -33,7 +33,7 @@ import { AIInsightsAgent } from './ai/insights-agent.js';
 import { gatherCoachContext } from './ai/coach-context.js';
 import { getActiveLLMProvider as resolveActiveLLMProvider } from './integrations/llm/registry.js';
 import type { LLMProvider, LLMProviderId } from './integrations/llm/types.js';
-import type { AIStatusVariant, FinnhubState, GeminiState, JevState, OpenRouterState } from './types/integrations.js';
+import type { AIStatusVariant, FinnhubState, GeminiState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
 import * as legsModule from './trades/legs.js';
 import * as pnlModule from './calculations/pnl.js';
 import * as legRealizationModule from './calculations/leg-realization.js';
@@ -189,9 +189,9 @@ class GammaLedger {
     declare aiChatCharts: Array<{ dispose(): void }>
     declare accountSize: number | null
     declare aiDraftImport: AIDraftImportState | null
-    declare activeQuoteEntries: Map<string, Record<string, unknown>>
-    declare assignedPositionsQuoteEntries?: Map<string, Record<string, unknown>>
-    declare creditPlaybookQuoteEntries?: Map<string, Record<string, unknown>>
+    declare activeQuoteEntries: Map<string, QuoteEntry>
+    declare assignedPositionsQuoteEntries?: Map<string, QuoteEntry>
+    declare creditPlaybookQuoteEntries?: Map<string, QuoteEntry>
     declare quoteRefreshIntervalId: ReturnType<typeof setInterval> | null
     declare quotePnlRefreshTimerId: ReturnType<typeof setTimeout> | null
     declare creditPlaybookQuoteCountdownTimerId: ReturnType<typeof setInterval> | null
@@ -1610,7 +1610,7 @@ class GammaLedger {
 
     initializeFinnhubRateLimitControls() { return finnhubModule.initializeFinnhubRateLimitControls.call(this); }
 
-    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant = 'neutral') { return finnhubModule.updateFinnhubRateStatus.call(this, element, message, variant); }
+    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return finnhubModule.updateFinnhubRateStatus.call(this, element, message, variant); }
 
     initializeDefaultFeeControls() { return defaultFeeModule.initializeDefaultFeeControls.call(this); }
 
@@ -1739,7 +1739,7 @@ class GammaLedger {
 
     async downloadShareCard() { return shareCardModule.downloadShareCard.call(this); }
 
-    updateFinnhubStatus(message: string, variant = 'neutral', autoClearMs = 0) { return finnhubModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
+    updateFinnhubStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return finnhubModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
 
     setFinnhubApiKey(value: string, options: Parameters<typeof finnhubModule.setFinnhubApiKey>[1] = {}) { return finnhubModule.setFinnhubApiKey.call(this, value, options); }
 
@@ -1917,9 +1917,9 @@ class GammaLedger {
 
     buildMCPContext() { return mcpModule.buildMCPContext.call(this); }
 
-    buildMCPTrade(trade: Parameters<typeof mcpModule.buildMCPTrade>[0], options: Parameters<typeof mcpModule.buildMCPTrade>[1] = {}) { return mcpModule.buildMCPTrade.call(this, trade, options); }
+    buildMCPTrade(trade: Parameters<typeof mcpModule.buildMCPTrade>[0], options: Parameters<typeof mcpModule.buildMCPTrade>[1] = {}) { return mcpModule.buildMCPTrade(trade, options); }
 
-    buildMCPAssignment(a: Parameters<typeof mcpModule.buildMCPAssignment>[0]) { return mcpModule.buildMCPAssignment.call(this, a); }
+    buildMCPAssignment(a: Parameters<typeof mcpModule.buildMCPAssignment>[0]) { return mcpModule.buildMCPAssignment(a); }
 
     async saveWithFileSystemAPI(data: unknown) { return persistModule.saveWithFileSystemAPI.call(this, data); }
 

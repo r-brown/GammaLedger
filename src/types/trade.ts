@@ -59,6 +59,13 @@ export type Trade = {
    */
   expirationDate: ISODate | ''
 
+  /** Last known price of the underlying, and when it was fetched. Used until a live quote arrives. */
+  marketPriceSnapshot?: number
+  marketPriceSnapshotAt?: string
+
+  /** Why the trade was closed, as the user or an import wrote it. */
+  exitReason?: string
+
   /** User-entered free-text notes. */
   notes?: string
 
@@ -202,7 +209,7 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
   pl: DollarAmount
 
   /**
-   * Return on investment as a decimal (0.15 = 15%).
+   * Return on investment in percent (15 = 15%).
    * 0 when data is insufficient.
    */
   roi: number
@@ -275,7 +282,7 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
 
   /**
    * Wheel coverage state. STRIPPED ON SAVE — recomputed on enrichment.
-   * null for non-wheel / non-PMCC trades.
+   * 'n/a' for non-wheel / non-PMCC trades.
    */
   wheelCoverage: WheelCoverage
 

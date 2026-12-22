@@ -70,9 +70,9 @@ export type ExitReason = string | null
 
 /**
  * Wheel-coverage state for wheel/PMCC trades.
- * null = not a wheel/PMCC trade (or coverage cannot be determined).
+ * 'n/a' = not a wheel/PMCC trade, or no shares are held.
  */
-export type WheelCoverage = 'covered' | 'partial' | 'uncovered' | null
+export type WheelCoverage = 'covered' | 'partial' | 'uncovered' | 'n/a'
 
 /** Source of a live market-price quote */
 export type MarketPriceSource = 'finnhub' | 'manual' | null | undefined

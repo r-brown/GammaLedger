@@ -11,6 +11,7 @@ import { maskScanBlockWhileStreaming, renderScanTable } from './scan-table.js'
 import { disposeChartInstance, renderEChart } from '../ui/charts/echarts.js'
 import type { GroundingResult } from '../types/ai.js'
 import type { ConsentRequirement } from '../core/consent.js'
+import type { ToastVariant } from '@types-gl/common'
 
 export interface ChatMessage {
     id: string
@@ -101,7 +102,7 @@ interface AIChatContext {
     normalizeLegOrderType(orderType: unknown): string
     normalizeLegType(type: unknown): string
     getDefaultMultiplierForLegType(legType: string, underlyingType?: string): number
-    showNotification(msg: string, type: import('@types-gl/common').ToastVariant): void
+    showNotification(msg: string, type: ToastVariant): void
     escapeHTML(value: unknown): string
     enrichTradeData(trade: Record<string, unknown>): Record<string, unknown>
     saveToStorage(metadata?: Record<string, unknown>): void

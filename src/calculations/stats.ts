@@ -4,7 +4,7 @@
 import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
-import type { AssignmentRecord, AssignmentStats, TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
+import type { AssignmentRecord, AssignmentStats, Stats, TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
 import type { LegRealizationSummary } from './leg-realization.js'
 import { APP_CONFIG } from '@core/config.js'
 import { summarizeTradeReturns } from './trade-returns.js'
@@ -41,7 +41,7 @@ interface StatsContext {
 
     // Open-leg helpers
     hasNetOpenOptionLegs(trade: EnrichedTrade): boolean
-    getNetOpenShortCalls(legs: NormalizedLeg[]): { contracts: number; details: unknown[] }
+    getNetOpenShortCalls(legs: NormalizedLeg[]): { contracts: number; details: AssignmentRecord['activeShortCallDetails'] }
 
     // P&L helpers — implemented in pnl.ts, also present on this
     getCapitalAtRisk(trade: EnrichedTrade | null | undefined): DollarAmount
@@ -81,13 +81,8 @@ export function normalizeTickerKey(value: unknown): string {
 
 // ---------------------------------------------------------------------------
 // calculateAdvancedStats
-// NOTE: The Stats interface in src/types/stats.ts has minor mismatches with
-// the actual return shape:
-//   - feeShareOfGross / grossExposure are returned but not in Stats
-// These are acceptable in permissive mode (strictNullChecks: false).
-// TODO Phase 5 strict: align Stats type with actual return.
 // ---------------------------------------------------------------------------
-export function calculateAdvancedStats(this: StatsContext) {
+export function calculateAdvancedStats(this: StatsContext): Stats {
     // Fully-realized trades for P&L purposes: closed, expired, and assigned
     // trades whose option exposure has fully unwound (i.e. not promoted to
     // active via the wheel/PMCC active-short-calls path).

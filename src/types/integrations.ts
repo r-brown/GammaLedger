@@ -1,4 +1,4 @@
-import type { DollarAmount, GeminiModel, ToastVariant } from './common'
+import type { DollarAmount, GeminiModel } from './common'
 import type { RequestScheduler } from '../integrations/request-scheduler'
 import type { OpenRouterProviderState } from '../integrations/llm/types'
 
@@ -95,6 +95,34 @@ export interface NormalizedQuote {
   currency: string
 }
 
+/** A price as shown to the user. Schwab gives only the price, so the rest can be missing. */
+export type LiveQuote = {
+  symbol?: string
+  price: number
+  change?: number | null
+  changePercent?: number | null
+  previousClose?: number | null
+  open?: number
+  high?: number
+  low?: number
+  /** ISO timestamp of the fetch. */
+  fetchedAt?: string
+  currency?: string
+  provider?: string
+  providerTimestamp?: string | null
+}
+
+/** A table row waiting for prices: the trade, and the cells to write into while they are on screen. */
+export type QuoteEntry = {
+  key?: string
+  trade?: Record<string, unknown>
+  row?: HTMLElement | null
+  cell?: HTMLElement | null
+  currentPriceCell?: HTMLElement | null
+  marketValueCell?: HTMLElement | null
+  unrealizedGLCell?: HTMLElement | null
+}
+
 /**
  * What `setCachedQuote` actually stores: the quote wrapped alongside its fetch
  * time for TTL expiry. Reaching into `finnhub.cache` directly means unwrapping
@@ -108,7 +136,7 @@ export interface CachedQuoteEntry {
 /** Transient status message shown on the Finnhub / Gemini adapters. */
 export interface StatusMessage {
   message: string
-  variant: ToastVariant
+  variant: AIStatusVariant
   /** If set, the message is auto-cleared after this many milliseconds. */
   autoClearMs?: number
 }
@@ -385,11 +413,6 @@ export interface EarningsSurprise {
 export interface DividendCalendarEntry {
   symbol: string
   date: string
-  amount: number
-  exDate: string
-  payDate: string
-  recordDate: string
-  declarationDate: string
 }
 
 // ---------------------------------------------------------------------------

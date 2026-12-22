@@ -22,7 +22,7 @@ import {
 } from '../calculations/market-facts.js'
 import { positionLabel, shortLegDistancePct } from './coach-context.js'
 
-type AnyRecord = Record<string, any>
+type AnyRecord = Record<string, unknown>
 
 export interface TickerContextInput {
     ticker: string
@@ -76,7 +76,7 @@ export interface TickerContext {
         pos: string
         status: 'open' | 'closed'
         dte: number | null
-        strikes: string | null
+        strikes: string | number | null
         cash: number | null
         capitalAtRisk: number | null
         toStrikePct: number | null
@@ -176,7 +176,7 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             pos: positionLabel(t),
             status: input.tradeClosed ? 'closed' : 'open',
             dte: input.tradeClosed ? null : finite(Number(t.dte)),
-            strikes: t.displayStrike ?? t.strikePrice ?? null,
+            strikes: (t.displayStrike ?? t.strikePrice ?? null) as string | number | null,
             cash: finite(Number(t.cashFlow)) === null ? null : round(Number(t.cashFlow), 2),
             capitalAtRisk: capital !== null && capital > 0 ? round(capital, 2) : null,
             toStrikePct: input.tradeClosed ? null : shortLegDistancePct(t.legs, asOf, price),

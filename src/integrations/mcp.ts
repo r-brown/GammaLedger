@@ -1,31 +1,44 @@
 // src/integrations/mcp.ts — Wave 5: MCP context building functions.
 // Uses the .call(this, …) delegation pattern so all this.* refs work.
 
-type AnyRecord = Record<string, any>
+import type { AssignmentRecord, Stats } from '@types-gl/stats'
+import type { EnrichedTrade } from '@types-gl/trade'
+
+type Compact = Record<string, unknown>
+interface StrategyTotals {
+  strategy: string
+  total: number
+  open: number
+  closed: number
+  assigned: number
+  wins: number
+  losses: number
+  totalPL: number
+}
 type Streak = { type: 'win' | 'loss' | null; count: number }
 
 interface MCPContextBuilderContext {
-  trades: Record<string, unknown>[]
-  currentDate: Date | unknown
-  calculateAdvancedStats(): any
-  calculateRealizedPL(trade: Record<string, unknown> | null | undefined): number
-  getClosedTradesInRange(range: string): Record<string, unknown>[]
+  trades: EnrichedTrade[]
+  currentDate: Date
+  calculateAdvancedStats(): Stats
+  calculateRealizedPL(trade: EnrichedTrade): number
+  getClosedTradesInRange(range: string): EnrichedTrade[]
   isClosedStatus(status: unknown): boolean
-  hasAssignedInventory(trade: Record<string, unknown>): boolean
+  hasAssignedInventory(trade: EnrichedTrade): boolean
   isActiveStatus(status: unknown): boolean
-  buildMCPTrade(trade: Record<string, unknown>, opts?: Record<string, unknown>): Record<string, unknown> | null
-  buildMCPAssignment(a: Record<string, unknown>): Record<string, unknown> | null
+  buildMCPTrade(trade: EnrichedTrade, opts?: { isOpen?: boolean }): Compact | null
+  buildMCPAssignment(a: AssignmentRecord): Compact | null
 }
 
 export function buildMCPContext(this: MCPContextBuilderContext) {
     try {
         const stats = this.calculateAdvancedStats();
-        const closedTrades: AnyRecord[] = stats.closedTradesList || [];
-        const openTrades: AnyRecord[] = stats.openTradesList || [];
+        const closedTrades = stats.closedTradesList || [];
+        const openTrades = stats.openTradesList || [];
         // Only truly closed trades, ranked by realized P&L. Assigned wheels still holding
         // shares live in wheelPmccPositions; their pl is unrealized mark-to-market.
-        const settledTrades = closedTrades.filter((t: AnyRecord) => this.isClosedStatus(t.status));
-        const realizedOf = (t: AnyRecord) => Number(this.calculateRealizedPL(t)) || 0;
+        const settledTrades = closedTrades.filter(t => this.isClosedStatus(t.status));
+        const realizedOf = (t: EnrichedTrade) => Number(this.calculateRealizedPL(t)) || 0;
         const r2 = (v: unknown) => {
             if (v === null || v === undefined || v === '') return null;
             const n = Number(v);
@@ -36,12 +49,12 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
             const n = Number(v);
             return Number.isFinite(n) ? Math.round(n * 10000) / 10000 : null;
         };
-        const compact = (obj: AnyRecord) => Object.fromEntries(
+        const compact = (obj: Compact): Compact => Object.fromEntries(
             Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '')
         );
 
         // Time-windowed realized P&L using existing getClosedTradesInRange logic
-        const sumPL = (trades: Record<string, unknown>[]) => trades.reduce((s, t) => s + (Number(t.pl) || 0), 0);
+        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + (Number(t.pl) || 0), 0);
         const plByRange: Record<string, number | null> = {};
         ['7D', 'MTD', '1M', '3M', 'YTD', '1Y'].forEach((range: string) => {
             plByRange[range] = r2(sumPL(this.getClosedTradesInRange(range)));
@@ -49,7 +62,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
 
         // Current win/loss streak from most-recent closed trades backwards
         const sortedByExit = [...settledTrades]
-            .filter((t: AnyRecord) => t.closedDate)
+            .filter(t => t.closedDate)
             .sort((a, b) =>
                 new Date(b.closedDate).getTime() - new Date(a.closedDate).getTime()
             );
@@ -68,8 +81,8 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         }
 
         // Days since last trade activity (last open or close event)
-        const today = (this.currentDate instanceof Date ? this.currentDate : new Date()).getTime();
-        const lastActivityMs = this.trades.reduce((max: number, t: AnyRecord) => {
+        const today = this.currentDate.getTime();
+        const lastActivityMs = this.trades.reduce((max, t) => {
             const closed = t.closedDate ? new Date(t.closedDate).getTime() : 0;
             const opened = t.openedDate ? new Date(t.openedDate).getTime() : 0;
             return Math.max(max, closed || 0, opened || 0);
@@ -80,9 +93,9 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
 
         // Largest winner / loser (closed trades only)
         const sortedByPL = [...settledTrades]
-            .filter((t: AnyRecord) => Number.isFinite(realizedOf(t)))
+            .filter(t => Number.isFinite(realizedOf(t)))
             .sort((a, b) => realizedOf(a) - realizedOf(b));
-        const briefTrade = (t: AnyRecord | null) => t ? compact({
+        const briefTrade = (t: EnrichedTrade | null) => t ? compact({
             id: t.id,
             ticker: t.ticker,
             strategy: t.strategy,
@@ -94,8 +107,8 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         const largestLoser = sortedByPL.length ? briefTrade(sortedByPL[0]) : null;
 
         // Strategy breakdown (full lifecycle counts + closed-trade P&L stats)
-        const strategyMap = new Map<string, AnyRecord>();
-        this.trades.forEach((t: AnyRecord) => {
+        const strategyMap = new Map<string, StrategyTotals>();
+        this.trades.forEach(t => {
             const key = t.strategy || 'Unknown';
             if (!strategyMap.has(key)) {
                 strategyMap.set(key, {
@@ -119,7 +132,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
             }
         });
         const strategyBreakdown = Array.from(strategyMap.values())
-            .map((e: AnyRecord) => compact({
+            .map(e => compact({
                 strategy: e.strategy,
                 total: e.total,
                 open: e.open || null,
@@ -131,11 +144,11 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
                 winRate: e.closed > 0 ? r2((e.wins / e.closed) * 100) : null,
                 avgPL: e.closed > 0 ? r2(e.totalPL / e.closed) : null,
             }))
-            .sort((a: AnyRecord, b: AnyRecord) => Math.abs((b.totalPL as number) || 0) - Math.abs((a.totalPL as number) || 0));
+            .sort((a, b) => Math.abs((b.totalPL as number) || 0) - Math.abs((a.totalPL as number) || 0));
 
         // Underlying-type breakdown (Stock / ETF / Index / Future)
-        const underlyingMap = new Map<string, AnyRecord>();
-        this.trades.forEach((t: AnyRecord) => {
+        const underlyingMap = new Map<string, { type: string; count: number; totalPL: number; capitalAtRisk: number }>();
+        this.trades.forEach(t => {
             const type = t.underlyingType || 'Unknown';
             if (!underlyingMap.has(type)) {
                 underlyingMap.set(type, { type, count: 0, totalPL: 0, capitalAtRisk: 0 });
@@ -146,7 +159,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
             if (this.isClosedStatus(t.status)) e.totalPL += Number(t.pl) || 0;
             if (this.isActiveStatus(t.status)) e.capitalAtRisk += Number(t.capitalAtRisk) || 0;
         });
-        const underlyingBreakdown = Array.from(underlyingMap.values()).map((e: AnyRecord) => compact({
+        const underlyingBreakdown = Array.from(underlyingMap.values()).map(e => compact({
             type: e.type,
             count: e.count,
             totalPL: r2(e.totalPL),
@@ -155,7 +168,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
 
         // DTE buckets for active positions (technical risk indicator)
         const dteDistribution = { expired: 0, '0-7d': 0, '8-30d': 0, '31-60d': 0, '61-90d': 0, '90d+': 0 };
-        openTrades.forEach((t: AnyRecord) => {
+        openTrades.forEach(t => {
             const dte = Number(t.dte);
             if (!Number.isFinite(dte) || dte < 0) dteDistribution.expired++;
             else if (dte <= 7) dteDistribution['0-7d']++;
@@ -168,10 +181,10 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         // Concentration: top 5 active positions by capital at risk
         const collateral = Number(stats.collateralAtRisk) || 0;
         const concentration = [...openTrades]
-            .filter((t: AnyRecord) => Number.isFinite(Number(t.capitalAtRisk)) && Number(t.capitalAtRisk) > 0)
+            .filter(t => Number.isFinite(Number(t.capitalAtRisk)) && Number(t.capitalAtRisk) > 0)
             .sort((a, b) => (Number(b.capitalAtRisk) || 0) - (Number(a.capitalAtRisk) || 0))
             .slice(0, 5)
-            .map((t: AnyRecord) => compact({
+            .map(t => compact({
                 id: t.id,
                 ticker: t.ticker,
                 strategy: t.strategy,
@@ -183,8 +196,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
 
         return {
             generatedAt: new Date().toISOString(),
-            asOfDate: (this.currentDate instanceof Date ? this.currentDate : new Date())
-                .toISOString().slice(0, 10),
+            asOfDate: this.currentDate.toISOString().slice(0, 10),
 
             portfolio: {
                 counts: {
@@ -192,7 +204,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
                     closed: stats.closedTrades,
                     active: stats.activePositions,
                     assigned: stats.assignedPositions,
-                    awaitingCoverage: this.trades.filter((t: AnyRecord) => t.lifecycleStatus === 'awaiting_coverage').length,
+                    awaitingCoverage: this.trades.filter(t => t.lifecycleStatus === 'awaiting_coverage').length,
                 },
 
                 pl: compact({
@@ -250,15 +262,15 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
             dteDistribution,
             concentration,
 
-            activePositions: openTrades.map((t: AnyRecord) => this.buildMCPTrade(t, { isOpen: true })),
+            activePositions: openTrades.map(t => this.buildMCPTrade(t, { isOpen: true })),
 
             wheelPmccPositions: (stats.assignmentStats?.assignments || [])
-                .filter(({ trade }: { trade: AnyRecord }) => !this.isClosedStatus(trade.status))
-                .map((a: AnyRecord) => this.buildMCPAssignment(a)),
+                .filter(({ trade }) => !this.isClosedStatus(trade.status))
+                .map(a => this.buildMCPAssignment(a)),
 
             tickerExposure: (stats.tickerPerformance?.items || [])
                 .slice(0, 15)
-                .map((item: AnyRecord) => compact({
+                .map(item => compact({
                     ticker: item.ticker,
                     totalPL: r2(item.totalPL),
                     trades: item.tradeCount,
@@ -269,7 +281,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
                 })),
 
             recentClosedTrades: sortedByExit.slice(0, 10)
-                .map((t: AnyRecord) => this.buildMCPTrade(t, { isOpen: false })),
+                .map(t => this.buildMCPTrade(t, { isOpen: false })),
         };
     } catch (e) {
         console.warn('Failed to build MCP context:', e);
@@ -277,7 +289,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
     }
 }
 
-export function buildMCPTrade(this: any, trade: AnyRecord, { isOpen = false }: { isOpen?: boolean } = {}) {
+export function buildMCPTrade(trade: EnrichedTrade | null | undefined, { isOpen = false }: { isOpen?: boolean } = {}) {
     if (!trade) return null;
     const r2 = (v: unknown) => {
         if (v === null || v === undefined || v === '') return null;
@@ -356,15 +368,15 @@ export function buildMCPTrade(this: any, trade: AnyRecord, { isOpen = false }: {
     );
 }
 
-export function buildMCPAssignment(this: any, a: AnyRecord) {
+export function buildMCPAssignment(a: AssignmentRecord | null | undefined) {
     if (!a) return null;
     const r2 = (v: unknown) => {
         if (v === null || v === undefined || v === '') return null;
         const n = Number(v);
         return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
     };
-    const history: AnyRecord[] = Array.isArray(a.premiumHistory) ? a.premiumHistory : [];
-    const totalPremium = history.reduce((s: number, h: AnyRecord) => s + (Number(h.amount) || 0), 0);
+    const history = Array.isArray(a.premiumHistory) ? a.premiumHistory : [];
+    const totalPremium = history.reduce((s, h) => s + (Number(h.amount) || 0), 0);
 
     const out: Record<string, unknown> = {
         id: a.trade?.id,
@@ -398,7 +410,7 @@ export function buildMCPAssignment(this: any, a: AnyRecord) {
         coveredShares: a.coveredShares,
         uncoveredShares: a.uncoveredShares,
         activeShortCalls: a.activeShortCalls,
-        activeShortCallDetails: (a.activeShortCallDetails || []).map((d: AnyRecord) => ({
+        activeShortCallDetails: (a.activeShortCallDetails || []).map(d => ({
             strike: r2(d.strike),
             expiration: d.expiration,
             contracts: d.contracts,
@@ -407,7 +419,7 @@ export function buildMCPAssignment(this: any, a: AnyRecord) {
         premiumHistorySummary: history.length ? {
             events: history.length,
             total: r2(totalPremium),
-            recent: history.slice(-5).map((h: AnyRecord) => ({
+            recent: history.slice(-5).map(h => ({
                 date: h.date,
                 amount: r2(h.amount),
                 category: h.category,

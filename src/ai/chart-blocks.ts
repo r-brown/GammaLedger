@@ -2,6 +2,7 @@
 // rendering (DOMPurify strips class names, so no post-sanitize hook), validate, map to ECharts.
 // The same splitter also lifts out the Watchlist scan's ```watchlist table block (scan-table.ts).
 
+import type { EChartsCoreOption } from 'echarts/core'
 import { z } from 'zod'
 import { parseScanTable, type ScanTable } from './scan-table.js'
 
@@ -55,7 +56,7 @@ export function splitChartBlocks(markdown: string): ChatSegment[] {
 export interface ChartColors { text: string; grid: string; positive: string; negative: string; line: string }
 
 /** The chart's title is rendered as an HTML caption by the chat (no ECharts title component is registered). */
-export function buildChartOption(spec: ChartSpec, colors: ChartColors): Record<string, any> {
+export function buildChartOption(spec: ChartSpec, colors: ChartColors): EChartsCoreOption {
     return {
         animation: false,
         aria: { enabled: true },

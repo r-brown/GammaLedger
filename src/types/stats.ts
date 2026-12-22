@@ -52,7 +52,7 @@ export type AssignmentRecord = {
   assignmentCostBasis: DollarAmount
   assignmentDate: string | null
   activeShortCalls: number
-  activeShortCallDetails: unknown[]
+  activeShortCallDetails: Array<{ strike: StrikePrice; expiration: string; contracts: number }>
   coveredShares: number
   uncoveredShares: number
   coverageStatus: 'full' | 'partial' | 'none'
@@ -144,9 +144,9 @@ export type Stats = {
   /** Per-trade expected value in dollars */
   expectancy: DollarAmount
 
-  /** Decimal (0-1) */
+  /** Percent per year on the capital at risk, weighted by capital and days held. */
   totalROI: number
-  /** Decimal (0-1) */
+  /** Same value as totalROI. */
   annualizedROI: number
   /** Percent 0–100 of peak cumulative realized P&L (not account equity) */
   maxDrawdown: number
@@ -161,6 +161,12 @@ export type Stats = {
   sortinoRatio: number | null
 
   totalFees: DollarAmount
+  /** Percent 0–100 of gross wins, gross losses and fees together. */
+  feeShareOfGross: number
+  avgDaysHeld: number
+  /** Capital at risk summed over closed trades. */
+  totalMaxRisk: DollarAmount
+  /** Same value as totalMaxRisk. */
   totalInvestment: DollarAmount
   collateralAtRisk: DollarAmount
   /** Open positions whose loss has no limit; not part of collateralAtRisk or any ROI. */

@@ -347,7 +347,7 @@ export function progressText(progress: ResearchProgress, rpm: number, mode: 'sca
 // Host adapter
 // ---------------------------------------------------------------------------
 
-type AnyRecord = Record<string, any>
+type AnyRecord = Record<string, unknown>
 
 export interface WatchlistScanHost extends Omit<TickerHost, 'metricsCache' | 'signalsCache' | 'earningsCache' | 'profileCache' | 'earningsMap' | 'schwab' | 'getCachedQuote'>, ResearchHost, GradeHost {
     schwab?: TickerHost['schwab'] & ResearchHost['schwab']

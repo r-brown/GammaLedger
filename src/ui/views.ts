@@ -5,7 +5,7 @@ import { TradeFormInputSchema, formatZodIssues } from '@core/schema'
 import { APP_CONFIG } from '@core/config'
 import { safeLocalStorage } from '@core/storage'
 import type { LegFormRowOptions } from '@trades/leg-form'
-import type { FinnhubState } from '@types-gl/integrations'
+import type { AIStatusVariant, FinnhubState } from '@types-gl/integrations'
 import type { ToastVariant } from '@types-gl/common'
 
 type TradeRecord = Record<string, unknown>
@@ -26,7 +26,7 @@ interface ViewsContext {
   releaseCreditPlaybookGrid(): void
   stopQuoteAutoRefresh(): void
   syncQuoteScopesToActiveView(): void
-  updateFinnhubStatus(message: string, variant: string, delay: number): void
+  updateFinnhubStatus(message: string, variant: AIStatusVariant, delay: number): void
   collectLegsFromForm(): TradeRecord[] | null
   showNotification(message: string, type: ToastVariant): void
   normalizeUnderlyingType(value: unknown, opts: { fallback: string }): string

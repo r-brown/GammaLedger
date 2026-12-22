@@ -12,22 +12,45 @@ import {
     GEMINI_MAX_TOKENS_STORAGE_KEY
 } from '@core/config'
 import { loadOrCreateAesKey } from '@utils/crypto'
-import type { AIStatusVariant } from '@types-gl/integrations'
+import type { SafeLocalStorage } from '@core/storage'
+import type { EncryptedPayload } from '@utils/crypto'
+import type { AIStatusVariant, GeminiState } from '@types-gl/integrations'
 
-type AnyRecord = Record<string, any>
 
-interface GeminiPendingStatus {
-    message: string
-    variant: AIStatusVariant
-    autoClearMs: number
+interface GeminiSettingsContext {
+    gemini: GeminiState
+    aiProvider: { maxOutputTokens: number }
+    safeLocalStorage: SafeLocalStorage
+    getCrypto(): Crypto | null
+    encryptString(plainText: string, cryptoApi: Crypto, key: CryptoKey): Promise<EncryptedPayload>
+    decryptString(payload: EncryptedPayload, cryptoApi: Crypto, key: CryptoKey): Promise<string>
+
+    setGeminiApiKey(value: string, options?: { persist?: boolean; updateUI?: boolean }): void
+    setGeminiModel(value: string): void
+    ensureGeminiEncryptionKey(cryptoApi: Crypto | null): Promise<CryptoKey | null>
+    removeGeminiEncryptionKey(): void
+    encryptAndStoreGeminiApiKey(cryptoApi: Crypto | null): Promise<boolean>
+    saveGeminiConfigToStorage(options?: GeminiSaveOptions): void
+    saveGeminiMaxTokensToStorage(): void
+    removeGeminiMaxTokensFromStorage(): void
+
+    initializeGeminiMaxTokensControls(): void
+    syncGeminiControlsFromState(options?: { preserveStatus?: boolean }): void
+    updateGeminiStatus(message: string, variant?: AIStatusVariant, autoClearMs?: number): void
+    updateGeminiTokensStatus(element: HTMLElement | null, message?: string | null, variant?: AIStatusVariant): void
+    flushPendingGeminiStatus(): void
+
+    initializeAIChat(): void
+    updateAIChatHeader(): void
+    renderAIChatMessages(): void
 }
 
 interface GeminiSaveOptions {
     includeApiKey?: boolean
-    encryptedPayload?: string | null
+    encryptedPayload?: EncryptedPayload | null
 }
 
-export function initializeGeminiControls(this: any) {
+export function initializeGeminiControls(this: GeminiSettingsContext) {
     const container = document.getElementById('gemini-controls');
     if (!container) {
         return;
@@ -163,7 +186,7 @@ export function initializeGeminiControls(this: any) {
     this.flushPendingGeminiStatus();
 }
 
-export function initializeGeminiMaxTokensControls(this: any) {
+export function initializeGeminiMaxTokensControls(this: GeminiSettingsContext) {
     const maxTokensInput = document.getElementById('gemini-max-tokens') as HTMLInputElement | null;
     const tokensSaveButton = document.getElementById('gemini-tokens-save');
     const tokensResetButton = document.getElementById('gemini-tokens-reset');
@@ -171,7 +194,7 @@ export function initializeGeminiMaxTokensControls(this: any) {
 
     // Initialize input with current value
     if (maxTokensInput) {
-        maxTokensInput.value = this.aiProvider.maxOutputTokens;
+        maxTokensInput.value = String(this.aiProvider.maxOutputTokens);
     }
 
     // Update status display
@@ -211,7 +234,7 @@ export function initializeGeminiMaxTokensControls(this: any) {
     });
 }
 
-export function updateGeminiTokensStatus(this: any, element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') {
+export function updateGeminiTokensStatus(this: GeminiSettingsContext, element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') {
     if (!element) {
         return;
     }
@@ -230,7 +253,7 @@ export function updateGeminiTokensStatus(this: any, element: HTMLElement | null,
     }
 }
 
-export function syncGeminiControlsFromState(this: any, { preserveStatus = true } = {}) {
+export function syncGeminiControlsFromState(this: GeminiSettingsContext, { preserveStatus = true } = {}) {
     const keyInput = this.gemini?.elements?.keyInput;
     const nextValue = this.gemini?.apiKey ? this.gemini.apiKey : '';
 
@@ -257,7 +280,7 @@ export function syncGeminiControlsFromState(this: any, { preserveStatus = true }
     this.updateAIChatHeader();
 }
 
-export function flushPendingGeminiStatus(this: any) {
+export function flushPendingGeminiStatus(this: GeminiSettingsContext) {
     const pending = this.gemini?.pendingStatus;
     if (!pending) {
         return;
@@ -267,13 +290,13 @@ export function flushPendingGeminiStatus(this: any) {
     this.gemini.pendingStatus = null;
 }
 
-export function updateGeminiStatus(this: any, message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) {
+export function updateGeminiStatus(this: GeminiSettingsContext, message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) {
     const statusEl = this.gemini?.elements?.status;
     if (!statusEl || !message) {
         return;
     }
 
-    const normalizedVariant = ['success', 'error', 'neutral'].includes(variant) ? variant : 'neutral';
+    const normalizedVariant: AIStatusVariant = ['success', 'error', 'neutral'].includes(variant) ? variant : 'neutral';
     statusEl.textContent = message;
     statusEl.classList.remove('is-success', 'is-error');
     if (normalizedVariant === 'success') {
@@ -300,7 +323,7 @@ export function updateGeminiStatus(this: any, message: string, variant: AIStatus
     }
 }
 
-export function setGeminiApiKey(this: any, value: string, { persist = false, updateUI = true }: { persist?: boolean; updateUI?: boolean } = {}) {
+export function setGeminiApiKey(this: GeminiSettingsContext, value: string, { persist = false, updateUI = true }: { persist?: boolean; updateUI?: boolean } = {}) {
     const sanitized = (value || '').trim();
     if (sanitized === this.gemini.apiKey) {
         return;
@@ -317,11 +340,9 @@ export function setGeminiApiKey(this: any, value: string, { persist = false, upd
     }
 }
 
-export function setGeminiModel(this: any, value: string) {
+export function setGeminiModel(this: GeminiSettingsContext, value: string) {
     const sanitized = (value || '').trim();
-    const nextModel = GEMINI_ALLOWED_MODELS.includes(sanitized)
-        ? sanitized
-        : DEFAULT_GEMINI_MODEL;
+    const nextModel = GEMINI_MODELS.find(({ id }) => id === sanitized)?.id ?? DEFAULT_GEMINI_MODEL;
     const previousModel = this.gemini.model;
     this.gemini.model = nextModel;
 
@@ -336,9 +357,9 @@ export function setGeminiModel(this: any, value: string) {
     }
 }
 
-export async function loadGeminiConfigFromStorage(this: any) {
+export async function loadGeminiConfigFromStorage(this: GeminiSettingsContext) {
     let loadedApiKey = '';
-    let pendingStatus: GeminiPendingStatus | null = null;
+    let pendingStatus: GeminiState['pendingStatus'] = null;
 
     try {
         const raw = this.safeLocalStorage.getItem(GEMINI_STORAGE_KEY);
@@ -393,7 +414,7 @@ export async function loadGeminiConfigFromStorage(this: any) {
                     if (!key) {
                         throw new Error('Encryption key unavailable');
                     }
-                    const decrypted = await this.decryptString(parsed.payload, cryptoApi, key);
+                    const decrypted = await this.decryptString(parsed.payload as EncryptedPayload, cryptoApi, key);
                     if (typeof decrypted === 'string') {
                         loadedApiKey = decrypted.trim();
                     }
@@ -444,7 +465,7 @@ export async function loadGeminiConfigFromStorage(this: any) {
     return Boolean(loadedApiKey);
 }
 
-export function saveGeminiConfigToStorage(this: any, { includeApiKey = false, encryptedPayload = null }: GeminiSaveOptions = {}) {
+export function saveGeminiConfigToStorage(this: GeminiSettingsContext, { includeApiKey = false, encryptedPayload = null }: GeminiSaveOptions = {}) {
     try {
         const payload: Record<string, unknown> = {
             model: this.gemini.model
@@ -491,7 +512,7 @@ export function saveGeminiConfigToStorage(this: any, { includeApiKey = false, en
     }
 }
 
-export function removeGeminiEncryptionKey(this: any) {
+export function removeGeminiEncryptionKey(this: GeminiSettingsContext) {
     try {
         this.safeLocalStorage.removeItem(GEMINI_SECRET_STORAGE_KEY);
         this.gemini.encryptionKey = null;
@@ -500,7 +521,7 @@ export function removeGeminiEncryptionKey(this: any) {
     }
 }
 
-export async function ensureGeminiEncryptionKey(this: any, cryptoApi = this.getCrypto()) {
+export async function ensureGeminiEncryptionKey(this: GeminiSettingsContext, cryptoApi: Crypto | null = this.getCrypto()) {
     if (!cryptoApi?.subtle) {
         return null;
     }
@@ -514,7 +535,7 @@ export async function ensureGeminiEncryptionKey(this: any, cryptoApi = this.getC
     return cryptoKey;
 }
 
-export async function encryptAndStoreGeminiApiKey(this: any, cryptoApi = this.getCrypto()) {
+export async function encryptAndStoreGeminiApiKey(this: GeminiSettingsContext, cryptoApi: Crypto | null = this.getCrypto()) {
     try {
         if (!cryptoApi?.subtle) {
             throw new Error('Web Crypto API unavailable');
@@ -540,7 +561,7 @@ export async function encryptAndStoreGeminiApiKey(this: any, cryptoApi = this.ge
     }
 }
 
-export function loadGeminiMaxTokensFromStorage(this: any) {
+export function loadGeminiMaxTokensFromStorage(this: GeminiSettingsContext) {
     const stored = this.safeLocalStorage.getItem(GEMINI_MAX_TOKENS_STORAGE_KEY);
     if (stored !== null) {
         const value = parseInt(stored, 10);
@@ -551,12 +572,12 @@ export function loadGeminiMaxTokensFromStorage(this: any) {
     return DEFAULT_GEMINI_MAX_TOKENS;
 }
 
-export function saveGeminiMaxTokensToStorage(this: any) {
+export function saveGeminiMaxTokensToStorage(this: GeminiSettingsContext) {
     if (this.aiProvider.maxOutputTokens) {
         this.safeLocalStorage.setItem(GEMINI_MAX_TOKENS_STORAGE_KEY, String(this.aiProvider.maxOutputTokens));
     }
 }
 
-export function removeGeminiMaxTokensFromStorage(this: any) {
+export function removeGeminiMaxTokensFromStorage(this: GeminiSettingsContext) {
     this.safeLocalStorage.removeItem(GEMINI_MAX_TOKENS_STORAGE_KEY);
 }

@@ -11,6 +11,7 @@ import { toRiskValue } from './risk'
 import { matchAssignedPuts, matchCalledAwayCalls, priceAssignmentShares } from './assignment'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
+import type { EnrichedTrade } from '@types-gl/trade'
 
 interface VerticalSpreadInfo {
     width: number
@@ -55,7 +56,7 @@ interface LegsContext {
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     getNormalizedLegOrderType(leg: Record<string, unknown>): string
     determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary): LegLifecycleResult
-    enrichTradeData(trade: Record<string, unknown>): Record<string, unknown>
+    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
     getPrimaryLeg(trade: Record<string, unknown>): Record<string, unknown> | null
     deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
     deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
@@ -917,7 +918,7 @@ export function determineTradeLifecycleStatus(
 export function enrichTradeData(
     this: LegsContext,
     trade: Record<string, unknown>
-): Record<string, unknown> {
+): EnrichedTrade {
     const enriched: Record<string, unknown> = { ...trade };
     delete enriched.optionType;
 
@@ -1202,7 +1203,8 @@ export function enrichTradeData(
     enriched.monthlyROI = this.calculateMonthlyROI(enriched);
     enriched.annualizedROI = this.calculateAnnualizedROI(enriched);
 
-    return enriched;
+    // Built up field by field above, so the compiler cannot see that it is complete.
+    return enriched as EnrichedTrade;
 }
 
 export function getPrimaryLeg(

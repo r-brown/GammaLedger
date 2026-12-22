@@ -5,6 +5,7 @@ import { safeLocalStorage, safeSessionStorage } from '@core/storage'
 import { limitToOpenLots, type OpenLot } from '@calculations/lots'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { SchwabOptionQuote, SchwabState, SchwabTradeQuote, SchwabVaultPayload } from '@types-gl/integrations'
+import type { ToastVariant } from '@types-gl/common'
 
 const API_BASE = 'https://api.schwabapi.com'
 const VAULT_ITERATIONS = 250_000
@@ -56,7 +57,7 @@ interface SchwabContext {
     isActiveStatus(status: unknown): boolean
     hasAssignedInventory(trade: TradeRecord): boolean
     formatCurrency(value: unknown, opts?: Record<string, unknown>): string
-    showNotification(message: string, type: import('@types-gl/common').ToastVariant): void
+    showNotification(message: string, type: ToastVariant): void
     saveToStorage(): void
     markUnsavedChanges(): void
     updateActivePositionsTable(): void

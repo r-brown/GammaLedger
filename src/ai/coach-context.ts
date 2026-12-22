@@ -10,8 +10,9 @@ import {
     type TradeQuoteFacts,
     type TradeQuoteLike
 } from '../calculations/market-facts.js'
+import type { Stats } from '../types/stats.js'
 
-type AnyRecord = Record<string, any>
+type AnyRecord = Record<string, unknown>
 
 export type CoachContext = Record<string, unknown>
 
@@ -27,7 +28,7 @@ export interface CoachInventory {
 export interface CoachContextInput {
     asOf: string
     accountSize: number | null
-    stats: AnyRecord
+    stats: Partial<Stats>
     pl: { mtd?: number; ytd?: number; d30?: number; d90?: number; y1?: number }
     closedTrades: AnyRecord[]
     openTrades: AnyRecord[]
@@ -72,11 +73,11 @@ export function positionLabel(trade: AnyRecord, withExpiry = true): string {
  * How far (%) the underlying can move against the position before touching the nearest short
  * strike; negative = already through it. Uses net short quantity per (type, strike, expiration).
  */
-export function shortLegDistancePct(legs: AnyRecord[] | undefined, asOf: string, price: number | null): number | null {
+export function shortLegDistancePct(legs: unknown, asOf: string, price: number | null): number | null {
     if (!Array.isArray(legs) || !isNum(price) || !(price > 0)) return null
     const net = new Map<string, { type: 'CALL' | 'PUT'; strike: number; qty: number }>()
     const SIGN: Record<string, number> = { BTO: 1, BTC: 1, STO: -1, STC: -1 }
-    for (const leg of legs) {
+    for (const leg of legs as AnyRecord[]) {
         const type = String(leg?.type ?? '').toUpperCase()
         const sign = SIGN[String(leg?.orderType ?? '').toUpperCase()]
         const strike = Number(leg?.strike)
@@ -374,7 +375,7 @@ export interface CoachHost {
     accountSize?: number | null
     earningsMap?: ReadonlyMap<string, { date?: string }>
     schwab?: { quoteCache?: ReadonlyMap<string, { price: number }>; tradeQuoteCache?: ReadonlyMap<string, TradeQuoteLike> }
-    calculateAdvancedStats(): AnyRecord
+    calculateAdvancedStats(): Stats
     getClosedTradesInRange(range: string): AnyRecord[]
     calculateRealizedPL(trade: AnyRecord | null | undefined): number
     isClosedStatus(status: unknown): boolean
@@ -402,7 +403,7 @@ export function gatherCoachContext(this: CoachHost): string {
             const key = this.getSchwabTradeQuoteKey?.(trade)
             return key ? tradeQuoteFacts(this.schwab?.tradeQuoteCache?.get(key), nowMs) : null
         }
-        const closedTrades = (stats.closedTradesList ?? []).filter((t: AnyRecord) => this.isClosedStatus(t.status))
+        const closedTrades = (stats.closedTradesList ?? []).filter(t => this.isClosedStatus(t.status))
         const context = buildCoachContext({
             asOf,
             accountSize: isNum(this.accountSize) ? this.accountSize : null,
@@ -411,8 +412,8 @@ export function gatherCoachContext(this: CoachHost): string {
             closedTrades,
             openTrades: stats.openTradesList ?? [],
             heldInventory: (stats.assignmentStats?.assignments ?? [])
-                .filter(({ trade }: AnyRecord) => !this.isClosedStatus(trade?.status))
-                .map((a: AnyRecord) => ({
+                .filter(({ trade }) => !this.isClosedStatus(trade?.status))
+                .map(a => ({
                     trade: a.trade, shares: a.shares, effectiveCostBasis: a.effectiveCostBasis,
                     premiumCollected: a.premiumCollected, coveredCallCount: a.coveredCallCount,
                     activeShortCallDetails: a.activeShortCallDetails
