@@ -3,16 +3,9 @@
 
 import { renderSelectChips } from '../filter-chips.js'
 import { getAvailableStrategies, getSelectedFilterValues, normalizeFilterSelect } from '../filters.js'
+import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
 
 type TradeRecord = Record<string, unknown>
-
-interface LegPair {
-  [key: string]: unknown
-}
-
-interface CreditPlaybookEntry {
-  [key: string]: unknown
-}
 
 interface CreditPlaybookContext {
   schwab?: { vault: { accessToken?: string; refreshToken?: string } | null }

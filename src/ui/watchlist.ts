@@ -11,7 +11,7 @@ import type { WatchlistEntry } from '../types/watchlist.js'
 import type { DriftView } from '../types/ai.js'
 import type { EarningsCalendarEntry, NormalizedQuote, StockMetrics } from '../types/integrations.js'
 
-type WatchlistRow = Record<string, unknown>
+export type WatchlistRow = Record<string, unknown>
 
 export interface WatchlistContext extends PositionDetailPanelContext {
   watchlist: WatchlistEntry[]

@@ -1,8 +1,10 @@
-import type { DollarAmount, AssignmentPositionType } from './common'
+import type { DollarAmount, StrikePrice } from './common'
 import type { EnrichedTrade } from './trade'
-import type { NormalizedLeg } from './leg'
 export type { TickerPLInput, TickerPLRow } from '@calculations/ticker-pl.js'
 import type { TickerPLRow } from '@calculations/ticker-pl.js'
+
+/** The per-ticker rows, with the rest of the stats when they are known. */
+export type TickerPLStats = Pick<Stats, 'tickerPL'> & Partial<Stats>
 
 // ---------------------------------------------------------------------------
 // §7 — Stats (AdvancedStats)
@@ -12,7 +14,7 @@ import type { TickerPLRow } from '@calculations/ticker-pl.js'
 /**
  * Per-ticker performance summary, produced inside calculateAdvancedStats.
  */
-export interface TickerPerformanceItem {
+export type TickerPerformanceItem = {
   ticker: string
   totalPL: DollarAmount
   tradeCount: number
@@ -26,26 +28,41 @@ export interface TickerPerformanceItem {
 /**
  * Aggregated ticker performance shape (§8).
  */
-export interface TickerPerformance {
+export type TickerPerformance = {
   /** Items sorted by totalPL descending. */
   items: TickerPerformanceItem[]
   /** Largest |pl| across all items — used for chart scaling. */
   maxMagnitude: DollarAmount
 }
 
-/**
- * One assignment event as detected by calculateAssignmentStats.
- */
-export interface AssignmentRecord {
+/** One assigned position (wheel or PMCC) as calculateAssignmentStats describes it. */
+export type AssignmentRecord = {
   trade: EnrichedTrade
-  positionType: AssignmentPositionType
-  normalizedLegs: NormalizedLeg[]
+  positionType: 'wheel' | 'pmcc'
+  strike: StrikePrice
+  initialPutPremium: DollarAmount
+  callPremium: DollarAmount
+  longCallCost: DollarAmount
+  premiumCollected: DollarAmount
+  premiumHistory: Array<{ date: string; amount: DollarAmount; label: string; category: string }>
+  coveredCallCount: number
+  costBasisPerShare: DollarAmount
+  effectiveCostBasis: DollarAmount
+  shares: number
+  assignmentCostBasis: DollarAmount
+  assignmentDate: string | null
+  activeShortCalls: number
+  activeShortCallDetails: unknown[]
+  coveredShares: number
+  uncoveredShares: number
+  coverageStatus: 'full' | 'partial' | 'none'
 }
 
-/**
- * Assignment statistics (§9).
- */
-export interface AssignmentStats {
+/** Assignment statistics (§9). */
+export type AssignmentStats = {
+  totalAssignments: number
+  totalPremiumCollected: DollarAmount
+  totalCoveredCalls: number
   assignments: AssignmentRecord[]
 }
 
@@ -62,7 +79,7 @@ export type RiskBand = 'critical' | 'high' | 'caution' | 'ok'
  * Per-ticker collateral concentration row.
  * Capital and share are both derived from openTrades only.
  */
-export interface CollateralConcentration {
+export type CollateralConcentration = {
   ticker: string
   capital: DollarAmount
   /** Decimal 0..1 — share of total collateralAtRisk */
@@ -77,7 +94,7 @@ export interface CollateralConcentration {
  *   - winRate, maxDrawdown — 0-100 scale
  *   - totalROI, annualizedROI — 0-1 decimal scale
  */
-export interface Stats {
+export type Stats = {
   totalTrades: number
   closedTrades: number
   activePositions: number

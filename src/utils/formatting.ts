@@ -47,6 +47,8 @@ export function sanitizeString(value: unknown, maxLength = 1000): string {
 // Number parsers
 // ---------------------------------------------------------------------------
 
+export function parseDecimal(value: unknown, defaultValue: number, options?: ParseDecimalOptions): number
+export function parseDecimal(value: unknown, defaultValue?: number | null, options?: ParseDecimalOptions): number | null
 export function parseDecimal(
     value: unknown,
     defaultValue: number | null = null,
@@ -98,6 +100,8 @@ export function parseDecimal(
     return parsedValue;
 }
 
+export function parseInteger(value: unknown, defaultValue: number, options?: ParseDecimalOptions): number
+export function parseInteger(value: unknown, defaultValue?: number | null, options?: ParseDecimalOptions): number | null
 export function parseInteger(
     value: unknown,
     defaultValue: number | null = null,
@@ -205,7 +209,7 @@ export function getStrategyDisplayName(strategy: string | undefined = ''): strin
     return raw;
 }
 
-export function formatCurrency(amount: unknown, options: FormatCurrencyOptions = {}): DollarAmount | string {
+export function formatCurrency(amount: unknown, options: FormatCurrencyOptions = {}): string {
     const value = Number(amount);
     if (!Number.isFinite(value)) {
         return '—';

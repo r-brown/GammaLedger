@@ -117,7 +117,7 @@ export interface StatusMessage {
  * Finnhub adapter state (this.finnhub on GammaLedger).
  */
 export interface FinnhubState {
-  apiKey: string | null
+  apiKey: string
   encryptionKey: CryptoKey | null
 
   /** Quote cache keyed by ticker symbol. Values are TTL-stamped wrappers. */
@@ -143,7 +143,7 @@ export interface FinnhubState {
   timestamps: number[]
 
   /** Timeout ID for auto-clearing the status badge. null when idle. */
-  statusTimeoutId: number | null
+  statusTimeoutId: ReturnType<typeof setTimeout> | null
 
   /** Most recently shown status message. null when no status. */
   lastStatus: StatusMessage | null
@@ -152,28 +152,43 @@ export interface FinnhubState {
    * Cached DOM element references for the Finnhub UI.
    * Keyed by logical name.
    */
-  elements: Record<string, HTMLElement>
+  elements: {
+    container?: HTMLElement | null
+    input?: HTMLInputElement | null
+    saveButton?: HTMLElement | null
+    status?: HTMLElement | null
+  }
+
+  marketStatusTimer: ReturnType<typeof setTimeout> | null
+  marketStatusCountdownTimer: ReturnType<typeof setInterval> | null
 }
 
 /**
  * Gemini adapter state (this.gemini on GammaLedger).
  */
 export interface GeminiState {
-  apiKey: string | null
+  apiKey: string
   encryptionKey: CryptoKey | null
   model: GeminiModel
 
   /** Timeout ID for auto-clearing the status badge. null when idle. */
-  statusTimeoutId: number | null
+  statusTimeoutId: ReturnType<typeof setTimeout> | null
 
   /** Most recently shown status message. */
   lastStatus: StatusMessage | null
 
   /** Status queued to show after the current one clears. */
-  pendingStatus: StatusMessage | null
+  pendingStatus: { message: string; variant: AIStatusVariant; autoClearMs: number } | null
 
   /** Cached DOM element references for the Gemini UI. */
-  elements: Record<string, HTMLElement>
+  elements: {
+    container?: HTMLElement | null
+    keyInput?: HTMLInputElement | null
+    modelSelect?: HTMLSelectElement | null
+    saveButton?: HTMLElement | null
+    clearButton?: HTMLElement | null
+    status?: HTMLElement | null
+  }
 }
 
 export type AIStatusVariant = 'success' | 'error' | 'neutral'

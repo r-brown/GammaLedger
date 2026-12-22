@@ -376,7 +376,7 @@ export interface CoachHost {
     schwab?: { quoteCache?: ReadonlyMap<string, { price: number }>; tradeQuoteCache?: ReadonlyMap<string, TradeQuoteLike> }
     calculateAdvancedStats(): AnyRecord
     getClosedTradesInRange(range: string): AnyRecord[]
-    calculateRealizedPL(trade: AnyRecord): number
+    calculateRealizedPL(trade: AnyRecord | null | undefined): number
     isClosedStatus(status: unknown): boolean
     getCachedQuote?(ticker: string): { value?: { price?: number } } | null
     getSchwabTradeQuoteKey?(trade: AnyRecord): string

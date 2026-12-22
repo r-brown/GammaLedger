@@ -14,7 +14,7 @@
 
 import { renderEChart } from './echarts.js'
 import { DRILL_HINT } from './dashboard-charts.js'
-import type { Stats, TickerPLRow } from '@types-gl/stats'
+import type { TickerPLRow, TickerPLStats } from '@types-gl/stats'
 
 interface TickerPLChartContext {
   charts: Record<string, { destroy(): void }>
@@ -37,7 +37,7 @@ function cssVar(name: string, fallback: string): string {
 /** Panel-level disclosure: how many open positions carry a real mark, plus the
  *  standing caveat that unrealized is always "now" whatever range is selected.
  *  Mirrors the chip in grouped-metrics.ts so both surfaces tell the same story. */
-function renderCoverageDisclosure(stats: Stats): void {
+function renderCoverageDisclosure(stats: TickerPLStats): void {
     const header = document.getElementById('tickerpl-coverage')
     if (!header) return
 
@@ -51,7 +51,7 @@ function renderCoverageDisclosure(stats: Stats): void {
     header.className = unquoted > 0 ? 'chart-subtext chip-warn' : 'chart-subtext'
 }
 
-export function renderTickerPLChart(this: TickerPLChartContext, stats: Stats): void {
+export function renderTickerPLChart(this: TickerPLChartContext, stats: TickerPLStats): void {
     renderCoverageDisclosure(stats)
 
     const root = document.getElementById('tickerPLChart')

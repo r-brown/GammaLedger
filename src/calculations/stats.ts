@@ -4,7 +4,7 @@
 import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
-import type { TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
+import type { AssignmentRecord, AssignmentStats, TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
 import type { LegRealizationSummary } from './leg-realization.js'
 import { APP_CONFIG } from '@core/config.js'
 import { summarizeTradeReturns } from './trade-returns.js'
@@ -31,8 +31,8 @@ interface StatsContext {
     isAssignedStatus(status: string | null | undefined): boolean
     isActiveStatus(status: string | null | undefined): boolean
     isFullyRealizedTrade(trade: EnrichedTrade): boolean
-    calculateRealizedPL(trade: EnrichedTrade): DollarAmount
-    summarizeLegRealization(trade: EnrichedTrade): LegRealizationSummary
+    calculateRealizedPL(trade: EnrichedTrade | null | undefined): DollarAmount
+    summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
 
     // Trade-shape predicates
     isWheelOrPmccTrade(trade: EnrichedTrade): boolean
@@ -44,7 +44,7 @@ interface StatsContext {
     getNetOpenShortCalls(legs: NormalizedLeg[]): { contracts: number; details: unknown[] }
 
     // P&L helpers — implemented in pnl.ts, also present on this
-    getCapitalAtRisk(trade: EnrichedTrade): DollarAmount
+    getCapitalAtRisk(trade: EnrichedTrade | null | undefined): DollarAmount
     computeWheelEffectiveCostBasis(trade: EnrichedTrade): { shares: number; assignmentCostBasis: number; effectiveCostBasis: number }
 
     // Self-references (class methods delegate to these module functions)
@@ -503,12 +503,10 @@ export function calculateAdvancedStats(this: StatsContext) {
 
 // ---------------------------------------------------------------------------
 // calculateAssignmentStats
-// NOTE: Return type is inferred — richer than AssignmentStats in types library.
-// TODO Phase 5 strict: reconcile with src/types/stats.ts AssignmentStats.
 // ---------------------------------------------------------------------------
-export function calculateAssignmentStats(this: StatsContext, assignedTrades: EnrichedTrade[]) {
+export function calculateAssignmentStats(this: StatsContext, assignedTrades: EnrichedTrade[]): AssignmentStats {
     const assignments = assignedTrades
-        .map(trade => {
+        .map((trade): AssignmentRecord => {
         // Everything in this table that is not a PMCC is treated as a wheel, also an assigned put
         // whose shares are booked in a trade of their own.
         const positionType = this.isPmccTrade(trade) ? 'pmcc' : 'wheel';

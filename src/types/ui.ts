@@ -118,40 +118,6 @@ export interface ShareCardState {
 }
 
 // ---------------------------------------------------------------------------
-// §19 — CreditPlaybookEntry (partial; verify during conversion)
-// ---------------------------------------------------------------------------
-
-/**
- * One row in the credit-playbook table.
- * Shape approximate — verify against getCreditPlaybookEntries / mapCreditTradeToEntry
- * during the src/ui/credit-playbook/ conversion.
- */
-export interface CreditPlaybookEntry {
-  /** Leg-pair or trade identifier. */
-  id: string
-
-  /** Source trade identifier. */
-  tradeId: string
-
-  ticker: string
-  strategy: string
-
-  /** Resolved entry date from resolveCreditPlaybookOpenedAt. */
-  openedAt: ISODate
-
-  dte: number
-  credit: DollarAmount
-  width: number
-  maxRisk: DollarAmount
-  currentPrice: DollarAmount | null
-  roi: number
-  status: 'active' | 'closed'
-
-  /** The leg pair driving this playbook entry. */
-  legs: NormalizedLeg[]
-}
-
-// ---------------------------------------------------------------------------
 // §24 — ToastOptions
 // ---------------------------------------------------------------------------
 

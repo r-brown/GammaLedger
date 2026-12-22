@@ -8,7 +8,7 @@ interface MCPContextBuilderContext {
   trades: Record<string, unknown>[]
   currentDate: Date | unknown
   calculateAdvancedStats(): any
-  calculateRealizedPL(trade: Record<string, unknown>): number
+  calculateRealizedPL(trade: Record<string, unknown> | null | undefined): number
   getClosedTradesInRange(range: string): Record<string, unknown>[]
   isClosedStatus(status: unknown): boolean
   hasAssignedInventory(trade: Record<string, unknown>): boolean

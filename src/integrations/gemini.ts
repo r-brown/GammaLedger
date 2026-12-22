@@ -12,13 +12,13 @@ import {
     GEMINI_MAX_TOKENS_STORAGE_KEY
 } from '@core/config'
 import { loadOrCreateAesKey } from '@utils/crypto'
+import type { AIStatusVariant } from '@types-gl/integrations'
 
 type AnyRecord = Record<string, any>
-type GeminiStatusVariant = 'success' | 'error' | 'neutral'
 
 interface GeminiPendingStatus {
     message: string
-    variant: GeminiStatusVariant
+    variant: AIStatusVariant
     autoClearMs: number
 }
 
@@ -211,7 +211,7 @@ export function initializeGeminiMaxTokensControls(this: any) {
     });
 }
 
-export function updateGeminiTokensStatus(this: any, element: HTMLElement | null, message: string | null = null, variant: GeminiStatusVariant = 'neutral') {
+export function updateGeminiTokensStatus(this: any, element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') {
     if (!element) {
         return;
     }
@@ -267,7 +267,7 @@ export function flushPendingGeminiStatus(this: any) {
     this.gemini.pendingStatus = null;
 }
 
-export function updateGeminiStatus(this: any, message: string, variant: GeminiStatusVariant = 'neutral', autoClearMs = 0) {
+export function updateGeminiStatus(this: any, message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) {
     const statusEl = this.gemini?.elements?.status;
     if (!statusEl || !message) {
         return;

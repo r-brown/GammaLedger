@@ -10,8 +10,6 @@ interface PositionsContext {
   normalizeLegType(type: unknown): string
   getNormalizedLegOrderType(leg: Record<string, unknown>): string
   isPmccTrade(trade: Record<string, unknown>): boolean
-  isPmccBaseLeg(trade: Record<string, unknown>): boolean
-  isPmccShortCall(trade: Record<string, unknown>): boolean
   getTradeOpenStockShares(trade: Record<string, unknown>): number
   getNetOpenLongCallContracts(trade: Record<string, unknown>): number
   getNetOpenShortCalls(legs: Record<string, unknown>[]): { contracts: number; details: unknown[] }
@@ -22,7 +20,7 @@ interface PositionsContext {
   isAssignedStatus(status: unknown): boolean
   hasAssignedInventory(trade: Record<string, unknown>): boolean
   normalizeStatus(status: unknown): string
-  summarizeLegRealization(trade: Record<string, unknown>): { hasRealizedOptions: boolean }
+  summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { hasRealizedOptions: boolean }
   hasNetOpenOptionLegs(trade: Record<string, unknown>): boolean
   isAssignmentReason(reason: unknown): boolean
   getTradeType(trade: Record<string, unknown>): string

@@ -17,13 +17,13 @@ interface PnlContext {
     summarizeLegs(legs: NormalizedLeg[]): LegSummary
     computeMaxRiskUsingFormula(trade: EnrichedTrade, summary: LegSummary): number
     calculateMaxRisk(trade: EnrichedTrade | null | undefined): DollarAmount
-    getCapitalAtRisk(trade: EnrichedTrade): number
+    getCapitalAtRisk(trade: EnrichedTrade | null | undefined): number
     getPeakCapitalAtRisk(trade: EnrichedTrade): number
-    calculatePL(trade: EnrichedTrade): DollarAmount
+    calculatePL(trade: EnrichedTrade | null | undefined): DollarAmount
     calculateROI(trade: EnrichedTrade): number
-    calculateDaysHeld(trade: EnrichedTrade): number
+    calculateDaysHeld(trade: EnrichedTrade | null | undefined): number
     isClosedStatus(status: string | null | undefined): boolean
-    summarizeLegRealization(trade: EnrichedTrade): LegRealizationSummary
+    summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
     parseDateValue(value: unknown): Date | null
     isPmccTrade(trade: EnrichedTrade): boolean
     readonly currentDate: Date

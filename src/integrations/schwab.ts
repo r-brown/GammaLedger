@@ -50,13 +50,13 @@ interface SchwabContext {
     currentDate: Date
     safeLocalStorage: typeof safeLocalStorage
     summarizeLegs(legs: unknown[]): { activeOpenLegs: NormalizedLeg[] }
-    summarizeLegRealization(trade: TradeRecord): { openCashFlow: number; openLots: OpenLot[] }
+    summarizeLegRealization(trade: TradeRecord | null | undefined): { openCashFlow: number; openLots: OpenLot[] }
     buildLegLifecycleKey(leg: TradeRecord): string
     getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
     isActiveStatus(status: unknown): boolean
     hasAssignedInventory(trade: TradeRecord): boolean
     formatCurrency(value: unknown, opts?: Record<string, unknown>): string
-    showNotification(message: string, type: string): void
+    showNotification(message: string, type: import('@types-gl/common').ToastVariant): void
     saveToStorage(): void
     markUnsavedChanges(): void
     updateActivePositionsTable(): void

@@ -9,6 +9,7 @@ import {
     SHARE_CARD_EXPORT_SIZE
 } from '@core/config'
 import { disposeChartInstance, renderEChart } from './charts/echarts.js'
+import type { ToastVariant } from '@types-gl/common'
 
 type TradeRecord = Record<string, unknown>
 
@@ -18,7 +19,7 @@ interface CumulativePLSeries {
   dates: Date[]
 }
 
-interface ShareCardElements {
+export interface ShareCardElements {
   button: HTMLElement | null
   root: HTMLElement | null
   card: HTMLElement | null
@@ -72,7 +73,7 @@ interface ShareCardContext {
   calculateAdvancedStats(): DashboardStats
   downloadShareCard(): Promise<void>
   syncCumulativePLControls(): void
-  showNotification(message: string, variant?: string): void
+  showNotification(message: string, variant?: ToastVariant): void
 }
 
 export function normalizeCumulativePLRange(range: unknown): string {

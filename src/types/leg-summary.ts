@@ -9,7 +9,7 @@ import type { NormalizedLeg } from './leg'
 /**
  * Vertical spread geometry detected by summarizeLegs.
  */
-export interface VerticalSpreadShape {
+export type VerticalSpreadShape = {
   /** Absolute width between strikes in dollars. */
   width: number
   /** Contract multiplier (typically 100). */
@@ -26,7 +26,7 @@ export interface VerticalSpreadShape {
  * Date fields are Date objects; enrichTradeData converts them to ISO strings
  * before assigning to EnrichedTrade.
  */
-export interface LegSummary {
+export type LegSummary = {
   /** All legs after normalizeLeg. Shape is NormalizedLeg[]. */
   legs: NormalizedLeg[]
 

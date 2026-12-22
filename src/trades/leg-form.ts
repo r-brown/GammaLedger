@@ -44,7 +44,7 @@ interface LegFormContext {
     autoFillUnderlyingPricesForLegs(): Promise<void>
     getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<{ price?: unknown }>
     getDefaultFeeForQuantity(qty: number): number | null
-    showNotification(msg: string, type: string): void
+    showNotification(msg: string, type: import('@types-gl/common').ToastVariant): void
 }
 
 export function getLegsContainer(this: LegFormContext): HTMLElement | null {

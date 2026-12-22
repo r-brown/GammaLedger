@@ -3,54 +3,9 @@
 
 import type { NormalizedLeg } from '@types-gl/leg'
 import { calendarDaysHeld, calendarDaysUntil } from '@utils/dates'
+import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
 
 type TradeRecord = Record<string, unknown>
-
-interface CreditPlaybookEntry {
-  trade: TradeRecord
-  [key: string]: unknown
-}
-
-interface LegPair {
-  tradeId?: string
-  ticker?: string
-  strategy?: string
-  type?: string
-  strike?: number | string
-  quantity?: number
-  pricePerContract?: number
-  fees?: number
-  premium?: number
-  optionPL?: number
-  realizedOptionPL?: number
-  unrealizedOptionPL?: number
-  hasRealizedOptionActivity?: boolean
-  stockPL?: number
-  realizedStockPL?: number
-  unrealizedStockPL?: number
-  allInPL?: number
-  pl?: number
-  roi?: number | null
-  capital?: number
-  dte?: number | null
-  entryDate?: Date | null
-  expirationDate?: unknown
-  exitDate?: Date | null
-  daysHeld?: number | null
-  isOpen?: boolean
-  isAssigned?: boolean
-  wasAssigned?: boolean
-  isExpired?: boolean
-  expiredWithoutClose?: boolean
-  isRolling?: boolean
-  isCreditAggregate?: boolean
-  aggregateKind?: 'wheel' | 'covered-call' | 'cash-secured-put'
-  heldShares?: number
-  openCallContracts?: number
-  childPairs?: LegPair[]
-  trade?: TradeRecord
-  [key: string]: unknown
-}
 
 interface CreditPlaybookDataContext {
   currentDate: Date | unknown
@@ -71,7 +26,7 @@ interface CreditPlaybookDataContext {
     contracts: number
     details: Array<{ strike: unknown; expiration: string; contracts: number }>
   }
-  summarizeLegRealization(trade: Record<string, unknown>): {
+  summarizeLegRealization(trade: Record<string, unknown> | null | undefined): {
     realizedCashFlow: number
     hasRealizedOptions: boolean
     hasOpenGroups: boolean

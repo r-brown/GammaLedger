@@ -32,7 +32,7 @@ interface PerformanceTrendContext {
   latestStats: { unrealizedPL?: unknown } | null
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
-  summarizeLegRealization(trade: TradeLike): LegRealizationLike
+  summarizeLegRealization(trade: TradeLike | null | undefined): LegRealizationLike
   calculateLegCashFlow(leg: unknown): number
   resolveGranularity(): Granularity
 }

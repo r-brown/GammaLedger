@@ -616,7 +616,7 @@ interface LegPasteContext {
   addLegFormRow(leg?: Record<string, unknown> | null, options?: { autoFee?: boolean }): HTMLElement | null
   updateLegRowNumbers(): void
   updateTickerPreview(ticker: string): void
-  showNotification(msg: string, type: string): void
+  showNotification(msg: string, type: import('@types-gl/common').ToastVariant): void
   inferStrategyFromLegs?(legs?: Record<string, unknown>[]): string
 }
 

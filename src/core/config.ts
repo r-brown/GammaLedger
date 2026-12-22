@@ -62,7 +62,7 @@ export const JEV_INPUT_USD_PER_MILLION = 0.042
 
 interface AppConfigShape {
     GEMINI: {
-        readonly DEFAULT_MODEL: string
+        readonly DEFAULT_MODEL: GeminiModel
         readonly ALLOWED_MODELS: readonly string[]
         readonly DEFAULT_TEMPERATURE: number
         readonly DEFAULT_ENDPOINT: string
@@ -176,7 +176,7 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
 // Legacy constants for backward compatibility with existing call sites
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_GEMINI_MODEL: string = APP_CONFIG.GEMINI.DEFAULT_MODEL;
+export const DEFAULT_GEMINI_MODEL: GeminiModel = APP_CONFIG.GEMINI.DEFAULT_MODEL;
 export const GEMINI_ALLOWED_MODELS: readonly string[] = APP_CONFIG.GEMINI.ALLOWED_MODELS;
 export const DEFAULT_GEMINI_TEMPERATURE: number = APP_CONFIG.GEMINI.DEFAULT_TEMPERATURE;
 export const DEFAULT_GEMINI_ENDPOINT: string = APP_CONFIG.GEMINI.DEFAULT_ENDPOINT;

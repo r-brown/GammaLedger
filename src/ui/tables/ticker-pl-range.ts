@@ -17,7 +17,7 @@ interface TradeLike { ticker?: unknown }
 interface RangeScopeContext {
   trades: TradeLike[]
   cumulativePLRange: string
-  summarizeLegRealization(trade: TradeLike): { realizedByDate: Map<string, number> }
+  summarizeLegRealization(trade: TradeLike | null | undefined): { realizedByDate: Map<string, number> }
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
 }
 

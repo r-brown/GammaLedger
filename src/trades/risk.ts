@@ -50,7 +50,7 @@ interface RiskContext {
     calculateLegCashFlow(leg: Record<string, unknown>): number
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     readonly currentDate: Date
-    getCapitalAtRisk(trade: Record<string, unknown>): number
+    getCapitalAtRisk(trade: Record<string, unknown> | null | undefined): number
     computeMaxRiskUsingFormula(trade: Record<string, unknown>, summary: Record<string, unknown> | null): number
     buildFormulaTooltipContent(trade: Record<string, unknown>, metricType: string): string | null
     buildMaxRiskTooltip(strategyName: string, trade: Record<string, unknown>, details: Record<string, unknown>): string

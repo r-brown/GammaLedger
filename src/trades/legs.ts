@@ -81,21 +81,21 @@ interface LegsContext {
     getPeakCapitalAtRisk(trade: Record<string, unknown>): number
     getNetOpenLongCallContracts(trade: Record<string, unknown>): number
     computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
-    summarizeLegRealization(trade: Record<string, unknown>): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
+    summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
     assessRisk(trade: Record<string, unknown>, summary: LegSummary): { maxRiskValue: number; maxRiskLabel: string; unlimited: boolean }
     getStrategyDisplayName(name: string): string
     derivePrimaryStrike(summary: LegSummary): number | null
     buildStrikeDisplay(trade: Record<string, unknown>, summary?: LegSummary | null): string
     getActiveStrikeForDisplay(summary: LegSummary): number | null
     formatCurrency(value: number): string
-    calculatePL(trade: Record<string, unknown>): number
+    calculatePL(trade: Record<string, unknown> | null | undefined): number
     calculateROI(trade: Record<string, unknown>): number
-    calculateMaxRisk(trade: Record<string, unknown>): number
-    calculateDaysHeld(trade: Record<string, unknown>): number
-    calculateDTE(expirationDate: string, trade: Record<string, unknown>): number
-    calculateWeeklyROI(trade: Record<string, unknown>): number
-    calculateMonthlyROI(trade: Record<string, unknown>): number
-    calculateAnnualizedROI(trade: Record<string, unknown>): number
+    calculateMaxRisk(trade: Record<string, unknown> | null | undefined): number
+    calculateDaysHeld(trade: Record<string, unknown> | null | undefined): number
+    calculateDTE(expirationDate: string | null | undefined, trade: Record<string, unknown>): number
+    calculateWeeklyROI(trade: Record<string, unknown> | null | undefined): number
+    calculateMonthlyROI(trade: Record<string, unknown> | null | undefined): number
+    calculateAnnualizedROI(trade: Record<string, unknown> | null | undefined): number
     // Optional external helpers
     getCachedQuote?: (ticker: string) => { value?: { price?: number } } | null
     schwab?: { quoteCache?: Map<string, { price?: number }> }

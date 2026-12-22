@@ -12,6 +12,7 @@ import {
 import { parseStorageSchema, normalizeWatchlist } from '@core/migration'
 import { safeLocalStorage } from '@core/storage'
 import type { WatchlistEntry } from '@types-gl'
+import type { ToastVariant } from '@types-gl/common'
 
 type TradeRecord = Record<string, unknown>
 type StorageSnapshot = Record<string, unknown>
@@ -72,7 +73,7 @@ interface PersistContext {
     loadWithFileInput(): void
     processLoadedData(data: Record<string, unknown>, metadata?: Record<string, unknown>): void
     saveToStorage(metadata?: Record<string, unknown>): void
-    showNotification(message: string, variant?: string): void
+    showNotification(message: string, variant?: ToastVariant): void
     showLoadingIndicator(text?: string): void
     hideLoadingIndicator(): void
     updateDashboard(): void
@@ -83,7 +84,7 @@ interface PersistContext {
     renderImportSummary(): void
     refreshImportMergeList(): void
     formatCurrency(value: number): string
-    formatNumber(value: number, options?: { decimals?: number; useGrouping?: boolean }): string
+    formatNumber(value: number, options?: { decimals?: number; useGrouping?: boolean }): string | null
     getTradeType(trade: TradeRecord): unknown
 }
 

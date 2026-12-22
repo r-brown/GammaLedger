@@ -12,7 +12,7 @@ import { disposeChartInstance, renderEChart } from '../ui/charts/echarts.js'
 import type { GroundingResult } from '../types/ai.js'
 import type { ConsentRequirement } from '../core/consent.js'
 
-interface ChatMessage {
+export interface ChatMessage {
     id: string
     sender: 'ai' | 'user'
     text: string
@@ -101,7 +101,7 @@ interface AIChatContext {
     normalizeLegOrderType(orderType: unknown): string
     normalizeLegType(type: unknown): string
     getDefaultMultiplierForLegType(legType: string, underlyingType?: string): number
-    showNotification(msg: string, type: string): void
+    showNotification(msg: string, type: import('@types-gl/common').ToastVariant): void
     escapeHTML(value: unknown): string
     enrichTradeData(trade: Record<string, unknown>): Record<string, unknown>
     saveToStorage(metadata?: Record<string, unknown>): void
@@ -123,7 +123,7 @@ interface PreparedScreenshotImage {
     wasResized: boolean
 }
 
-interface AIDraftImportState {
+export interface AIDraftImportState {
     status: 'empty' | 'ready' | 'extracting' | 'review' | 'error'
     fileName: string
     image: PreparedScreenshotImage | null

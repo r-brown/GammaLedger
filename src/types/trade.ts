@@ -22,7 +22,7 @@ import type { LifecycleMeta } from './lifecycle'
  * Minimal trade record as stored in localStorage.
  * Enriched fields (see EnrichedTrade) are recomputed from legs on every load.
  */
-export interface Trade {
+export type Trade = {
   /** Unique identifier — UUID, timestamp-based, or import-derived. */
   id: string
 
@@ -92,8 +92,9 @@ export interface Trade {
 /**
  * Full runtime trade shape after enrichTradeData resolves all derived values.
  * Extends the persisted Trade with ~38 computed fields.
+ * A type alias, not an interface, so it can be passed where a generic record is expected.
  */
-export interface EnrichedTrade extends Trade {
+export type EnrichedTrade = Omit<Trade, 'legs'> & {
   /**
    * legs is replaced by the NormalizedLeg array from summarizeLegs.
    * The in-memory shape is NormalizedLeg[], not PersistedLeg[].
