@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, TypeGuard
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from .common import as_dict, ctx, dict_rows, error_text, json_text, round2, with_warning
 from .database import DatabaseError
@@ -14,7 +14,7 @@ def _is_number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def register(mcp: FastMCP) -> None:
+def register(mcp: MCPServer) -> None:
     @mcp.tool(structured_output=False)
     def gammaledger_concentration_risk() -> str:
         """Return the top concentrated active positions by capital at risk,

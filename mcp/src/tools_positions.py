@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .common import (
     ctx,
@@ -103,7 +103,7 @@ def _search_row(db: GammaLedgerDB, trade: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def register(mcp: FastMCP) -> None:
+def register(mcp: MCPServer) -> None:
     @mcp.tool()
     def gammaledger_open_positions(
         ticker: str = "",

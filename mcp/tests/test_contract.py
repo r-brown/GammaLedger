@@ -200,7 +200,7 @@ async def test_every_tool_survives_context_variants(configure, connect, full_db,
             result = await call(s, name, **TOOL_ARGS.get(name, {}))
             assert result.content, f"{name} returned nothing for variant {variant!r}"
             text = result.content[0].text  # type: ignore[union-attr]
-            if result.isError:
+            if result.is_error:
                 # A clean, explained failure - never a stack trace.
                 assert "Traceback" not in text, name
                 assert "Save Database" in text or "No trade" in text, (name, text)

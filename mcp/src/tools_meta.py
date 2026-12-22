@@ -6,7 +6,7 @@ import copy
 import logging
 from typing import Any, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, ValidationError
 
 from .common import (
@@ -71,7 +71,7 @@ def _lenient(model: type[_M], data: Any) -> _M:
     return model()
 
 
-def register(mcp: FastMCP) -> None:
+def register(mcp: MCPServer) -> None:
     @mcp.tool()
     def gammaledger_database_info() -> DatabaseInfo:
         """Return metadata about the loaded GammaLedger database.

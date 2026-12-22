@@ -8,21 +8,22 @@ dynamic = ["version"]
 description = "MCP server for GammaLedger — privacy-first, local-first options trading journal"
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }
-requires-python = ">=3.10"
-keywords = ["mcp", "gammaledger", "options", "trading", "journal", "fastmcp"]
+requires-python = ">=3.11"
+keywords = ["mcp", "gammaledger", "options", "trading", "journal"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: End Users/Desktop",
     "Intended Audience :: Financial and Insurance Industry",
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial :: Investment",
 ]
 dependencies = [
-    "mcp[cli]>=1.23.0,<2",
+    "mcp>=2.4,<3",
 ]
 
 [project.optional-dependencies]
@@ -51,10 +52,11 @@ fallback_version = "0.0.0.dev0"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true   # mcp stubs ship inside the mcp package; mypy
@@ -62,7 +64,7 @@ ignore_missing_imports = true   # mcp stubs ship inside the mcp package; mypy
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 # setuptools-scm writes this at build/sync time; its formatting varies by tool version.
 extend-exclude = ["src/_version.py"]
 
