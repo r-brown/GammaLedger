@@ -42,7 +42,7 @@ export function renderHeadlineStrip(this: HeadlineContext, stats: Stats): void {
     root.innerHTML =
         cell('Total P&L', money(total, true), signClass(total), totalNote, isEstimate) +
         cell('Realized', money(stats.realizedPL, true), signClass(stats.realizedPL), 'booked, leg-level') +
-        cell('Capital at risk', money(stats.collateralAtRisk), 'rv', `${stats.activePositions} active positions`) +
+        cell('Capital at risk', money(stats.collateralAtRisk), 'rv', `${stats.activePositions} active positions${stats.unlimitedRiskPositions > 0 ? `, ${stats.unlimitedRiskPositions} without a risk limit not counted` : ''}`) +
         cell('Θ / day', theta === null ? '—' : money(theta, true), theta === null ? 'rv' : signClass(theta), 'estimated, flat-IV model')
 }
 
