@@ -765,7 +765,7 @@ export function restartQuoteRefreshWithNewRate(this: any) {
                         (this.assignedPositionsQuoteEntries?.size || 0);
     
     if (totalEntries > 0) {
-        this.startQuoteAutoRefresh();
+        this.startQuoteAutoRefreshIfNeeded();
     }
 }
 
