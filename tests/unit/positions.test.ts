@@ -81,11 +81,13 @@ test('a PMCC is covered by its long calls, other trades have no coverage', () =>
 })
 
 test('which trades count as realized', () => {
-    const wheel = (extra: object) => ({ strategy: 'Wheel', status: 'Assigned', legs: [shares('BTO', 100, 100), leg('STO', 'CALL', 110, 1)], ...extra })
+    const put = leg('STO', 'PUT', 100, 2, 1, '2026-12-18')
+    const wheel = (extra: object) => ({ strategy: 'Wheel', status: 'Assigned', legs: [put, shares('BTO', 100, 100, '2026-12-18'), leg('STO', 'CALL', 110, 1)], ...extra })
     expect(context.isFullyRealizedTrade(null)).toBe(false)
     expect(context.isFullyRealizedTrade({ status: 'Expired' })).toBe(true)
     expect(context.isFullyRealizedTrade({ status: 'Rolling' })).toBe(false)
     expect(context.isFullyRealizedTrade(wheel({}))).toBe(false)
     expect(context.isFullyRealizedTrade(wheel({ lifecycleStatus: 'awaiting_coverage' }))).toBe(true)
-    expect(context.isFullyRealizedTrade(wheel({ legs: [shares('BTO', 100, 100)] }))).toBe(true)
+    expect(context.isFullyRealizedTrade(wheel({ legs: [put, shares('BTO', 100, 100, '2026-12-18')] }))).toBe(true)
+    expect(context.isFullyRealizedTrade(wheel({ legs: [shares('BTO', 100, 100)] }))).toBe(false)
 })

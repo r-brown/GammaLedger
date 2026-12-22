@@ -22,6 +22,7 @@ interface PositionsContext {
   isAssignedStatus(status: unknown): boolean
   hasAssignedInventory(trade: Record<string, unknown>): boolean
   normalizeStatus(status: unknown): string
+  summarizeLegRealization(trade: Record<string, unknown>): { hasRealizedOptions: boolean }
   hasNetOpenOptionLegs(trade: Record<string, unknown>): boolean
   isAssignmentReason(reason: unknown): boolean
   getTradeType(trade: Record<string, unknown>): string
@@ -99,7 +100,8 @@ export function isFullyRealizedTrade(
     const isPromotedToOpen = this.isWheelOrPmccTrade(trade)
         && trade.lifecycleStatus !== 'awaiting_coverage'
         && this.hasNetOpenOptionLegs(trade);
-    return !isPromotedToOpen;
+    // Shares bought outright, or a hedge on them, have not realized anything yet.
+    return !isPromotedToOpen && this.summarizeLegRealization(trade).hasRealizedOptions;
 }
 
 export function isAssignmentReason(reason: unknown): boolean {

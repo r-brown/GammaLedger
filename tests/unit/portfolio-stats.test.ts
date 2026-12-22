@@ -130,3 +130,18 @@ describe('wheel and PMCC table', () => {
         expect(row).toMatchObject({ assignmentDate: '2026-12-01', coverageStatus: 'none', longCallCost: 4500 })
     })
 })
+
+describe('held shares and the closed-trade figures', () => {
+    test('shares with nothing realized yet are not a closed trade', () => {
+        const stats = createContext({ quotes: { TST: 105 } }).stats([
+            trade('Cash-Secured Put', put(4, 1)), trade('Protective Put', [shares('BTO', 100, 100), leg('BTO', 'PUT', 95, 2)]), trade('Long Stock', [shares('BTO', 100, 10)])
+        ])
+        expect(stats).toMatchObject({ closedTrades: 1, winRate: 100, realizedPL: 300, unrealizedPL: 500 - 200 + 50 })
+    })
+
+    test('the premium of an assigned put is realized, so that trade still counts', () => {
+        const assigned = trade('Wheel', [leg('STO', 'PUT', 100, 2, 1, PAST), shares('BTO', 100, 100, PAST, { isAssignment: true })])
+        const elsewhere = trade('Cash-Secured Put', [leg('STO', 'PUT', 50, 1, 1, PAST)], { status: 'Assigned' })
+        expect(createContext({ quotes: { TST: 105 } }).stats([assigned, elsewhere])).toMatchObject({ closedTrades: 2, wins: 2, realizedPL: 300, unrealizedPL: 500 })
+    })
+})
