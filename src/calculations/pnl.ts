@@ -43,19 +43,11 @@ export function calculatePL(this: PnlContext, trade: EnrichedTrade | null | unde
 }
 
 /**
- * Realized P&L via leg-level realization (spec
- * docs/superpowers/specs/2026-06-10-leg-level-realized-income-design.md):
+ * Realized P&L to date: trade.pl for a finished trade, otherwise everything its closed,
+ * assigned and expired contracts and its sold shares have realized (see leg-realization.ts).
+ * Open contracts and shares still held contribute nothing.
  *
- *   - Closed / Expired: trade.pl is canonical — includes option and stock
- *     realized P&L for closed wheels.
- *   - All other statuses: sum of cash flows from TERMINATED contract groups
- *     (fully closed, expired, or assigned short puts). Open groups — an
- *     in-flight wheel's covered call, a PMCC's open short call or LEAPS, a
- *     rolling CSP's active put — contribute nothing until they terminate.
- *     Stock legs are excluded: held shares are cost basis, not realized loss.
- *
- * This is the value that feeds Monthly P&L charts, win-rate buckets, and
- * the realizedPL portfolio total.
+ * This is the value behind the realized total, win rate and the monthly P&L chart.
  */
 export function calculateRealizedPL(
     this: PnlContext,
@@ -68,7 +60,7 @@ export function calculateRealizedPL(
         return Number.isFinite(pl) ? pl : 0;
     }
 
-    return this.summarizeLegRealization(trade).realizedCashFlow;
+    return this.summarizeLegRealization(trade).realizedTotal;
 }
 
 /**

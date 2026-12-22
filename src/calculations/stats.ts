@@ -179,35 +179,30 @@ export function calculateAdvancedStats(this: StatsContext) {
         profitFactor = Number.POSITIVE_INFINITY;
     }
 
-    // Max drawdown of the trade-ordered cumulative realized P&L curve.
+    // Largest fall of the running total of realized P&L, day by day, over all trades — the
+    // same dated amounts the performance chart draws, so a loss on part of an open trade counts.
     // Dollars are the primary metric: without an account-capital base,
     // percent-of-peak-P&L is not an equity drawdown and can read absurdly
     // large early in a track record. The percent is kept for existing
     // consumers (MCP context, AI agents) and shown as "% of peak" in the UI.
+    const realizations = new Map(this.trades.map(trade => [trade, this.summarizeLegRealization(trade)]));
+    const realizedByDate = new Map<string, number>();
+    for (const realization of realizations.values()) {
+        for (const [date, amount] of realization.realizedByDate) {
+            realizedByDate.set(date, (realizedByDate.get(date) ?? 0) + amount);
+        }
+    }
     let maxDrawdown = 0;
     let maxDrawdownDollars = 0;
     let peak = 0;
     let cumulativePL = 0;
-
-    const sortedTrades = [...closedTrades].sort((a, b) => {
-        const aTime = new Date((a.closedDate || a.openedDate) as string).getTime();
-        const bTime = new Date((b.closedDate || b.openedDate) as string).getTime();
-        return (Number.isFinite(aTime) ? aTime : 0) - (Number.isFinite(bTime) ? bTime : 0);
-    });
-    sortedTrades.forEach(trade => {
-        cumulativePL += realizedPLOf(trade);
-        if (cumulativePL > peak) {
-            peak = cumulativePL;
-        }
-        const drawdownDollars = peak - cumulativePL;
-        if (drawdownDollars > maxDrawdownDollars) {
-            maxDrawdownDollars = drawdownDollars;
-        }
-        const drawdown = peak > 0 ? (drawdownDollars / peak) * 100 : 0;
-        if (drawdown > maxDrawdown) {
-            maxDrawdown = drawdown;
-        }
-    });
+    for (const date of [...realizedByDate.keys()].sort()) {
+        cumulativePL += realizedByDate.get(date) ?? 0;
+        peak = Math.max(peak, cumulativePL);
+        const drawdownDollars = Number((peak - cumulativePL).toFixed(2));
+        maxDrawdownDollars = Math.max(maxDrawdownDollars, drawdownDollars);
+        maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (drawdownDollars / peak) * 100 : 0);
+    }
 
     // Calculate Total ROI (Annualized) using capital-days weighted average
     // This is the financially correct aggregation across trades of varying size and duration
@@ -388,7 +383,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     }
     for (const trade of this.trades) {
         if (this.isClosedStatus(trade.status)) continue;
-        const realization = this.summarizeLegRealization(trade);
+        const realization = realizations.get(trade)!;
         pendingPremium += realization.openCashFlow;
         if (realization.orphanCloseGroups > 0 || realization.closeAfterExpiryLegs > 0) {
             anomalyOrphanGroups += realization.orphanCloseGroups;
@@ -408,13 +403,13 @@ export function calculateAdvancedStats(this: StatsContext) {
     // wheelAssignedPremium stays scoped to in-flight assigned wheel/PMCC
     // positions (see types/stats.ts) — the dashboard renders it as
     // "Wheel premium", so the broader open-trade realized total must not
-    // leak into it.
+    // leak into it, and neither must the gains on sold shares.
     const wheelAssignedPremiumTotal = assignedWithActiveOptions.reduce(
-        (sum, trade) => sum + (openTradeRealizedPL.get(trade) ?? 0), 0);
+        (sum, trade) => sum + realizations.get(trade)!.realizedCashFlow, 0);
 
     // Realized P&L inside open positions that is NOT wheel-assigned premium
     // (PMCC short-call cycles, rolling CSP cycles, expired legs of open
-    // trades). Third term of the dashboard bridge:
+    // trades, partial closes, sold shares). Third term of the dashboard bridge:
     // realizedPL = closedTradesPL + wheelAssignedPremium + openTradeRealizedPL.
     const openTradeRealizedPLResidual = openTradeRealizedPLTotal - wheelAssignedPremiumTotal;
 

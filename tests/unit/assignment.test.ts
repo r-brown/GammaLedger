@@ -257,7 +257,8 @@ test('after a partial assignment, a later buyback is not booked before it happen
     ]
     const trade = { status: 'Assigned', legs, lifecycleMeta: { hasAssignmentEvent: true } }
     const result = summarizeLegRealization.call(realizationContext('2026-11-29T12:00:00Z'), trade)
-    assert.deepEqual([...result.realizedByDate], [['2026-11-02', -200]])
+    // The assigned contract keeps its 200 on the assignment date; the other cost 600 - 200.
+    assert.deepEqual([...result.realizedByDate].sort(), [['2026-10-01', 200], ['2026-11-02', -400]])
 })
 
 test('a same-day sale and buyback of one contract does not hide the put sold earlier', async () => {

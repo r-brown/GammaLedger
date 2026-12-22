@@ -32,8 +32,6 @@ interface PerformanceTrendContext {
   latestStats: { unrealizedPL?: unknown } | null
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
-  calculateRealizedPL(trade: unknown): number
-  isClosedStatus(status: unknown): boolean
   summarizeLegRealization(trade: TradeLike): LegRealizationLike
   calculateLegCashFlow(leg: unknown): number
   resolveGranularity(): Granularity
@@ -74,7 +72,7 @@ function bucketKeyToDate(key: string): Date {
     return parsed
 }
 
-function computeRealizedByDate(this: PerformanceTrendContext): {
+export function computeRealizedByDate(this: PerformanceTrendContext): {
     realized: Map<string, number>
     pending: Map<string, number>
     realizedByTicker: Map<string, Map<string, number>>
@@ -101,15 +99,12 @@ function computeRealizedByDate(this: PerformanceTrendContext): {
     for (const trade of this.trades) {
         const ticker = String(trade.ticker ?? '').trim().toUpperCase() || 'UNKNOWN'
 
-        // Leg-level realization gate: only cash flows from terminated contract
-        // groups count — open debit legs, in-flight covered calls, and active
-        // rolling puts contribute nothing until they terminate.
+        // Only what is realized counts: closed, assigned and expired contracts and
+        // sold shares. Open contracts and held shares contribute nothing.
         const { realizedByDate, openByExpiryDate } = this.summarizeLegRealization(trade)
-        let totalOptionCF = 0
         for (const [date, amount] of realizedByDate) {
             add(realized, date, amount)
             attribute(date, ticker, amount)
-            totalOptionCF += amount
         }
 
         // Pending premium: cash booked on open option groups, shown on the
@@ -117,18 +112,6 @@ function computeRealizedByDate(this: PerformanceTrendContext): {
         // calendar" a CSP/wheel seller works against.
         for (const [date, amount] of openByExpiryDate) {
             add(pending, date, amount)
-        }
-
-        if (this.isClosedStatus(trade.status)) {
-            const tradePL = toFiniteNumber(this.calculateRealizedPL(trade))
-            const stockPL = tradePL - totalOptionCF
-            if (Math.abs(stockPL) > 0.01) {
-                const closedDate = String(trade.closedDate ?? trade.openedDate ?? '').slice(0, 10)
-                if (closedDate) {
-                    add(realized, closedDate, stockPL)
-                    attribute(closedDate, ticker, stockPL)
-                }
-            }
         }
     }
     return { realized, pending, realizedByTicker }

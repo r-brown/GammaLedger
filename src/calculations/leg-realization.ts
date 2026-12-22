@@ -1,35 +1,42 @@
-// src/calculations/leg-realization.ts — leg-level realization of option P&L.
+// src/calculations/leg-realization.ts — realized and still open P&L of one trade, per fill.
 // Uses the .call(this, …) delegation pattern.
 
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { LegSummary } from '@types-gl/leg-summary'
-import { matchAssignments } from '@trades/assignment'
+import type { NormalizedLeg } from '@types-gl/leg'
+import { matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
+import { matchLots, type LotEnding, type LotFill, type OpenLot } from './lots.js'
 
 export interface LegRealizationSummary {
-    /** Total realized option P&L to date (terminated contract groups only). */
+    /** Realized option P&L to date, cash settlement included. Shares are in realizedStock. */
     realizedCashFlow: number
-    /** 'YYYY-MM-DD' → realized option P&L attributed to the date each contract
-     *  group terminated. Roll up to week/month via rollUpBuckets (@calculations/time-buckets). */
+    /** Realized P&L of sold shares. */
+    realizedStock: number
+    /** realizedCashFlow + realizedStock. */
+    realizedTotal: number
+    /** True when any option contract has been closed, assigned, settled or has expired. */
+    hasRealizedOptions: boolean
+    /** 'YYYY-MM-DD' → everything realized that day, options and shares. Roll up to
+     *  week/month via rollUpBuckets (@calculations/time-buckets). */
     realizedByDate: Map<string, number>
-    /** True when at least one contract group is still open (not terminated). */
+    /** Contracts and shares still held, with the cash booked on them. */
+    openLots: OpenLot[]
+    /** True when at least one option contract is still open. */
     hasOpenGroups: boolean
     /**
-     * Net cash flow already booked on open (non-terminated) option groups —
-     * "premium pending": realized in full only if the contracts expire
-     * worthless; buybacks and rolls will reduce it.
+     * Net cash already booked on open option contracts — "premium pending": realized in
+     * full only if they expire worthless; buybacks and rolls will reduce it.
      */
     openCashFlow: number
-    /** 'YYYY-MM-DD' (expiration date) → pending net cash flow of open groups.
-     *  Date-keyed so weekly expirations bucket correctly. */
+    /** 'YYYY-MM-DD' (expiration date) → pending net cash of the open contracts. */
     openByExpiryDate: Map<string, number>
-    /** Lifecycle keys for option groups that are still economically open. */
+    /** Lifecycle keys of option contracts that are still open. */
     openGroupKeys: Set<string>
     /**
-     * Data-integrity flags. orphanCloseGroups: groups with more closing than
-     * opening contracts (netOpen < 0) — usually a closing leg keyed to the
-     * wrong expiration, which realizes the debit while its true credit stays
-     * pending. closeAfterExpiryLegs: BTC/STC legs executed after their own
-     * recorded expiration (impossible — the expiration date is wrong).
+     * Data-integrity flags. orphanCloseGroups: contracts (or shares) with more closed than
+     * opened — usually a closing leg with the wrong expiration, which realizes the debit
+     * while its true credit stays pending. closeAfterExpiryLegs: BTC/STC legs executed after
+     * their own recorded expiration (impossible — the expiration date is wrong).
      */
     orphanCloseGroups: number
     closeAfterExpiryLegs: number
@@ -42,34 +49,29 @@ export interface LegRealizationContext {
     getNormalizedLegOrderType(leg: Record<string, unknown>): string
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     calculateLegCashFlow(leg: Record<string, unknown>): number
-    parseDateValue(value: unknown): Date | null
+}
+
+const cents = (value: number): number => parseFloat(value.toFixed(2))
+const day = (value: unknown): string => String(value ?? '').slice(0, 10)
+
+/** Contracts paid out in cash: every open contract of that side at the settled strike. */
+function settledContracts(settlement: LotFill & { strike: number }, options: Array<LotFill & { strike: number }>): LotEnding[] {
+    const keys = new Set(options
+        .filter(option => !(settlement.strike > 0) || Math.abs(option.strike - settlement.strike) <= 0.01)
+        .map(option => option.key))
+    return [...keys].map(key => ({
+        key, side: settlement.order === 'STC' ? 'long' : 'short', quantity: settlement.quantity, date: settlement.date, kind: 'assigned'
+    }))
 }
 
 /**
- * Leg-level realization: an option leg's P&L is realized when its contract
- * group terminates. A contract group is all CALL/PUT legs sharing the
- * buildLegLifecycleKey (type|strike|expiration|multiplier). A group is
- * terminated when any of:
- *   1. the trade is Closed/Expired (everything is realized — keeps closed
- *      trades byte-identical to trade.pl accounting),
- *   2. net open quantity (STO/BTO minus BTC/STC) <= 0,
- *   3. expiration passed (21:00 UTC market-close cutoff),
- *   4. share purchases account for all of the group's net-open short PUT
- *      contracts (early assignment, see matchAssignedPuts; puts sold later
- *      and short CALLs stay open so an in-flight wheel is not realized
- *      prematurely).
+ * Splits a trade into what is realized and what is still open, contract by contract and first
+ * in, first out (see lots.ts). Closing half of a position realizes that half at once, on the
+ * day of the closing fill. Contracts also end by assignment, by being called away, by cash
+ * settlement and by expiration; whatever a closed trade still holds is realized with it, so
+ * the dates of a closed trade add up to trade.pl.
  *
- * Termination-date attribution: a terminated group's NET P&L lands on the
- * date the group terminated — last closing execution for fully-closed
- * groups, assignment date (never after expiration, unless part of the group
- * was bought back later) for assigned groups,
- * expiration date for expired groups, trade close date
- * as the fallback for groups swept in by a Closed/Expired trade. This keeps
- * each roll cycle atomic in the bars: a buyback debit never lands on a
- * different date than the credit it closes out. Groups with no resolvable
- * date contribute to realizedCashFlow but not to realizedByDate
- * (consumers attribute the residual to the trade close date).
- * STOCK and CASH legs are ignored here — consumers handle stock residuals.
+ * Amounts without any usable date count in the totals but not in realizedByDate.
  */
 export function summarizeLegRealization(
     this: LegRealizationContext,
@@ -77,7 +79,11 @@ export function summarizeLegRealization(
 ): LegRealizationSummary {
     const result: LegRealizationSummary = {
         realizedCashFlow: 0,
+        realizedStock: 0,
+        realizedTotal: 0,
+        hasRealizedOptions: false,
         realizedByDate: new Map<string, number>(),
+        openLots: [],
         hasOpenGroups: false,
         openCashFlow: 0,
         openByExpiryDate: new Map<string, number>(),
@@ -85,126 +91,97 @@ export function summarizeLegRealization(
         orphanCloseGroups: 0,
         closeAfterExpiryLegs: 0
     }
-    if (!trade) return result
+    const rawLegs = Array.isArray(trade?.legs) ? trade.legs : []
+    if (!trade || !rawLegs.length) return result
+    const legs = this.summarizeLegs(rawLegs)?.legs ?? []
+    const keyOf = (leg: NormalizedLeg) => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>)
 
-    const rawLegs = Array.isArray(trade.legs) ? trade.legs : []
-    if (!rawLegs.length) return result
-    const summary = this.summarizeLegs(rawLegs)
-    const legs = Array.isArray(summary?.legs) ? summary.legs : []
-
-    interface ContractGroup {
-        type: string
-        expiration: string
-        netOpen: number
-        lastCloseDate: string
-        lastExecDate: string
-        legs: Record<string, unknown>[]
-    }
-    const groups = new Map<string, ContractGroup>()
-
+    const options: Array<LotFill & { strike: number }> = []
+    const settlements: Array<LotFill & { strike: number }> = []
+    const shares: LotFill[] = []
     for (const normalized of legs) {
         const leg = normalized as unknown as Record<string, unknown>
-        const type = ((leg.type as string) || '').toString().trim().toUpperCase()
-        if (type !== 'CALL' && type !== 'PUT') continue
-        const key = this.buildLegLifecycleKey(leg)
-        let group = groups.get(key)
-        if (!group) {
-            group = {
-                type,
-                expiration: ((leg.expirationDate as string) || '').toString(),
-                netOpen: 0,
-                lastCloseDate: '',
-                lastExecDate: '',
-                legs: []
-            }
-            groups.set(key, group)
-        }
+        const type = String(leg.type ?? '').trim().toUpperCase()
+        const isOption = type === 'CALL' || type === 'PUT'
+        const cash = this.calculateLegCashFlow(leg)
         const quantity = Math.abs(Number(leg.quantity) || 0)
-        const orderType = this.getNormalizedLegOrderType(leg)
-        if (orderType === 'STO' || orderType === 'BTO') group.netOpen += quantity
-        else if (orderType === 'BTC' || orderType === 'STC') group.netOpen -= quantity
-        const executionDate = ((leg.executionDate as string) || '').toString()
-        if ((orderType === 'BTC' || orderType === 'STC') && executionDate && group.expiration
-            && executionDate.slice(0, 10) > group.expiration.slice(0, 10)) {
+        const fill = {
+            key: isOption ? keyOf(normalized) : type,
+            type: isOption ? type : 'STOCK',
+            order: (this.getNormalizedLegOrderType(leg) || 'BTO') as LotFill['order'],
+            quantity: isOption || type === 'CASH' ? quantity : quantity * (Number(leg.multiplier) || 1),
+            cash: Number.isFinite(cash) ? cash : 0,
+            date: day(leg.executionDate),
+            expiration: isOption ? day(leg.expirationDate) : '',
+            strike: Number(leg.strike)
+        } as LotFill & { strike: number }
+        if (type === 'CASH') settlements.push(fill)
+        else if (isOption) options.push(fill)
+        else shares.push(fill)
+        if (isOption && (fill.order === 'BTC' || fill.order === 'STC') && fill.expiration && fill.date > fill.expiration) {
             result.closeAfterExpiryLegs += 1
         }
-        if (executionDate > group.lastExecDate) group.lastExecDate = executionDate
-        if ((orderType === 'BTC' || orderType === 'STC') && executionDate > group.lastCloseDate) {
-            group.lastCloseDate = executionDate
+    }
+
+    const endings: LotEnding[] = settlements.flatMap(settlement => settledContracts(settlement, options))
+    if (shares.length) {
+        const assigned = matchAssignments(legs, keyOf)
+        const calledAway = matchCalledAwayCalls(legs, keyOf)
+        for (const { contracts, dates } of [assigned, calledAway]) {
+            for (const [key, quantity] of contracts) {
+                const expiration = options.find(option => option.key === key)?.expiration ?? ''
+                const booked = dates.get(key) ?? ''
+                // The shares can be booked days after the contract ended at its expiration.
+                const date = booked && (!expiration || booked < expiration) ? booked : expiration
+                endings.push({ key, side: 'short', quantity, date, kind: 'assigned' })
+            }
         }
-        group.legs.push(leg)
-    }
-    if (!groups.size) return result
-
-    const tradeClosed = this.isClosedStatus(trade.status)
-    const assignment = trade.lifecycleMeta?.hasAssignmentEvent
-        ? matchAssignments(legs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>))
-        : null
-    const assignedPuts = assignment?.contracts ?? new Map<string, number>()
-
-    const isExpired = (expiration: string): boolean => {
-        if (!expiration) return false
-        const expDate = this.parseDateValue(expiration)
-        if (!expDate) return false
-        const cutoff = new Date(expDate)
-        cutoff.setUTCHours(21, 0, 0, 0)
-        return cutoff < this.currentDate
     }
 
-    let total = 0
+    const closedOn = day(trade.closedDate) || day(trade.openedDate)
+    const { realized, open } = matchLots([...options, ...shares], endings, {
+        now: this.currentDate,
+        closedOn: this.isClosedStatus(trade.status) ? closedOn : undefined
+    })
+
+    const lastFill = [...options, ...shares].reduce((last, fill) => (fill.date > last ? fill.date : last), '')
+    const book = (date: string, amount: number) => {
+        const on = date || closedOn || lastFill
+        if (on) result.realizedByDate.set(on, (result.realizedByDate.get(on) ?? 0) + amount)
+    }
+    const orphans = new Set<string>()
+    let optionTotal = 0
+    let stockTotal = 0
+    for (const { key, type, quantity, amount, date, kind } of realized) {
+        if (type === 'STOCK') stockTotal += amount
+        else {
+            optionTotal += amount
+            result.hasRealizedOptions = true
+        }
+        if (kind === 'orphan' && quantity > 0) orphans.add(key)
+        book(date, amount)
+    }
+    for (const { cash, date } of settlements) {
+        optionTotal += cash
+        result.hasRealizedOptions = true
+        book(date, cash)
+    }
+
     let openTotal = 0
-    for (const [key, group] of groups) {
-        const fullyClosed = group.netOpen <= 0
-        if (group.netOpen < 0) result.orphanCloseGroups += 1
-        const expired = isExpired(group.expiration)
-        const assigned = group.netOpen > 0 && (assignedPuts.get(key) ?? 0) >= group.netOpen
-        const terminated = tradeClosed || fullyClosed || expired || assigned
-        if (!terminated) {
-            result.hasOpenGroups = true
-            result.openGroupKeys.add(key)
-            let openGroupTotal = 0
-            for (const leg of group.legs) {
-                const cashFlow = this.calculateLegCashFlow(leg)
-                if (Number.isFinite(cashFlow)) openGroupTotal += cashFlow
-            }
-            openTotal += openGroupTotal
-            const expiryDate = (group.expiration || group.lastExecDate).slice(0, 10)
-            if (expiryDate) {
-                result.openByExpiryDate.set(expiryDate,
-                    (result.openByExpiryDate.get(expiryDate) ?? 0) + openGroupTotal)
-            }
-            continue
-        }
-
-        let groupTotal = 0
-        for (const leg of group.legs) {
-            const cashFlow = this.calculateLegCashFlow(leg)
-            if (Number.isFinite(cashFlow)) groupTotal += cashFlow
-        }
-        total += groupTotal
-
-        // Termination date: prefer the group's own lifecycle event over the
-        // trade-closed sweep, so a roll cycle stays on the date it ended.
-        // An assigned put ends on its assignment date: the share booking, or
-        // its expiration when the broker books the shares a few days later.
-        let terminatedOn = ''
-        if (fullyClosed) terminatedOn = (group.lastCloseDate || group.lastExecDate).slice(0, 10)
-        else if (assigned) {
-            const expiration = group.expiration.slice(0, 10)
-            const assignedOn = assignment?.dates.get(key) ?? ''
-            const assignedEnd = assignedOn && (!expiration || assignedOn < expiration) ? assignedOn : expiration
-            // Contracts of the group bought back after the assignment end it later.
-            const closedOn = group.lastCloseDate.slice(0, 10)
-            terminatedOn = (closedOn > assignedEnd ? closedOn : assignedEnd) || group.lastExecDate.slice(0, 10)
-        }
-        else if (expired) terminatedOn = group.expiration.slice(0, 10)
-        else terminatedOn = String(trade.closedDate ?? trade.openedDate ?? '').slice(0, 10) || group.lastExecDate.slice(0, 10)
-        if (terminatedOn) {
-            result.realizedByDate.set(terminatedOn,
-                (result.realizedByDate.get(terminatedOn) ?? 0) + groupTotal)
-        }
+    for (const lot of open) {
+        if (lot.type === 'STOCK') continue
+        openTotal += lot.cash
+        result.openGroupKeys.add(lot.key)
+        const expiry = lot.expiration || lot.date
+        if (expiry) result.openByExpiryDate.set(expiry, (result.openByExpiryDate.get(expiry) ?? 0) + lot.cash)
     }
-    result.realizedCashFlow = parseFloat(total.toFixed(2))
-    result.openCashFlow = parseFloat(openTotal.toFixed(2))
+
+    result.realizedCashFlow = cents(optionTotal)
+    result.realizedStock = cents(stockTotal)
+    result.realizedTotal = cents(optionTotal + stockTotal)
+    result.openLots = open
+    result.openCashFlow = cents(openTotal)
+    result.hasOpenGroups = result.openGroupKeys.size > 0
+    result.orphanCloseGroups = orphans.size
     return result
 }
