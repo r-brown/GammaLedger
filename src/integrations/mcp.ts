@@ -55,7 +55,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         );
 
         // Time-windowed realized P&L using existing getClosedTradesInRange logic
-        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + (Number(t.pl) || 0), 0);
+        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + realizedOf(t), 0);
         const plByRange: Record<string, number | null> = {};
         ['7D', 'MTD', '1M', '3M', 'YTD', '1Y'].forEach((range: string) => {
             plByRange[range] = r2(sumPL(this.getClosedTradesInRange(range)));
