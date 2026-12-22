@@ -1,9 +1,11 @@
-// src/calculations/monte-carlo.ts — Wave 3: Monte Carlo simulation helpers.
+// src/calculations/monte-carlo.ts — projection by resampling daily returns (see trade-returns.ts).
 // generateMonteCarloProjection is pure (no this refs).
 
 export interface MonteCarloOptions {
     periods?: number
     simulations?: number
+    /** Uniform numbers in [0, 1); tests pass a seeded source. */
+    random?: () => number
 }
 
 export interface MonteCarloPercentiles {
@@ -21,7 +23,7 @@ export interface MonteCarloResult {
 
 export function generateMonteCarloProjection(
     dailyReturns: number[] = [],
-    { periods = 60, simulations = 400 }: MonteCarloOptions = {}
+    { periods = 60, simulations = 400, random = Math.random }: MonteCarloOptions = {}
 ): MonteCarloResult | null {
     if (!Array.isArray(dailyReturns) || dailyReturns.length === 0) {
         return null;
@@ -37,7 +39,7 @@ export function generateMonteCarloProjection(
     for (let sim = 0; sim < simulations; sim += 1) {
         let equity = 1;
         for (let step = 0; step < periods; step += 1) {
-            const randomIndex = Math.floor(Math.random() * sanitized.length);
+            const randomIndex = Math.floor(random() * sanitized.length);
             let sample = sanitized[randomIndex];
             if (!Number.isFinite(sample)) {
                 sample = 0;

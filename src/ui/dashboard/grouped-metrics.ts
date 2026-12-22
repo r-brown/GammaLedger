@@ -213,7 +213,7 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
     const rrText = rrRatio > 0 ? `1 : ${rrRatio.toFixed(2)}` : '—'
     const rrInverted = rrRatio > 1
 
-    const sharpe = Number.isFinite(stats.sharpeRatio) ? stats.sharpeRatio.toFixed(2) : '—'
+    const sharpe = stats.sharpeRatio !== null ? stats.sharpeRatio.toFixed(2) : '—'
     const pf = Number.isFinite(stats.profitFactor) ? stats.profitFactor.toFixed(2) : '∞'
     const anomalies = stats.realizationAnomalies.orphanCloseGroups + stats.realizationAnomalies.closeAfterExpiryLegs
 
@@ -237,7 +237,7 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         ${stats.unlimitedRiskPositions > 0 ? `<div class="row"><span class="rl">Undefined-risk positions&nbsp;${infoPopoverIcon('Open positions whose loss has no upper limit, such as an uncovered short call.\nNo amount can stand for that risk, so they are not included in capital at risk, concentration or ROI. Set a max risk on the trade to include it.')}</span><span class="rv-warn">${escapeHtml(String(stats.unlimitedRiskPositions))}</span></div>` : ''}
         <div class="row"><span class="rl">Active positions</span><span class="rv">${escapeHtml(String(stats.activePositions))} / ${APP_CONFIG.RISK_RULES.TARGET_POSITION_COUNT}</span></div>
         <div class="row"><span class="rl">Assigned (Wheel/PMCC)</span><span class="rv">${escapeHtml(String(stats.assignedPositions))} positions</span></div>
-        <div class="row"><span class="rl">Max drawdown&nbsp;${infoPopoverIcon('Largest peak-to-trough dip of the cumulative realized P&L curve, in trade-close order.\nThe percentage is relative to the P&L peak — not to account equity, since GammaLedger does not track account size.')}</span><span class="${stats.maxDrawdown > 20 ? 'rv-neg' : 'rv-warn'}">${fmtSigned$(-Math.abs(stats.maxDrawdownDollars))} (${stats.maxDrawdown.toFixed(1)}% of peak)</span></div>
+        <div class="row"><span class="rl">Max drawdown&nbsp;${infoPopoverIcon('Largest peak-to-trough dip of the cumulative realized P&L curve, day by day. Partial closes count on the day they happen.\nThe percentage is relative to the P&L peak — not to account equity, since GammaLedger does not track account size.')}</span><span class="${stats.maxDrawdown > 20 ? 'rv-neg' : 'rv-warn'}">${fmtSigned$(-Math.abs(stats.maxDrawdownDollars))} (${stats.maxDrawdown.toFixed(1)}% of peak)</span></div>
       </div>
       <div class="metric-col">
         <h3>Trade Quality</h3>
@@ -249,7 +249,7 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         <div class="row"><span class="rl">Risk / Reward ratio</span><span class="${rrInverted ? 'rv-neg' : 'rv'}">${rrText}${rrInverted ? ' <span class="chip chip-warn">inverted</span>' : ''}</span></div>
         <div class="row"><span class="rl">Profit factor</span><span class="rv">${pf}</span></div>
         <div class="row"><span class="rl">Expectancy</span><span class="${plClass(stats.expectancy)}">${fmtSigned$(stats.expectancy)} / trade</span></div>
-        <div class="row"><span class="rl">Sharpe ratio (approx.)&nbsp;${infoPopoverIcon('Trade-level approximation: one daily-equivalent return per closed trade, annualized ×√252.\nIgnores position overlap (not a daily equity curve) and subtracts no risk-free rate — not comparable to fund-reported Sharpe ratios.')}</span><span class="rv">${sharpe}</span></div>
+        <div class="row"><span class="rl">Sharpe ratio (approx.)&nbsp;${infoPopoverIcon('Approximation from closed trades: the return of each trade on its capital at risk, scaled by the days it was held, and annualized over 365 calendar days.\nNeeds at least 10 closed trades. Ignores overlapping positions (not a daily equity curve) and subtracts no risk-free rate, so it is not comparable to fund-reported Sharpe ratios.')}</span><span class="rv">${sharpe}</span></div>
       </div>
       <div class="metric-col" id="collateral-concentration"></div>
     `

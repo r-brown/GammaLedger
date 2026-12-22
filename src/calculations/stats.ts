@@ -7,6 +7,7 @@ import type { NormalizedLeg } from '@types-gl/leg'
 import type { TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
 import type { LegRealizationSummary } from './leg-realization.js'
 import { APP_CONFIG } from '@core/config.js'
+import { summarizeTradeReturns } from './trade-returns.js'
 import { buildTickerPLRows, type TickerPLInput } from './ticker-pl.js'
 
 /**
@@ -90,7 +91,6 @@ function assertPositiveMultiplier(value: unknown, context: string): number {
 // calculateAdvancedStats
 // NOTE: The Stats interface in src/types/stats.ts has minor mismatches with
 // the actual return shape:
-//   - sharpeRatio / sortinoRatio may be null (typed as number in Stats)
 //   - feeShareOfGross / grossExposure are returned but not in Stats
 // These are acceptable in permissive mode (strictNullChecks: false).
 // TODO Phase 5 strict: align Stats type with actual return.
@@ -247,56 +247,12 @@ export function calculateAdvancedStats(this: StatsContext) {
     const grossExposure = totalFees + totalWins + totalLosses;
     const feeShareOfGross = grossExposure > 0 ? (totalFees / grossExposure) * 100 : 0;
 
-    const dailyReturns: number[] = closedTrades
-        .map(trade => {
-            // Derive ROI from realizedPLOf so assigned-in-flight trades use
-            // option-leg-only P&L, not the raw cashFlow that includes stock cost.
-            const capital = this.getCapitalAtRisk(trade);
-            const realized = realizedPLOf(trade);
-            const daysHeldValue = Math.max(1, Number(trade.daysHeld) || 0);
-
-            if (!(capital > 0)) {
-                return null;
-            }
-            const derivedRoi = (realized / capital) * 100;
-            if (!Number.isFinite(derivedRoi)) {
-                return null;
-            }
-            const growth = 1 + derivedRoi / 100;
-            if (growth > 0) {
-                return Math.pow(growth, 1 / daysHeldValue) - 1;
-            }
-            return (derivedRoi / 100) / daysHeldValue;
-        })
-        .filter((value): value is number => Number.isFinite(value as number));
-
-    const meanDailyReturn = dailyReturns.length
-        ? dailyReturns.reduce((sum, value) => sum + value, 0) / dailyReturns.length
-        : 0;
-
-    let dailyStdDev = 0;
-    if (dailyReturns.length > 1) {
-        const variance = dailyReturns.reduce((sum, value) => sum + Math.pow(value - meanDailyReturn, 2), 0) / (dailyReturns.length - 1);
-        dailyStdDev = variance > 0 ? Math.sqrt(variance) : 0;
-    }
-
-    const downsideReturns = dailyReturns.filter(value => value < 0);
-    // Standard Sortino denominator: sum of squared downside returns over the
-    // FULL sample size N (MAR = 0). Dividing by only the losing count would
-    // overstate downside deviation and understate the ratio vs. convention.
-    const downsideDeviation = dailyReturns.length
-        ? Math.sqrt(downsideReturns.reduce((sum, value) => sum + value * value, 0) / dailyReturns.length)
-        : 0;
-
-    // sharpeRatio / sortinoRatio may be null — Stats interface types these as number,
-    // acceptable under strictNullChecks: false (Phase 2 permissive mode).
-    // Both are trade-level approximations: one daily-equivalent return per
-    // closed trade (not a daily equity curve), position overlap ignored, no
-    // risk-free rate — labeled "(approx.)" in the UI.
-    const sharpeRatio: number | null = dailyStdDev > 0 ? (meanDailyReturn / dailyStdDev) * Math.sqrt(252) : null;
-    const sortinoRatio: number | null = downsideDeviation > 0
-        ? (meanDailyReturn / downsideDeviation) * Math.sqrt(252)
-        : (downsideReturns.length === 0 && meanDailyReturn > 0 ? Number.POSITIVE_INFINITY : null);
+    // Trades without a finite capital at risk have no return to measure.
+    const { sharpe: sharpeRatio, sortino: sortinoRatio, shocks: dailyReturns } = summarizeTradeReturns(
+        closedTrades
+            .map(trade => ({ capital: this.getCapitalAtRisk(trade), pl: realizedPLOf(trade), days: Math.max(1, Number(trade.daysHeld) || 0) }))
+            .filter(({ capital }) => Number.isFinite(capital) && capital > 0)
+            .map(({ capital, pl, days }) => ({ r: pl / capital, days })));
 
     const avgWinnerDays = winningTrades.length > 0
         ? winningTrades.reduce((sum, trade) => sum + (Number(trade.daysHeld) || 0), 0) / winningTrades.length
@@ -562,9 +518,6 @@ export function calculateAdvancedStats(this: StatsContext) {
         totalFees,
         feeShareOfGross,
         dailyReturns,
-        meanDailyReturn,
-        dailyStdDev,
-        downsideDeviation,
         sharpeRatio,
         sortinoRatio,
         avgWinnerDays,

@@ -48,11 +48,6 @@ interface RatioGaugeOptions {
   max?: number
 }
 
-interface MonteCarloOptions {
-  periods?: number
-  simulations?: number
-}
-
 const GRID_LINE_COLOR = 'rgba(148, 163, 184, 0.16)';
 const PROFIT_COLOR = '#1FB8CD';
 const WARNING_COLOR = '#FFC185';
@@ -355,7 +350,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
 
     if (!stats || !Array.isArray(stats.dailyReturns) || (stats.dailyReturns as number[]).length < 2) {
         if (summaryElement) {
-            summaryElement.textContent = 'Need more closed trades to run projections.';
+            summaryElement.textContent = 'Needs at least 10 closed trades with a risk limit.';
         }
         disposeStoredChart(this.charts, 'monteCarlo');
         return;
@@ -364,7 +359,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
     const projection = this.generateMonteCarloProjection(stats.dailyReturns as number[], { periods: 60, simulations: 400 });
     if (!projection) {
         if (summaryElement) {
-            summaryElement.textContent = 'Need more closed trades to run projections.';
+            summaryElement.textContent = 'Needs at least 10 closed trades with a risk limit.';
         }
         disposeStoredChart(this.charts, 'monteCarlo');
         return;
@@ -382,7 +377,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
     };
     if (summaryElement) {
         const last = (key: string): number => percentiles[key]?.[percentiles[key].length - 1] ?? 1;
-        summaryElement.textContent = `Illustrative, not a forecast: resampled from your past closed trades, 60 trading days out. Middle 80% of simulated paths ends between ${formatProjectedPercent(last('p10'))} and ${formatProjectedPercent(last('p90'))} (median ${formatProjectedPercent(medianTerminal)}). Past results do not predict future returns.`;
+        summaryElement.textContent = `Illustrative, not a forecast: resampled from your past closed trades, 60 calendar days out. Middle 80% of simulated paths ends between ${formatProjectedPercent(last('p10'))} and ${formatProjectedPercent(last('p90'))} (median ${formatProjectedPercent(medianTerminal)}). Past results do not predict future returns.`;
     }
 
 
@@ -469,74 +464,6 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
 
 export function ensureMonteCarloBaseline(): void {
     // Baseline is now rendered declaratively via ECharts markLine.
-}
-
-export function generateMonteCarloProjection(
-    dailyReturns: number[] = [],
-    { periods = 60, simulations = 400 }: MonteCarloOptions = {}
-): Record<string, unknown> | null {
-    if (!Array.isArray(dailyReturns) || dailyReturns.length === 0) {
-        return null;
-    }
-
-    const sanitized = dailyReturns.filter(value => Number.isFinite(value));
-    if (!sanitized.length) {
-        return null;
-    }
-
-    const trajectory: number[][] = Array.from({ length: periods }, () => []);
-
-    for (let sim = 0; sim < simulations; sim += 1) {
-        let equity = 1;
-        for (let step = 0; step < periods; step += 1) {
-            const randomIndex = Math.floor(Math.random() * sanitized.length);
-            let sample = sanitized[randomIndex];
-            if (!Number.isFinite(sample)) {
-                sample = 0;
-            }
-            sample = Math.max(-0.95, Math.min(sample, 5));
-            equity *= 1 + sample;
-            equity = Math.max(equity, 0);
-            trajectory[step].push(Number(equity.toFixed(6)));
-        }
-    }
-
-    const percentilesList = [0.1, 0.25, 0.5, 0.75, 0.9];
-    const percentileSeries: number[][] = percentilesList.map(() => []);
-
-    trajectory.forEach(stepValues => {
-        if (!stepValues.length) {
-            percentilesList.forEach((_, idx) => percentileSeries[idx].push(1));
-            return;
-        }
-
-        const sorted = stepValues.slice().sort((a, b) => a - b);
-        percentilesList.forEach((percentile, index) => {
-            const target = (sorted.length - 1) * percentile;
-            const lowerIndex = Math.floor(target);
-            const upperIndex = Math.ceil(target);
-            if (lowerIndex === upperIndex) {
-                percentileSeries[index].push(sorted[lowerIndex]);
-                return;
-            }
-            const lower = sorted[lowerIndex];
-            const upper = sorted[upperIndex];
-            const weight = target - lowerIndex;
-            const interpolated = lower + (upper - lower) * weight;
-            percentileSeries[index].push(Number(interpolated.toFixed(6)));
-        });
-    });
-
-    return {
-        labels: Array.from({ length: periods }, (_, idx) => `Day ${idx + 1}`),
-        percentiles: {
-            p10: percentileSeries[0],
-            p25: percentileSeries[1],
-            p50: percentileSeries[2],
-            p75: percentileSeries[3],
-            p90: percentileSeries[4]
-        }
-    };
 }
 
 export function updateStrategyPerformanceChart(this: DashboardChartsContext): void {

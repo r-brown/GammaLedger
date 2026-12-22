@@ -1527,7 +1527,7 @@ class GammaLedger {
 
     ensureMonteCarloBaseline(chart) { return dashboardChartsModule.ensureMonteCarloBaseline.call(this, chart); }
 
-    generateMonteCarloProjection(dailyReturns = [], options = {}) { return dashboardChartsModule.generateMonteCarloProjection.call(this, dailyReturns, options); }
+    generateMonteCarloProjection(dailyReturns = [], options = {}) { return monteCarloModule.generateMonteCarloProjection(dailyReturns, options); }
 
     initializeGeminiControls() { return geminiIntegrationModule.initializeGeminiControls.call(this); }
 
