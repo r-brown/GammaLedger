@@ -18,29 +18,8 @@ import { watchThemeChanges } from './ui/charts/chart-theme'
 import {
     APP_CONFIG,
     DEFAULT_GEMINI_MODEL,
-    GEMINI_ALLOWED_MODELS,
-    DEFAULT_GEMINI_TEMPERATURE,
-    DEFAULT_GEMINI_ENDPOINT,
-    GEMINI_STORAGE_KEY,
-    GEMINI_SECRET_STORAGE_KEY,
-    DISCLAIMER_STORAGE_KEY,
-    AI_COACH_CONSENT_STORAGE_KEY,
-    SIDEBAR_COLLAPSED_STORAGE_KEY,
-    LOCAL_STORAGE_KEY,
-    LEGACY_STORAGE_KEY,
-    LEGACY_STORAGE_KEYS,
     SHARE_CARD_EXPORT_SIZE,
-    SHARE_CARD_CHART_WIDTH_RATIO,
-    SHARE_CARD_CHART_HEIGHT_RATIO,
-    SHARE_CARD_CHART_MIN_HEIGHT,
-    CUMULATIVE_PL_RANGES,
-    DEFAULT_FEE_STORAGE_KEY,
-    FINNHUB_RATE_LIMIT_STORAGE_KEY,
-    GEMINI_MAX_TOKENS_STORAGE_KEY,
     DEFAULT_FINNHUB_RATE_LIMIT,
-    DEFAULT_GEMINI_MAX_TOKENS,
-    RUNTIME_TRADE_FIELDS,
-    RUNTIME_LEG_FIELDS,
     DEFAULT_OPENROUTER_MODEL
 } from './core/config.js';
 import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js';
@@ -50,7 +29,6 @@ import * as fmt from './utils/formatting.js';
 import * as cryptoUtil from './utils/crypto.js';
 import { safeLocalStorage } from './core/storage.js';
 import { parseCsvRow } from './utils/import-csv.js';
-import { LocalInsightsAgent } from './ai/local-agent.js';
 import { AIInsightsAgent } from './ai/insights-agent.js';
 import { gatherCoachContext } from './ai/coach-context.js';
 import { getActiveLLMProvider as resolveActiveLLMProvider } from './integrations/llm/registry.js';
@@ -61,7 +39,6 @@ import * as pnlModule from './calculations/pnl.js';
 import * as legRealizationModule from './calculations/leg-realization.js';
 import * as positionsModule from './trades/positions.js';
 import * as wheelModule from './trades/wheel.js';
-import * as pmccModule from './trades/pmcc.js';
 import * as statsModule from './calculations/stats.js';
 import * as monteCarloModule from './calculations/monte-carlo.js';
 import * as riskModule from './trades/risk.js';
@@ -99,7 +76,6 @@ import * as dashboardChartsModule from './ui/charts/dashboard-charts.js';
 import * as cumulativePLModule from './ui/charts/cumulative-pl.js';
 import type { Granularity } from '@calculations/time-buckets.js';
 import * as headlineStripModule from './ui/dashboard/headline-strip.js';
-import * as bridgeModule from './ui/dashboard/bridge.js';
 import * as groupedMetricsModule from './ui/dashboard/grouped-metrics.js';
 import * as concentrationModule from './ui/dashboard/concentration.js';
 import * as performanceTrendModule from './ui/charts/performance-trend.js';
@@ -1849,8 +1825,6 @@ class GammaLedger {
     isInTheMoney(trade, currentPrice, row) { return highlightsModule.isInTheMoney.call(this, trade, currentPrice, row); }
 
     inferOptionFlavor(trade = {}) { return dashboardChartsModule.inferOptionFlavor.call(this, trade); }
-
-    renderBridge(stats) { return bridgeModule.renderBridge.call(this, stats); }
 
     renderHeadlineStrip(stats) { return headlineStripModule.renderHeadlineStrip.call(this, stats); }
     renderInventoryStrip(stats) { return headlineStripModule.renderInventoryStrip.call(this, stats); }

@@ -139,7 +139,7 @@ export function showView(this: ViewsContext, viewName: string): void {
 }
 
 /** Fills the "Last used" optgroup with every strategy in the loaded trades, most used first. */
-export function populateLastUsedStrategies(this: ViewsContext): void {
+function populateLastUsedStrategies(this: ViewsContext): void {
     const group = document.getElementById('strategy-last-used') as HTMLOptGroupElement | null;
     if (!group) return;
 

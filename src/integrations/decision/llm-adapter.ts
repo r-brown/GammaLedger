@@ -6,7 +6,7 @@ import { parseJsonLenient } from '../llm/json.js'
 import { LLMError, type LLMProvider, type LLMRequest, type LLMResponse } from '../llm/types.js'
 import type { DecisionAnswer, DecisionProvider, DecisionQuestion, DecisionRequest, DecisionResult } from './types.js'
 
-export const DECISION_SCHEMA_NAME = 'typed_decisions'
+const DECISION_SCHEMA_NAME = 'typed_decisions'
 
 const keysOf = <K extends string>(questions: Record<K, DecisionQuestion>): K[] => Object.keys(questions) as K[]
 
@@ -23,7 +23,7 @@ export function buildDecisionSchema<K extends string>(questions: Record<K, Decis
     return { type: 'object', additionalProperties: false, required: keysOf(questions), properties }
 }
 
-export function buildDecisionPrompt<K extends string>(request: DecisionRequest<K>): string {
+function buildDecisionPrompt<K extends string>(request: DecisionRequest<K>): string {
     const lines = keysOf(request.questions).map((key) => {
         const q = request.questions[key]
         if (q.type === 'choice') {

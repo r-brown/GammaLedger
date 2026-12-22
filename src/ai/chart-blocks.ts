@@ -5,9 +5,9 @@
 import { z } from 'zod'
 import { parseScanTable, type ScanTable } from './scan-table.js'
 
-export const MAX_CHART_POINTS = 24
+const MAX_CHART_POINTS = 24
 
-export const ChartSpecSchema = z.object({
+const ChartSpecSchema = z.object({
     type: z.enum(['bar', 'line']),
     title: z.string().trim().min(1).max(80),
     labels: z.array(z.string().trim().min(1).max(40)).min(1).max(MAX_CHART_POINTS),
@@ -19,7 +19,7 @@ export type ChatSegment = { kind: 'md'; text: string } | { kind: 'chart'; spec: 
 
 const CHART_FENCE = /```(chart|watchlist)[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```/g
 
-export function parseChartSpec(body: string): ChartSpec | null {
+function parseChartSpec(body: string): ChartSpec | null {
     try {
         const parsed = ChartSpecSchema.safeParse(JSON.parse(body))
         return parsed.success ? parsed.data : null

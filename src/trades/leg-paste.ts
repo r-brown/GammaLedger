@@ -658,7 +658,7 @@ function formRowSignature(row: HTMLElement): string {
   })
 }
 
-export function applyParsedLegsToForm(this: LegPasteContext, result: LegPasteResult): boolean {
+function applyParsedLegsToForm(this: LegPasteContext, result: LegPasteResult): boolean {
   if (result.legs.length === 0) {
     this.showNotification(result.warnings[0] ?? 'No fills recognized.', 'error')
     return false

@@ -18,7 +18,7 @@ interface JevSettingsContext {
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
 
 /** "typesafe/jev-1.14" → "jev-1.14", the part people recognise. */
-export function jevModelLabel(model: string): string {
+function jevModelLabel(model: string): string {
     return model.replace(/^typesafe\//, '')
 }
 

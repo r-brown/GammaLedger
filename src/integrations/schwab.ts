@@ -426,7 +426,7 @@ function contractExpiration(value: string | number | undefined): string {
     return String(value || '').slice(0, 10)
 }
 
-export function matchOptionContracts(
+function matchOptionContracts(
     contracts: z.infer<typeof ContractSchema>[],
     leg: Pick<NormalizedLeg, 'type' | 'strike' | 'expirationDate'>
 ): z.infer<typeof ContractSchema>[] {
@@ -524,7 +524,7 @@ async function resolveOptionQuote(
     return quote
 }
 
-export function calculateTradeQuote(
+function calculateTradeQuote(
     tradeId: string,
     ticker: string,
     legs: Array<{ leg: NormalizedLeg; quote: SchwabOptionQuote; action: string }>,

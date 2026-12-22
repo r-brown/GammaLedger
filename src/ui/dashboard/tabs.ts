@@ -4,7 +4,7 @@
 // Hidden panels use the `hidden` attribute; ECharts instances self-resize on
 // reveal via their ResizeObserver, and AG Grid handles container resizes.
 
-export function initTabGroup(root: HTMLElement): void {
+function initTabGroup(root: HTMLElement): void {
     if (root.dataset.tabsBound === '1') return
     root.dataset.tabsBound = '1'
 

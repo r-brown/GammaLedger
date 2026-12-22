@@ -467,20 +467,6 @@ export function isGeminiApiCandidate(v: unknown): v is GeminiApiCandidate {
 }
 
 /**
- * Extracts the concatenated text from a validated Gemini response.
- * Returns an empty string if no text is present.
- */
-export function extractGeminiText(response: GeminiApiResponse): string {
-  const candidate = response.candidates?.[0]
-  if (!candidate || !isGeminiApiCandidate(candidate)) return ''
-  return candidate.content.parts
-    .filter((p): p is GeminiApiPart => typeof p?.text === 'string')
-    .map(p => p.text)
-    .join('')
-    .trim()
-}
-
-/**
  * Extracts an error message from a Gemini API error response.
  * Returns null if no recognisable error is present.
  */

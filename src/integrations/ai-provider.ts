@@ -11,11 +11,11 @@ interface AIProviderDisplayContext {
     getActiveLLMProvider(): LLMProvider
 }
 
-export function isAIProviderId(value: unknown): value is AIProviderId {
+function isAIProviderId(value: unknown): value is AIProviderId {
     return typeof value === 'string' && (AI_PROVIDER_IDS as readonly string[]).includes(value)
 }
 
-export function parseAIProviderSelection(raw: string | null): AIProviderId | null {
+function parseAIProviderSelection(raw: string | null): AIProviderId | null {
     if (!raw) {
         return null
     }
@@ -34,7 +34,7 @@ const GeminiKeyPresenceSchema = z.object({
 })
 
 /** True when the stored Gemini config carries a key (encrypted, plaintext or base64 backup). */
-export function geminiConfigHasKey(raw: string | null): boolean {
+function geminiConfigHasKey(raw: string | null): boolean {
     if (!raw) {
         return false
     }
@@ -58,7 +58,7 @@ export function resolveAIProviderSelection(
     return { active: geminiConfigHasKey(storedGeminiConfig) ? 'gemini' : 'openrouter', persist: true }
 }
 
-export function saveActiveAIProvider(active: AIProviderId): void {
+function saveActiveAIProvider(active: AIProviderId): void {
     safeLocalStorage.setItem(AI_PROVIDER_STORAGE_KEY, JSON.stringify({ version: 1, active }))
 }
 

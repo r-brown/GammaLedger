@@ -84,7 +84,7 @@ function cashClass(v: number): string {
   return ''
 }
 
-export function buildBreakdownRows(legs: PersistedLeg[] | undefined): BreakdownRow[] {
+function buildBreakdownRows(legs: PersistedLeg[] | undefined): BreakdownRow[] {
   if (!Array.isArray(legs) || legs.length === 0) return []
 
   const rows: Omit<BreakdownRow, 'cumulative'>[] = legs.map((leg, idx) => {

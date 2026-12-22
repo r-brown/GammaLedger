@@ -82,7 +82,7 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 const defaultFetch: FetchLike = (input, init) => fetch(input, init)
 
-export async function fetchOpenRouterModels(fetchImpl: FetchLike = defaultFetch): Promise<OpenRouterModel[]> {
+async function fetchOpenRouterModels(fetchImpl: FetchLike = defaultFetch): Promise<OpenRouterModel[]> {
     const response = await fetchImpl(OPENROUTER_MODELS_ENDPOINT, { headers: { Accept: 'application/json' } })
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}`)

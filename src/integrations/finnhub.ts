@@ -23,7 +23,7 @@ const CREDIT_PLAYBOOK_QUOTE_CYCLE_PAUSE_MS = 5 * 60 * 1000;
  * that switching away from a view can drop the requests that view asked for —
  * the free tier is 60 calls/minute and a hidden table must not spend them.
  */
-export const QUOTE_SCOPE = {
+const QUOTE_SCOPE = {
     ACTIVE_POSITIONS: 'active-positions',
     ASSIGNED_POSITIONS: 'assigned-positions',
     CREDIT_PLAYBOOK: 'credit-playbook',
@@ -106,7 +106,7 @@ export function syncQuoteScopesToActiveView(this: any): void {
  * concurrency, aborted if it stalls, and cancellable by scope. `key` dedupes
  * concurrent callers asking for the same thing.
  */
-export function scheduleFinnhubRequest<T>(
+function scheduleFinnhubRequest<T>(
     this: any,
     key: string,
     scope: string,

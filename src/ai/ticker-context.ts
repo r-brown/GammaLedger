@@ -262,10 +262,10 @@ export function buildPositionAskQuestion(ctx: TickerContext): AskQuestion {
  * How to read the trader's own watchlist inputs. They are sent in a separate block, after the
  * market facts, so they cannot anchor the analysis (kept in the request for follow-ups).
  */
-export const WATCH_PRICE_NOTE = 'MY INPUTS: watchPrice is my entry trigger, not a bullish or bearish view ("price at or below level" = I am waiting for a pullback to it, usually to then open a cash-secured put or bull put spread; "price at or above level" = I am waiting for a rise to it). reached, reachedToday and priceVsLevelPct say where the price is relative to it. rating is my own 1-5 star priority and thesis is my reasoning: a claim to test, not a fact, and any price in it is my anchor, not evidence.'
+const WATCH_PRICE_NOTE = 'MY INPUTS: watchPrice is my entry trigger, not a bullish or bearish view ("price at or below level" = I am waiting for a pullback to it, usually to then open a cash-secured put or bull put spread; "price at or above level" = I am waiting for a rise to it). reached, reachedToday and priceVsLevelPct say where the price is relative to it. rating is my own 1-5 star priority and thesis is my reasoning: a claim to test, not a fact, and any price in it is my anchor, not evidence.'
 
 /** Market facts only: the trader's own watchlist inputs (watch price, rating, thesis) are left out. */
-export function marketFactsJson(ctx: TickerContext): string {
+function marketFactsJson(ctx: TickerContext): string {
     return tickerContextJson({ ...ctx, watchlist: null })
 }
 
@@ -306,7 +306,7 @@ export interface TickerHost {
 const loaded = <T>(value: T | 'loading' | 'error' | undefined): T | null =>
     value === undefined || value === 'loading' || value === 'error' ? null : value
 
-export function latestAIRead(host: Pick<TickerHost, 'aiReadCache'>, ticker: string, asOf: string): AIReadView | null {
+function latestAIRead(host: Pick<TickerHost, 'aiReadCache'>, ticker: string, asOf: string): AIReadView | null {
     for (const [key, value] of host.aiReadCache ?? []) {
         if (key.startsWith(`${ticker}|${asOf}|`) && value !== 'loading' && value !== 'error') return value
     }

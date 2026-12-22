@@ -275,7 +275,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
     }
 }
 
-export function renderStars(this: WatchlistContext, ticker: string, rating: number | null): HTMLElement {
+function renderStars(this: WatchlistContext, ticker: string, rating: number | null): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'watchlist-stars'
     wrap.setAttribute('role', 'radiogroup')

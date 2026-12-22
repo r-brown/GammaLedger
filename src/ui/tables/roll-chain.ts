@@ -65,7 +65,7 @@ function legCash(leg: RollChainLeg, orderType: string): number {
  * option type + direction, ordered by open date. A rolled short put shows up
  * as one 'short PUT' chain with one segment per strike/expiration hop.
  */
-export function buildRollChains(legs: RollChainLeg[] | undefined): RollChain[] {
+function buildRollChains(legs: RollChainLeg[] | undefined): RollChain[] {
   if (!Array.isArray(legs) || legs.length === 0) return []
 
   const optionLegs = legs

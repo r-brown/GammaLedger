@@ -11,13 +11,13 @@ import { MarketResearchCacheSchema, type MarketResearchCache, type MarketResearc
 import { PRIORITY } from '../integrations/request-scheduler.js'
 
 export type ResearchKind = 'metrics' | 'signals' | 'surprises' | 'earnings' | 'profile'
-export const RESEARCH_KINDS: readonly ResearchKind[] = ['metrics', 'signals', 'surprises', 'earnings', 'profile']
+const RESEARCH_KINDS: readonly ResearchKind[] = ['metrics', 'signals', 'surprises', 'earnings', 'profile']
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 /** How long fetched research stays fresh. Fundamentals move slowly; the earnings date is re-checked every few days. */
-export const RESEARCH_TTL_MS: Record<ResearchKind, number> = {
+const RESEARCH_TTL_MS: Record<ResearchKind, number> = {
     metrics: DAY,
     signals: 3 * DAY,
     surprises: 14 * DAY,
@@ -26,7 +26,7 @@ export const RESEARCH_TTL_MS: Record<ResearchKind, number> = {
 }
 
 /** Finnhub requests each kind costs (signals = recommendation + news + insider transactions). */
-export const RESEARCH_CALLS: Record<ResearchKind | 'quote', number> = {
+const RESEARCH_CALLS: Record<ResearchKind | 'quote', number> = {
     quote: 1,
     metrics: 1,
     signals: 3,
@@ -35,7 +35,7 @@ export const RESEARCH_CALLS: Record<ResearchKind | 'quote', number> = {
     profile: 1
 }
 
-export const EARNINGS_LOOKAHEAD_DAYS = 90
+const EARNINGS_LOOKAHEAD_DAYS = 90
 /**
  * Prices fetched while collecting stay usable this long. The live quote cache keeps a price only a
  * minute, which a multi-minute collection outlasts; the scan only needs a recent price, not a tick.
@@ -287,7 +287,7 @@ export function hydrateMarketResearch(this: ResearchHost): void {
 }
 
 /** Writes every stamped ticker's research (the detail panel's unstamped fetches stay session-only). */
-export function persistMarketResearch(this: ResearchHost): void {
+function persistMarketResearch(this: ResearchHost): void {
     const entries = new Map<string, ResearchSnapshotEntry>()
     const loaded = <T>(value: T | 'loading' | 'error' | undefined): T | undefined =>
         value === undefined || value === 'loading' || value === 'error' ? undefined : value
