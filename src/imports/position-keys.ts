@@ -1,19 +1,26 @@
 // src/imports/position-keys.js — Wave 7: Position key building for trade matching.
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { EnrichedTrade, ImportContext, ImportLeg, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult } from '@types-gl'
 
-interface PositionMatchEntry {
-    trade: AnyRecord
-    remaining: number
+interface PositionKeysContext {
+    trades: EnrichedTrade[]
+    getLegAction(leg: Record<string, unknown>): string
+    getLegSide(leg: Record<string, unknown>): string
+    normalizeLegOrderType(orderType: unknown): string
+    normalizeLegType(type: unknown): string
+    parseOfxDate(value: unknown): Date | null
+    buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
 }
 
-interface PositionMatchResult {
-    matched: Array<{ trade: AnyRecord; quantity: number }>
-    unmatched: number
+/** Transactions of one order. */
+export interface ImportGroup {
+    key: string
+    ticker: string
+    transactions: ImportTransaction[]
 }
 
-export function buildPositionKey(this: any, ticker: unknown, leg: AnyRecord | null, options: AnyRecord = {}) {
+export function buildPositionKey(this: PositionKeysContext, ticker: unknown, leg: PositionLeg | null, options: { forMatching?: boolean } = {}) {
     if (!leg) {
         return '';
     }
@@ -53,7 +60,7 @@ export function buildPositionKey(this: any, ticker: unknown, leg: AnyRecord | nu
     return [symbol, type, strike || 0, expiration || '', direction].join('|');
 }
 
-export function buildLegFromTransaction(this: any, transaction: AnyRecord) {
+export function buildLegFromTransaction(this: PositionKeysContext, transaction: ImportTransaction): ImportLeg | null {
     if (!transaction) {
         return null;
     }
@@ -84,14 +91,14 @@ export function buildLegFromTransaction(this: any, transaction: AnyRecord) {
     };
 }
 
-export function consolidateImportLegs(this: any, legs: AnyRecord[] = []) {
+export function consolidateImportLegs(legs: ImportLeg[] = []) {
     if (!Array.isArray(legs) || legs.length <= 1) {
         return legs;
     }
 
     // Group by unique leg signature (same orderType, type, strike, expiration, executionDate)
-    const groups = new Map<string, AnyRecord[]>();
-    legs.forEach((leg: AnyRecord) => {
+    const groups = new Map<string, ImportLeg[]>();
+    legs.forEach((leg) => {
         const key = [
             leg.orderType || '',
             leg.type || '',
@@ -107,8 +114,8 @@ export function consolidateImportLegs(this: any, legs: AnyRecord[] = []) {
     });
 
     // Consolidate each group
-    const result: AnyRecord[] = [];
-    groups.forEach((groupLegs: AnyRecord[]) => {
+    const result: ImportLeg[] = [];
+    groups.forEach((groupLegs) => {
         if (groupLegs.length === 1) {
             result.push(groupLegs[0]);
             return;
@@ -120,7 +127,7 @@ export function consolidateImportLegs(this: any, legs: AnyRecord[] = []) {
         let totalFees = 0;
         const externalIds: string[] = [];
 
-        groupLegs.forEach((leg: AnyRecord) => {
+        groupLegs.forEach((leg) => {
             const qty = Math.abs(Number(leg.quantity) || 0);
             const premium = Number(leg.premium) || 0;
             const fees = Number(leg.fees) || 0;
@@ -147,7 +154,7 @@ export function consolidateImportLegs(this: any, legs: AnyRecord[] = []) {
         }
 
         // Preserve assignment flag if any source leg is an assignment
-        if (!consolidated.isAssignment && groupLegs.some((leg: AnyRecord) => leg.isAssignment)) {
+        if (!consolidated.isAssignment && groupLegs.some((leg) => leg.isAssignment)) {
             consolidated.isAssignment = true;
         }
 
@@ -157,7 +164,7 @@ export function consolidateImportLegs(this: any, legs: AnyRecord[] = []) {
     return result;
 }
 
-export function parseOptionContractSymbol(this: any, symbol = '') {
+export function parseOptionContractSymbol(this: PositionKeysContext, symbol = '') {
     const compact = (symbol || '').toString().replace(/\s+/g, '').toUpperCase();
     const match = compact.match(/^([A-Z]{1,6})(\d{6})([CP])(\d{8})/);
     if (!match) {
@@ -181,16 +188,16 @@ export function parseOptionContractSymbol(this: any, symbol = '') {
     };
 }
 
-export function sanitizeExternalLegId(this: any, value: unknown) {
+export function sanitizeExternalLegId(value: unknown) {
     if (!value) {
         return '';
     }
     return value.toString().replace(/[^A-Za-z0-9]/g, '');
 }
 
-export function groupTransactionsForImport(this: any, transactions: AnyRecord[] = []) {
-    const groups = new Map<string, AnyRecord>();
-    transactions.forEach((tx: AnyRecord) => {
+export function groupTransactionsForImport(transactions: ImportTransaction[] = []) {
+    const groups = new Map<string, ImportGroup>();
+    transactions.forEach((tx) => {
         if (!tx || !tx.groupKey) {
             return;
         }
@@ -211,19 +218,16 @@ export function groupTransactionsForImport(this: any, transactions: AnyRecord[] 
     return groups;
 }
 
-export function sanitizeImportedLeg(this: any, leg: AnyRecord | null) {
-    if (!leg) {
-        return null;
-    }
+export function sanitizeImportedLeg(leg: ImportLeg): ImportLeg {
     const clone = { ...leg };
     delete clone.tickerSymbol;
     return clone;
 }
 
-export function buildPositionIndex(this: any, trades: AnyRecord[] = []) {
+export function buildPositionIndex(this: PositionKeysContext, trades: EnrichedTrade[] = []) {
     const index = new Map<string, PositionMatchEntry[]>();
 
-    trades.forEach((trade: AnyRecord) => {
+    trades.forEach((trade) => {
         if (!trade || !Array.isArray(trade.legs) || trade.legs.length === 0) {
             return;
         }
@@ -234,7 +238,7 @@ export function buildPositionIndex(this: any, trades: AnyRecord[] = []) {
         }
 
         const aggregates = new Map<string, number>();
-        trade.legs.forEach((leg: AnyRecord) => {
+        trade.legs.forEach((leg) => {
             if (!leg) {
                 return;
             }
@@ -264,7 +268,7 @@ export function buildPositionIndex(this: any, trades: AnyRecord[] = []) {
             aggregates.set(key, current + direction * quantity);
         });
 
-        aggregates.forEach((net: number, key: string) => {
+        aggregates.forEach((net, key) => {
             if (net > 0) {
                 const bucket = index.get(key) || [];
                 bucket.push({ trade, remaining: net });
@@ -276,7 +280,7 @@ export function buildPositionIndex(this: any, trades: AnyRecord[] = []) {
     return index;
 }
 
-export function consumePositionMatches(this: any, index: Map<string, PositionMatchEntry[]>, key: string, leg: AnyRecord | null): PositionMatchResult {
+export function consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult {
     const result: PositionMatchResult = { matched: [], unmatched: Math.abs(Number(leg?.quantity) || 0) };
     if (!key || !index.has(key) || !leg) {
         return result;
@@ -307,13 +311,13 @@ export function consumePositionMatches(this: any, index: Map<string, PositionMat
     return result;
 }
 
-export function buildExistingExternalIdSet(this: any) {
+export function buildExistingExternalIdSet(this: PositionKeysContext) {
     const ids = new Set<string>();
-    this.trades.forEach((trade: AnyRecord) => {
+    this.trades.forEach((trade) => {
         if (!trade || !Array.isArray(trade.legs)) {
             return;
         }
-        trade.legs.forEach((leg: AnyRecord) => {
+        trade.legs.forEach((leg) => {
             if (leg?.externalId) {
                 ids.add(leg.externalId);
             }
@@ -322,35 +326,35 @@ export function buildExistingExternalIdSet(this: any) {
     return ids;
 }
 
-export function tradeContainsExternalId(this: any, trade: AnyRecord, externalId: string) {
+export function tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null) {
     if (!externalId || !trade || !Array.isArray(trade.legs)) {
         return false;
     }
-    return trade.legs.some((leg: AnyRecord) => leg?.externalId && leg.externalId === externalId);
+    return trade.legs.some((leg) => leg?.externalId && leg.externalId === externalId);
 }
 
-export function inferStrategyFromLegs(this: any, legs: AnyRecord[] = []) {
+export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg[] = []) {
     if (!Array.isArray(legs) || legs.length === 0) {
         return 'Imported Trade';
     }
 
     // Check if any leg is a stock assignment (from put assignment)
-    const hasAssignment = legs.some((leg: AnyRecord) => leg.isAssignment === true);
+    const hasAssignment = legs.some((leg) => leg.isAssignment === true);
 
-    const openLegs = legs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'OPEN');
+    const openLegs = legs.filter((leg) => this.getLegSide(leg) === 'OPEN');
     // Exclude CASH settlement legs from strategy inference — they record the
     // settlement payment, not an independent position type.
-    const filterForStrategy = (legList: AnyRecord[]) => legList.filter((leg: AnyRecord) => this.normalizeLegType(leg?.type) !== 'CASH');
+    const filterForStrategy = (legList: ImportLeg[]) => legList.filter((leg) => this.normalizeLegType(leg?.type) !== 'CASH');
     const relevant = filterForStrategy(openLegs.length ? openLegs : legs);
 
     // Check for Wheel: stock leg (usually from assignment) + option legs (covered calls)
-    const stockLegs = relevant.filter((leg: AnyRecord) => (leg.type || '').toUpperCase() === 'STOCK');
-    const callLegs = relevant.filter((leg: AnyRecord) => (leg.type || '').toUpperCase() === 'CALL');
-    const putLegs = relevant.filter((leg: AnyRecord) => (leg.type || '').toUpperCase() === 'PUT');
+    const stockLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'STOCK');
+    const callLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'CALL');
+    const putLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'PUT');
     
     // Wheel: stock + covered calls (STO CALL), or stock from assignment
     if (stockLegs.length > 0) {
-        const hasShortCalls = callLegs.some((leg: AnyRecord) => this.getLegAction(leg) === 'SELL');
+        const hasShortCalls = callLegs.some((leg) => this.getLegAction(leg) === 'SELL');
         if (hasAssignment || hasShortCalls) {
             return 'Wheel';
         }
@@ -376,13 +380,13 @@ export function inferStrategyFromLegs(this: any, legs: AnyRecord[] = []) {
         }
     }
 
-    const optionLegs = relevant.filter((leg: AnyRecord) => leg.type === 'PUT' || leg.type === 'CALL');
+    const optionLegs = relevant.filter((leg) => leg.type === 'PUT' || leg.type === 'CALL');
     if (optionLegs.length === 2) {
         const [first, second] = optionLegs;
         if (first && second && first.type === second.type) {
-            const shortLeg = optionLegs.find((leg: AnyRecord) => this.getLegAction(leg) === 'SELL');
+            const shortLeg = optionLegs.find((leg) => this.getLegAction(leg) === 'SELL');
             if (shortLeg) {
-                const longLeg = optionLegs.find((leg: AnyRecord) => leg !== shortLeg);
+                const longLeg = optionLegs.find((leg) => leg !== shortLeg);
                 if (longLeg) {
                     const shortStrike = Number(shortLeg.strike) || 0;
                     const longStrike = Number(longLeg.strike) || 0;
@@ -398,7 +402,7 @@ export function inferStrategyFromLegs(this: any, legs: AnyRecord[] = []) {
     return 'Imported Multi-Leg';
 }
 
-export function composeImportNotes(this: any, context: AnyRecord = {}, options: AnyRecord = {}) {
+export function composeImportNotes(context: ImportContext = {}, options: { legCount?: number; hasClosings?: boolean; note?: string } = {}) {
 const fileName = context.fileName || 'OFX file';
 const timestamp = new Date();
 const dateLabel = timestamp.toLocaleDateString('en-US', { dateStyle: 'medium' });
@@ -414,7 +418,7 @@ const parts: string[] = [`Imported from ${fileName} on ${dateLabel} at ${timeLab
     }
 
     if (options.note) {
-        parts.push(options.note as string);
+        parts.push(options.note);
     }
 
     return parts.join(' ');

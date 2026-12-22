@@ -47,6 +47,9 @@ export type Trade = {
    */
   openedDate: ISODate | ''
 
+  /** @deprecated Former name of `openedDate`; may be present in older files. */
+  entryDate?: string
+
   /**
    * Latest leg execution date for the close side.
    * Empty string if the trade is still open.
@@ -87,6 +90,15 @@ export type Trade = {
    * May be absent on legacy data imported from pre-v2.5 schemas.
    */
   status?: LifecycleStatus
+
+  /** Status the user chose by hand; it wins over the computed one. */
+  statusOverride?: string | null
+
+  /** The import this trade came from. */
+  importBatchId?: string | null
+
+  /** True while an imported trade waits for the user's approval. */
+  importReview?: boolean
 }
 
 // ---------------------------------------------------------------------------

@@ -96,6 +96,7 @@ import type { ToastVariant } from '@types-gl/common';
 import type { LegSummary } from '@types-gl/leg-summary';
 import type { Stats, TickerPLRow, TickerPLStats } from '@types-gl/stats';
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook';
+import type { ImportContext, ImportLogEntry, ImportSummary, ImportSummaryDetails, ImportTransaction } from '@types-gl/imports';
 import * as creditPlaybookDataModule from './ui/credit-playbook/data.js';
 import * as creditPlaybookRenderModule from './ui/credit-playbook/render.js';
 import * as shareCardModule from './ui/share-card.js';
@@ -143,10 +144,10 @@ class GammaLedger {
     declare currentEditingId: string | null
     declare currentEditingTrade: Record<string, unknown> | null
     declare importControlsInitialized: boolean
-    declare importLog: Record<string, unknown>[]
-    declare importSummary: unknown
-    declare importMergeSelection: Set<unknown>
-    declare tradeMergeSelection: Set<unknown>
+    declare importLog: ImportLogEntry[]
+    declare importSummary: ImportSummary | null
+    declare importMergeSelection: Set<string>
+    declare tradeMergeSelection: Set<string>
     declare tradesGridApi: GridApi<Record<string, unknown>> | null
     declare activePositionsGridApi: GridApi<Record<string, unknown>> | null
     declare recentTradesGridApi: GridApi<Record<string, unknown>> | null
@@ -156,7 +157,7 @@ class GammaLedger {
     declare tickerPLGridApi: GridApi<TickerPLRow> | null
     declare tradesMergeInitialized: boolean
     declare tradesMergePanelOpen: boolean
-    declare currentFilteredTrades: Record<string, unknown>[]
+    declare currentFilteredTrades: EnrichedTrade[]
     declare currentSort: { key: string | null; direction: string }
     declare cumulativePLRange: string
     declare chartGranularity: Granularity | 'auto'
@@ -1943,11 +1944,11 @@ class GammaLedger {
 
     refreshTradesMergePanelContents() { return importControlsModule.refreshTradesMergePanelContents.call(this); }
 
-    appendImportLog(entry: Record<string, unknown> = {}) { return importLogModule.appendImportLog.call(this, entry); }
+    appendImportLog(entry: Partial<ImportLogEntry> = {}) { return importLogModule.appendImportLog.call(this, entry); }
 
     renderImportLog() { return importLogModule.renderImportLog.call(this); }
 
-    updateImportSummary(details: Record<string, unknown> = {}) { return importControlsModule.updateImportSummary.call(this, details); }
+    updateImportSummary(details: ImportSummaryDetails = {}) { return importControlsModule.updateImportSummary.call(this, details); }
 
     renderImportSummary() { return importLogModule.renderImportSummary.call(this); }
 
@@ -1995,15 +1996,15 @@ class GammaLedger {
 
     async handleOfxFileSelection(event: Event) { return importControlsModule.handleOfxFileSelection.call(this, event); }
 
-    async importOfxFile(file: Parameters<typeof importControlsModule.importOfxFile>[0], context: Parameters<typeof importControlsModule.importOfxFile>[1] = {}) { return importControlsModule.importOfxFile.call(this, file, context); }
+    async importOfxFile(file: Parameters<typeof importControlsModule.importOfxFile>[0], context: ImportContext = {}) { return importControlsModule.importOfxFile.call(this, file, context); }
 
-    async importOfxContent(raw: string, context: Record<string, unknown> = {}) { return importControlsModule.importOfxContent.call(this, raw, context); }
+    async importOfxContent(raw: string, context: ImportContext = {}) { return importControlsModule.importOfxContent.call(this, raw, context); }
 
     handleRobinhoodCsvFileSelection(event: Event) { return importRobinhoodModule.handleRobinhoodCsvFileSelection.call(this, event); }
 
-    async importRobinhoodCsvFile(file: Parameters<typeof importControlsModule.importRobinhoodCsvFile>[0], context: Parameters<typeof importControlsModule.importRobinhoodCsvFile>[1] = {}) { return importControlsModule.importRobinhoodCsvFile.call(this, file, context); }
+    async importRobinhoodCsvFile(file: Parameters<typeof importControlsModule.importRobinhoodCsvFile>[0], context: ImportContext = {}) { return importControlsModule.importRobinhoodCsvFile.call(this, file, context); }
 
-    async importRobinhoodCsvContent(raw: string, context: Record<string, unknown> = {}) { return importControlsModule.importRobinhoodCsvContent.call(this, raw, context); }
+    async importRobinhoodCsvContent(raw: string, context: ImportContext = {}) { return importControlsModule.importRobinhoodCsvContent.call(this, raw, context); }
 
     parseRobinhoodCsv(raw: string) { return importRobinhoodModule.parseRobinhoodCsv.call(this, raw); }
 
@@ -2011,13 +2012,13 @@ class GammaLedger {
 
     detectCsvFormat(raw: string) { return importSchwabModule.detectCsvFormat.call(this, raw); }
     handleSchwabCsvFileSelection(event: Event) { return importSchwabModule.handleSchwabCsvFileSelection.call(this, event); }
-    async importSchwabCsvFile(file: Parameters<typeof importSchwabModule.importSchwabCsvFile>[0], context: Parameters<typeof importSchwabModule.importSchwabCsvFile>[1] = {}) { return importSchwabModule.importSchwabCsvFile.call(this, file, context); }
-    async importSchwabCsvContent(raw: string, context: Record<string, unknown> = {}) { return importSchwabModule.importSchwabCsvContent.call(this, raw, context); }
+    async importSchwabCsvFile(file: Parameters<typeof importSchwabModule.importSchwabCsvFile>[0], context: ImportContext = {}) { return importSchwabModule.importSchwabCsvFile.call(this, file, context); }
+    async importSchwabCsvContent(raw: string, context: ImportContext = {}) { return importSchwabModule.importSchwabCsvContent.call(this, raw, context); }
     parseSchwabCsv(raw: string) { return importSchwabModule.parseSchwabCsv.call(this, raw); }
     parseSchwabTransaction(row: Parameters<typeof importSchwabModule.parseSchwabTransaction>[0]) { return importSchwabModule.parseSchwabTransaction.call(this, row); }
     mapSchwabAction(action: unknown) { return importSchwabModule.mapSchwabAction.call(this, action); }
-    openCsvColumnMapper(raw: string, context: Parameters<typeof csvMapperModule.openCsvColumnMapper>[1] = {}) { return csvMapperModule.openCsvColumnMapper.call(this, raw, context); }
-    async importMappedCsvTransactions(transactions: Parameters<typeof csvMapperModule.importMappedCsvTransactions>[0], context: Parameters<typeof csvMapperModule.importMappedCsvTransactions>[1] = {}) { return csvMapperModule.importMappedCsvTransactions.call(this, transactions, context); }
+    openCsvColumnMapper(raw: string, context: ImportContext = {}) { return csvMapperModule.openCsvColumnMapper.call(this, raw, context); }
+    async importMappedCsvTransactions(transactions: Parameters<typeof csvMapperModule.importMappedCsvTransactions>[0], context: ImportContext = {}) { return csvMapperModule.importMappedCsvTransactions.call(this, transactions, context); }
 
     parseCsvRow(line: string) { return parseCsvRow(line); }
 
@@ -2047,7 +2048,7 @@ class GammaLedger {
 
     calculateRobinhoodFees(quantity: number, premium: number, total: number) { return importRobinhoodModule.calculateRobinhoodFees.call(this, quantity, premium, total); }
 
-    buildRobinhoodImportPayload(parsed: unknown, context: Record<string, unknown> = {}) { return importRobinhoodModule.buildRobinhoodImportPayload.call(this, parsed, context); }
+    buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}) { return importRobinhoodModule.buildRobinhoodImportPayload.call(this, parsed, context); }
 
     /**
      * Consolidate multiple legs from split orders into aggregated legs.
@@ -2057,7 +2058,7 @@ class GammaLedger {
 
     buildLegFromRobinhoodTransaction(transaction: Parameters<typeof importRobinhoodModule.buildLegFromRobinhoodTransaction>[0]) { return importRobinhoodModule.buildLegFromRobinhoodTransaction.call(this, transaction); }
 
-    applyRobinhoodImportResult(importResult: Parameters<typeof importRobinhoodModule.applyRobinhoodImportResult>[0], context: Parameters<typeof importRobinhoodModule.applyRobinhoodImportResult>[1] = {}) { return importRobinhoodModule.applyRobinhoodImportResult.call(this, importResult, context); }
+    applyRobinhoodImportResult(importResult: Parameters<typeof importRobinhoodModule.applyRobinhoodImportResult>[0], context: ImportContext = {}) { return importRobinhoodModule.applyRobinhoodImportResult.call(this, importResult, context); }
 
     parseOfx(raw: string) { return importOfxModule.parseOfx.call(this, raw); }
 
@@ -2093,9 +2094,9 @@ class GammaLedger {
 
     composeImportNotes(context: Parameters<typeof importPositionKeysModule.composeImportNotes>[0] = {}, options: Parameters<typeof importPositionKeysModule.composeImportNotes>[1] = {}) { return importPositionKeysModule.composeImportNotes.call(this, context, options); }
 
-    buildOfxImportPayload(parsed: Parameters<typeof importOfxModule.buildOfxImportPayload>[0], context: Parameters<typeof importOfxModule.buildOfxImportPayload>[1] = {}) { return importOfxModule.buildOfxImportPayload.call(this, parsed, context); }
+    buildOfxImportPayload(parsed: Parameters<typeof importOfxModule.buildOfxImportPayload>[0], context: ImportContext = {}) { return importOfxModule.buildOfxImportPayload.call(this, parsed, context); }
 
-    applyOfxImportResult(importResult: Parameters<typeof importOfxModule.applyOfxImportResult>[0], context: Parameters<typeof importOfxModule.applyOfxImportResult>[1] = {}) { return importOfxModule.applyOfxImportResult.call(this, importResult, context); }
+    applyOfxImportResult(importResult: Parameters<typeof importOfxModule.applyOfxImportResult>[0], context: ImportContext = {}) { return importOfxModule.applyOfxImportResult.call(this, importResult, context); }
 
     processLoadedData(data: Record<string, unknown>, metadata: Record<string, unknown> = {}) { return persistModule.processLoadedData.call(this, data, metadata); }
 

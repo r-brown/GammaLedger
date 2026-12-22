@@ -1,9 +1,66 @@
 // src/imports/robinhood.js — Wave 7: Robinhood CSV import parser.
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportTransaction, OrderType, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
 
-export function handleRobinhoodCsvFileSelection(this: any, event: Event) {
+/** One CSV row, as text. */
+export interface RobinhoodRow {
+    activityDate: string
+    processDate: string
+    description: string
+    transCode: string
+    instrument: string
+    quantity: string
+    price: string
+    amount: string
+    rowIndex: number
+}
+
+/** An option row with its description split up. */
+export interface RobinhoodOptionRow extends Omit<RobinhoodRow, 'description'> {
+    ticker: string
+    expirationRaw: string
+    optionType: string
+    strikeRaw: string
+}
+
+interface RobinhoodContext {
+    trades: EnrichedTrade[]
+    importRobinhoodCsvFile(file: File, context?: ImportContext): Promise<void>
+    parseCsvRow(line: string): string[]
+    parseRobinhoodTransaction(row: RobinhoodRow): ImportTransaction | null
+    parseRobinhoodOptionTransaction(data: RobinhoodOptionRow): ImportTransaction | null
+    parseRobinhoodStockTransaction(data: RobinhoodRow): ImportTransaction
+    parseRobinhoodAssignedStockTransaction(row: RobinhoodRow): ImportTransaction
+    parseRobinhoodAssignmentClosingLeg(row: RobinhoodRow): ImportTransaction | null
+    mapRobinhoodTransCode(transCode: unknown): OrderType | null
+    mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
+    normalizeRobinhoodDate(value: unknown): string
+    parseRobinhoodNumber(value: unknown): number
+    calculateRobinhoodFees(quantity: number, premium: number, total: number): number
+    normalizeLegOrderType(orderType: unknown): string
+    getLegSide(leg: Record<string, unknown>): string
+    buildLegFromRobinhoodTransaction(transaction: ImportTransaction): ImportLeg | null
+    consolidateImportLegs(legs: ImportLeg[]): ImportLeg[]
+    sanitizeImportedLeg(leg: ImportLeg): ImportLeg
+    inferStrategyFromLegs(legs: ImportLeg[]): string
+    composeImportNotes(context: ImportContext, options?: { legCount?: number; hasClosings?: boolean; note?: string }): string
+    buildPositionIndex(trades: EnrichedTrade[]): Map<string, PositionMatchEntry[]>
+    buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
+    consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
+    buildExistingExternalIdSet(): Set<string>
+    tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null): boolean
+    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
+    saveToStorage(): void
+    markUnsavedChanges(): void
+    updateDashboard(): void
+    renderImportSummary(): void
+    appendImportLog(entry: Partial<ImportLogEntry>): void
+    showNotification(message: string, type?: ToastVariant): void
+    hideLoadingIndicator(): void
+}
+
+export function handleRobinhoodCsvFileSelection(this: RobinhoodContext, event: Event) {
     const input = event?.target as HTMLInputElement | null;
     if (!input || !input.files || input.files.length === 0) {
         return;
@@ -32,7 +89,7 @@ export function handleRobinhoodCsvFileSelection(this: any, event: Event) {
         });
 }
 
-export function parseRobinhoodCsv(this: any, raw: string) {
+export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
     if (typeof raw !== 'string') {
         throw new Error('Robinhood CSV payload is invalid.');
     }
@@ -45,17 +102,17 @@ export function parseRobinhoodCsv(this: any, raw: string) {
     const headerLine = lines[0];
     const headers = this.parseCsvRow(headerLine);
     const headerMap: Record<string, number> = {};
-    headers.forEach((header: string, index: number) => {
+    headers.forEach((header, index) => {
         headerMap[header.trim()] = index;
     });
 
     const requiredHeaders = ['Activity Date', 'Process Date', 'Description', 'Trans Code', 'Quantity', 'Price', 'Amount'];
-    const missingHeaders = requiredHeaders.filter((h: string) => headerMap[h] === undefined);
+    const missingHeaders = requiredHeaders.filter((h) => headerMap[h] === undefined);
     if (missingHeaders.length > 0) {
         throw new Error(`Invalid Robinhood CSV: missing headers: ${missingHeaders.join(', ')}`);
     }
 
-    const transactions: AnyRecord[] = [];
+    const transactions: ImportTransaction[] = [];
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) {
@@ -96,7 +153,7 @@ export function parseRobinhoodCsv(this: any, raw: string) {
     return { transactions };
 }
 
-export function parseRobinhoodTransaction(this: any, row: AnyRecord) {
+export function parseRobinhoodTransaction(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction | null {
     const { activityDate, processDate, description, transCode, instrument, quantity, price, amount, rowIndex } = row;
 
     const normalizedTransCode = transCode.toString().trim().toUpperCase();
@@ -149,7 +206,7 @@ export function parseRobinhoodTransaction(this: any, row: AnyRecord) {
     return null;
 }
 
-export function parseRobinhoodOptionTransaction(this: any, data: AnyRecord) {
+export function parseRobinhoodOptionTransaction(this: RobinhoodContext, data: RobinhoodOptionRow): ImportTransaction | null {
     const {
         activityDate,
         processDate,
@@ -216,7 +273,7 @@ export function parseRobinhoodOptionTransaction(this: any, data: AnyRecord) {
     };
 }
 
-export function parseRobinhoodStockTransaction(this: any, data: AnyRecord) {
+export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: RobinhoodRow): ImportTransaction {
     const {
         activityDate,
         processDate,
@@ -269,7 +326,7 @@ export function parseRobinhoodStockTransaction(this: any, data: AnyRecord) {
     };
 }
 
-export function parseRobinhoodAssignedStockTransaction(this: any, row: AnyRecord) {
+export function parseRobinhoodAssignedStockTransaction(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction {
     const { activityDate, processDate, description, instrument, quantity, price, amount, transCode, rowIndex } = row;
 
     // Extract number of contracts from description like "2 CRWV Options Assigned".
@@ -317,7 +374,7 @@ export function parseRobinhoodAssignedStockTransaction(this: any, row: AnyRecord
     };
 }
 
-export function parseRobinhoodAssignmentClosingLeg(this: any, row: AnyRecord) {
+export function parseRobinhoodAssignmentClosingLeg(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction | null {
     const { activityDate, processDate, description, instrument, quantity, rowIndex } = row;
 
     // Reuse the standard option-description regex:
@@ -372,7 +429,7 @@ export function parseRobinhoodAssignmentClosingLeg(this: any, row: AnyRecord) {
     };
 }
 
-export function mapRobinhoodTransCode(this: any, transCode: unknown) {
+export function mapRobinhoodTransCode(transCode: unknown) {
     const normalized = (transCode || '').toString().trim().toUpperCase();
     switch (normalized) {
         case 'BTO':
@@ -392,7 +449,7 @@ export function mapRobinhoodTransCode(this: any, transCode: unknown) {
     }
 }
 
-export function parseRobinhoodDate(this: any, value: string) {
+export function parseRobinhoodDate(value: string) {
     if (!value) {
         return null;
     }
@@ -412,7 +469,7 @@ export function parseRobinhoodDate(this: any, value: string) {
     return isNaN(parsed.getTime()) ? null : parsed;
 }
 
-export function normalizeRobinhoodDate(this: any, value: unknown) {
+export function normalizeRobinhoodDate(value: unknown) {
     // Returns YYYY-MM-DD without timezone shifts from MM/DD/YYYY or ISO-ish inputs
     if (!value) {
         return '';
@@ -436,7 +493,7 @@ export function normalizeRobinhoodDate(this: any, value: unknown) {
     return '';
 }
 
-export function parseRobinhoodNumber(this: any, value: unknown) {
+export function parseRobinhoodNumber(value: unknown) {
     if (value === null || value === undefined || value === '') {
         return 0;
     }
@@ -450,7 +507,7 @@ export function parseRobinhoodNumber(this: any, value: unknown) {
     return isNaN(num) ? 0 : num;
 }
 
-export function calculateRobinhoodFees(this: any, quantity: number, premium: number, total: number) {
+export function calculateRobinhoodFees(quantity: number, premium: number, total: number) {
     const expectedTotal = quantity * premium * 100;
     const actualTotal = Math.abs(total);
     const difference = Math.abs(actualTotal - expectedTotal);
@@ -461,15 +518,14 @@ export function calculateRobinhoodFees(this: any, quantity: number, premium: num
     return 0;
 }
 
-export function buildRobinhoodImportPayload(this: any, parsed: unknown, context: Record<string, unknown> = {}) {
-    const _parsed = parsed as Record<string, unknown> | null;
-    const transactions: AnyRecord[] = Array.isArray(_parsed?.transactions) ? (_parsed!.transactions as AnyRecord[]) : [];
+export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
+    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
     const batchId = context.batchId || null;
-    const updates = new Map<string, AnyRecord[]>();
-    const newTrades: AnyRecord[] = [];
+    const updates = new Map<string, ImportLeg[]>();
+    const newTrades: ImportedTrade[] = [];
     const reviewTradeIds: string[] = [];
 
-    const stats = {
+    const stats: ImportStats = {
         totalTransactions: transactions.length,
         totalGroups: 0,
         openingLegs: 0,
@@ -496,8 +552,8 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     const seenExternalIds = new Set<string>();
 
     // Convert all transactions to legs first
-    const allLegs: AnyRecord[] = [];
-    transactions.forEach((tx: AnyRecord) => {
+    const allLegs: ImportLeg[] = [];
+    transactions.forEach((tx) => {
         const leg = this.buildLegFromRobinhoodTransaction(tx);
         if (!leg) {
             return;
@@ -516,9 +572,9 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     });
 
     // Separate into opening and closing legs
-    const openingLegs = allLegs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'OPEN');
+    const openingLegs = allLegs.filter((leg) => this.getLegSide(leg) === 'OPEN');
     // Consolidate closing leg split fills (e.g. BTC 2 + BTC 1 → BTC 3)
-    const rawClosingLegs = allLegs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'CLOSE');
+    const rawClosingLegs = allLegs.filter((leg) => this.getLegSide(leg) === 'CLOSE');
     const closingLegs = this.consolidateImportLegs(rawClosingLegs);
 
     stats.openingLegs = openingLegs.length;
@@ -526,8 +582,8 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
 
     // Group opening legs by position signature (ticker + optionType + strike + expiration)
     // This groups split orders into single trades
-    const openingGroups = new Map<string, AnyRecord>();
-    openingLegs.forEach((leg: AnyRecord) => {
+    const openingGroups = new Map<string, { ticker: string; legs: ImportLeg[] }>();
+    openingLegs.forEach((leg) => {
         const ticker = (leg.tickerSymbol || '').toUpperCase();
         const type = (leg.type || '').toUpperCase();
         const strike = Number(leg.strike) || 0;
@@ -541,10 +597,10 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     });
 
     // Create trades from opening leg groups and build a new position index for matching closing legs
-    const newPositionIndex = new Map<string, AnyRecord[]>();
-    const pendingTrades: AnyRecord[] = [];
+    const newPositionIndex = new Map<string, PositionMatchEntry<ImportedTrade>[]>();
+    const pendingTrades: Array<{ trade: ImportedTrade; consolidatedLegs: ImportLeg[]; ticker: string }> = [];
 
-    openingGroups.forEach((group: AnyRecord, positionKey: string) => {
+    openingGroups.forEach((group, positionKey) => {
         const ticker = group.ticker;
         const legs = group.legs;
 
@@ -553,14 +609,14 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
 
         const tradeId = `TRD-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
         const strategy = this.inferStrategyFromLegs(consolidatedLegs);
-        const sanitizedLegs = consolidatedLegs.map((leg: AnyRecord) => this.sanitizeImportedLeg(leg));
+        const sanitizedLegs = consolidatedLegs.map((leg) => this.sanitizeImportedLeg(leg));
         const note = this.composeImportNotes(context, { legCount: sanitizedLegs.length });
 
         // Determine status
-        const hasAssignmentLegs = consolidatedLegs.some((leg: AnyRecord) => leg.isAssignment);
+        const hasAssignmentLegs = consolidatedLegs.some((leg) => leg.isAssignment);
         const status = hasAssignmentLegs ? 'Assigned' : 'Open';
 
-        const newTrade = {
+        const newTrade: ImportedTrade = {
             id: tradeId,
             ticker,
             strategy,
@@ -573,7 +629,7 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
         pendingTrades.push({ trade: newTrade, consolidatedLegs, ticker });
 
         // Add to new position index for matching closing legs
-        consolidatedLegs.forEach((leg: AnyRecord) => {
+        consolidatedLegs.forEach((leg) => {
             const key = this.buildPositionKey(ticker, leg);
             if (!key) return;
             const quantity = Math.abs(Number(leg.quantity) || 0);
@@ -586,9 +642,9 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     });
 
     // Match closing legs to existing trades first, then to newly created trades
-    const unmatchedClosingLegs: AnyRecord[] = [];
+    const unmatchedClosingLegs: ImportLeg[] = [];
 
-    closingLegs.forEach((closingLeg: AnyRecord) => {
+    closingLegs.forEach((closingLeg) => {
         const ticker = (closingLeg.tickerSymbol || '').toUpperCase();
         const key = this.buildPositionKey(ticker, closingLeg, { forMatching: true });
         let remainingQty = Math.abs(Number(closingLeg.quantity) || 0);
@@ -597,13 +653,13 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
         const existingMatch = this.consumePositionMatches(positionIndex, key, { ...closingLeg, quantity: remainingQty });
 
         if (existingMatch.matched.length) {
-            existingMatch.matched.forEach((entry: AnyRecord) => {
+            existingMatch.matched.forEach((entry) => {
                 const targetTrade = entry.trade;
                 if (!targetTrade) return;
                 if (this.tradeContainsExternalId(targetTrade, closingLeg.externalId)) return;
 
                 const bucket = updates.get(targetTrade.id) || [];
-                const legClone: AnyRecord = { ...closingLeg, quantity: entry.quantity };
+                const legClone: ImportLeg = { ...closingLeg, quantity: entry.quantity };
                 if (batchId) legClone.importBatchId = batchId;
                 bucket.push(this.sanitizeImportedLeg(legClone));
                 updates.set(targetTrade.id, bucket);
@@ -616,12 +672,12 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
         // Then try to match against newly created trades in this import
         if (remainingQty > 0 && newPositionIndex.has(key)) {
             const entries = newPositionIndex.get(key) || [];
-            entries.forEach((entry: AnyRecord) => {
+            entries.forEach((entry) => {
                 if (remainingQty <= 0 || entry.remaining <= 0) return;
                 const matchQty = Math.min(entry.remaining, remainingQty);
 
                 // Add closing leg to the pending trade
-                const legClone: AnyRecord = { ...closingLeg, quantity: matchQty };
+                const legClone: ImportLeg = { ...closingLeg, quantity: matchQty };
                 if (batchId) legClone.importBatchId = batchId;
                 entry.trade.legs.push(this.sanitizeImportedLeg(legClone));
 
@@ -631,7 +687,7 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
             });
 
             // Clean up fully consumed entries
-            const filtered = entries.filter((entry: AnyRecord) => entry.remaining > 0);
+            const filtered = entries.filter((entry) => entry.remaining > 0);
             if (filtered.length > 0) {
                 newPositionIndex.set(key, filtered);
             } else {
@@ -641,7 +697,7 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
 
         // Any remaining unmatched quantity goes to review
         if (remainingQty > 0) {
-            const remainder: AnyRecord = { ...closingLeg, quantity: remainingQty };
+            const remainder: ImportLeg = { ...closingLeg, quantity: remainingQty };
             if (batchId) remainder.importBatchId = batchId;
             unmatchedClosingLegs.push(remainder);
             stats.unmatchedClosingLegs += remainingQty;
@@ -649,11 +705,11 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     });
 
     // Finalize pending trades - update status based on whether they're fully closed
-    pendingTrades.forEach(({ trade, consolidatedLegs, ticker }: AnyRecord) => {
+    pendingTrades.forEach(({ trade, consolidatedLegs }) => {
         // Calculate net open contracts
-        const openQty = consolidatedLegs.reduce((sum: number, leg: AnyRecord) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-        const closeQty = trade.legs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'CLOSE')
-            .reduce((sum: number, leg: AnyRecord) => sum + Math.abs(Number(leg.quantity) || 0), 0);
+        const openQty = consolidatedLegs.reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
+        const closeQty = trade.legs.filter((leg) => this.getLegSide(leg) === 'CLOSE')
+            .reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
 
         // Update status if all positions are closed
         if (closeQty >= openQty && trade.status !== 'Assigned') {
@@ -675,18 +731,18 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     // Pass 1: Absorb unmatched OASGN closing legs into stock assignment
     // trades for the same ticker so assignment data stays unified.
     {
-        const absorbed: AnyRecord[] = [];
-        const remaining: AnyRecord[] = [];
-        unmatchedClosingLegs.forEach((leg: AnyRecord) => {
+        const absorbed: ImportLeg[] = [];
+        const remaining: ImportLeg[] = [];
+        unmatchedClosingLegs.forEach((leg) => {
             if (!leg.isAssignment) {
                 remaining.push(leg);
                 return;
             }
             const ticker = (leg.tickerSymbol || '').toUpperCase();
-            const target = newTrades.find((t: AnyRecord) => {
+            const target = newTrades.find((t) => {
                 if ((t.ticker || '').toUpperCase() !== ticker) return false;
                 return (t.legs || []).some(
-                    (tl: AnyRecord) => tl.isAssignment && (tl.type || '').toUpperCase() === 'STOCK'
+                    (tl) => tl.isAssignment && (tl.type || '').toUpperCase() === 'STOCK'
                 );
             });
             if (target) {
@@ -698,7 +754,7 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
         });
         if (absorbed.length) {
             const absorbedQty = absorbed.reduce(
-                (s: number, l: AnyRecord) => s + Math.abs(Number(l.quantity) || 0), 0
+                (s, l) => s + Math.abs(Number(l.quantity) || 0), 0
             );
             stats.matchedClosingLegs += absorbedQty;
             stats.unmatchedClosingLegs = Math.max(0, stats.unmatchedClosingLegs - absorbedQty);
@@ -712,8 +768,8 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     // a newly created trade are almost certainly roll transactions.
     // Merge them into the new trade so the position shows as "Rolling".
     {
-        const remaining: AnyRecord[] = [];
-        unmatchedClosingLegs.forEach((leg: AnyRecord) => {
+        const remaining: ImportLeg[] = [];
+        unmatchedClosingLegs.forEach((leg) => {
             const ticker = (leg.tickerSymbol || '').toUpperCase();
             const legDate = leg.executionDate || '';
             const legType = (leg.type || '').toUpperCase();
@@ -721,9 +777,9 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
                 remaining.push(leg);
                 return;
             }
-            const target = newTrades.find((t: AnyRecord) => {
+            const target = newTrades.find((t) => {
                 if ((t.ticker || '').toUpperCase() !== ticker) return false;
-                return (t.legs || []).some((tl: AnyRecord) => {
+                return (t.legs || []).some((tl) => {
                     const tlType = (tl.type || '').toUpperCase();
                     const tlDate = tl.executionDate || '';
                     return this.getLegSide(tl) === 'OPEN'
@@ -750,30 +806,30 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     // Pass 3: Merge stock assignment trades with other same-ticker trades
     // created in this import (e.g. covered calls written on assigned stock).
     {
-        const tickerGroups = new Map<string, Array<{ trade: AnyRecord; idx: number }>>();
-        newTrades.forEach((trade: AnyRecord, idx: number) => {
+        const tickerGroups = new Map<string, Array<{ trade: ImportedTrade; idx: number }>>();
+        newTrades.forEach((trade, idx) => {
             const tk = (trade.ticker || '').toUpperCase();
             if (!tickerGroups.has(tk)) tickerGroups.set(tk, []);
             tickerGroups.get(tk)!.push({ trade, idx });
         });
 
         const toRemove = new Set<number>();
-        tickerGroups.forEach((entries: Array<{ trade: AnyRecord; idx: number }>) => {
+        tickerGroups.forEach((entries) => {
             if (entries.length < 2) return;
 
             // Find the anchor: stock assignment trade
-            const anchor = entries.find(({ trade }: { trade: AnyRecord }) =>
+            const anchor = entries.find(({ trade }) =>
                 (trade.legs || []).some(
-                    (l: AnyRecord) => l.isAssignment && (l.type || '').toUpperCase() === 'STOCK'
+                    (l) => l.isAssignment && (l.type || '').toUpperCase() === 'STOCK'
                 )
             );
             if (!anchor) return;
 
-            entries.forEach(({ trade, idx }: { trade: AnyRecord; idx: number }) => {
+            entries.forEach(({ trade, idx }) => {
                 if (trade === anchor.trade) return;
                 if (trade.importReview) return;
                 // Absorb legs into anchor trade
-                (trade.legs || []).forEach((leg: AnyRecord) => anchor.trade.legs.push(leg));
+                (trade.legs || []).forEach((leg) => anchor.trade.legs.push(leg));
                 toRemove.add(idx);
             });
 
@@ -785,13 +841,13 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
         });
 
         // Remove absorbed trades in reverse index order
-        [...toRemove].sort((a: number, b: number) => b - a).forEach((i: number) => newTrades.splice(i, 1));
+        [...toRemove].sort((a, b) => b - a).forEach((i) => newTrades.splice(i, 1));
     }
 
     // Handle unmatched closing legs - create one review trade per ticker
     if (unmatchedClosingLegs.length > 0) {
-        const byTicker = new Map<string, AnyRecord[]>();
-        unmatchedClosingLegs.forEach((leg: AnyRecord) => {
+        const byTicker = new Map<string, ImportLeg[]>();
+        unmatchedClosingLegs.forEach((leg) => {
             const tk = (leg.tickerSymbol || '').toUpperCase() || 'UNKNOWN';
             if (!byTicker.has(tk)) {
                 byTicker.set(tk, []);
@@ -799,13 +855,13 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
             byTicker.get(tk)!.push(leg);
         });
 
-        byTicker.forEach((legs: AnyRecord[], tk: string) => {
+        byTicker.forEach((legs, tk) => {
             const note = this.composeImportNotes(context, {
                 legCount: legs.length,
                 note: 'Review required: closing legs have no matching open position.'
             });
 
-            const sanitizedLegs = legs.map((leg: AnyRecord) => this.sanitizeImportedLeg(leg));
+            const sanitizedLegs = legs.map((leg) => this.sanitizeImportedLeg(leg));
             const reviewId = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 
             newTrades.push({
@@ -829,13 +885,13 @@ export function buildRobinhoodImportPayload(this: any, parsed: unknown, context:
     stats.totalTradesCreated = newTrades.length;
     stats.tradesUpdated = updates.size;
     stats.reviewLegs = newTrades
-        .filter((trade: AnyRecord) => trade.importReview)
-        .reduce((acc: number, trade: AnyRecord) => acc + ((trade.legs || []).length), 0);
+        .filter((trade) => trade.importReview)
+        .reduce((acc, trade) => acc + ((trade.legs || []).length), 0);
 
     return { newTrades, updates, stats, batchId, reviewTradeIds };
 }
 
-export function buildLegFromRobinhoodTransaction(this: any, transaction: AnyRecord) {
+export function buildLegFromRobinhoodTransaction(this: RobinhoodContext, transaction: ImportTransaction): ImportLeg | null {
     if (!transaction) {
         return null;
     }
@@ -847,7 +903,7 @@ export function buildLegFromRobinhoodTransaction(this: any, transaction: AnyReco
 
     const type = transaction.optionType || (transaction.category === 'STOCK' ? 'STOCK' : 'UNKNOWN');
 
-    const leg: Record<string, unknown> = {
+    const leg: ImportLeg = {
         id: transaction.externalId ? `EXT-${transaction.externalId}` : `LEG-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
         orderType: this.normalizeLegOrderType(transaction.orderType),
         type,
@@ -878,33 +934,32 @@ export function buildLegFromRobinhoodTransaction(this: any, transaction: AnyReco
     return leg;
 }
 
-export function applyRobinhoodImportResult(this: any, importResult: AnyRecord, context: AnyRecord = {}) {
+export function applyRobinhoodImportResult(this: RobinhoodContext, importResult: ImportResult, context: ImportContext = {}) {
     if (!importResult) {
         return;
     }
 
-    const stats = (importResult.stats as Record<string, unknown>) || {};
-    const batchId = importResult.batchId || context.batchId || null;
+    const stats: Partial<ImportStats> = importResult.stats || {};
     const reviewTradeIds = Array.isArray(importResult.reviewTradeIds)
-        ? importResult.reviewTradeIds.slice() as string[]
+        ? importResult.reviewTradeIds.slice()
         : [];
 
     let created = 0;
     let updated = 0;
 
     if (importResult.updates instanceof Map) {
-        importResult.updates.forEach((legs: AnyRecord[], tradeId: string) => {
+        importResult.updates.forEach((legs, tradeId) => {
             if (!Array.isArray(legs) || legs.length === 0) {
                 return;
             }
 
-            const index = this.trades.findIndex((trade: AnyRecord) => trade.id === tradeId);
+            const index = this.trades.findIndex((trade) => trade.id === tradeId);
             if (index === -1) {
                 return;
             }
 
             const existing = this.trades[index];
-            const mergedLegs = [...existing.legs, ...legs.map((leg: AnyRecord) => ({ ...leg }))];
+            const mergedLegs = [...existing.legs, ...legs.map((leg) => ({ ...leg }))];
             const note = this.composeImportNotes(context, {
                 legCount: legs.length,
                 note: `Existing trade updated from ${context.sourceLabel || 'Robinhood'} CSV import.`
@@ -922,7 +977,7 @@ export function applyRobinhoodImportResult(this: any, importResult: AnyRecord, c
     }
 
     if (Array.isArray(importResult.newTrades)) {
-        importResult.newTrades.forEach((tradeData: AnyRecord) => {
+        importResult.newTrades.forEach((tradeData) => {
             if (!tradeData || !Array.isArray(tradeData.legs) || tradeData.legs.length === 0) {
                 return;
             }
@@ -971,12 +1026,5 @@ export function applyRobinhoodImportResult(this: any, importResult: AnyRecord, c
         });
     }
 
-    this.renderImportSummary({
-        fileName,
-        batchId,
-        stats,
-        reviewTradeIds,
-        created,
-        updated
-    });
+    this.renderImportSummary();
 }

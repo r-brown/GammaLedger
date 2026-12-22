@@ -1,12 +1,22 @@
 // src/imports/log.js — Wave 7: Import log rendering.
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { ImportLogEntry, ImportSummary } from '@types-gl'
+import type { formatNumber } from '@utils/formatting'
 
-export function appendImportLog(this: any, entry: Record<string, unknown> = {}) {
-    const timestamp = entry.timestamp instanceof Date ? entry.timestamp as Date : new Date();
-    const type = (entry.type as string) || 'info';
-    const message = (entry.message as string) || '';
+interface ImportLogContext {
+    importLog: ImportLogEntry[]
+    importSummary: ImportSummary | null
+    renderImportLog(): void
+    countImportReviewTrades(batchId?: string | null): number
+    escapeHTML(value: unknown): string
+    formatNumber: typeof formatNumber
+}
+
+export function appendImportLog(this: ImportLogContext, entry: Partial<ImportLogEntry> = {}) {
+    const timestamp = entry.timestamp instanceof Date ? entry.timestamp : new Date();
+    const type = entry.type || 'info';
+    const message = entry.message || '';
     if (!message) {
         return;
     }
@@ -15,7 +25,7 @@ export function appendImportLog(this: any, entry: Record<string, unknown> = {}) 
     this.renderImportLog();
 }
 
-export function renderImportLog(this: any) {
+export function renderImportLog(this: ImportLogContext) {
     const container = document.getElementById('import-log');
     if (!container) {
         return;
@@ -31,14 +41,14 @@ export function renderImportLog(this: any) {
         timeStyle: 'short'
     });
 
-    container.innerHTML = this.importLog.map((entry: AnyRecord) => {
+    container.innerHTML = this.importLog.map((entry) => {
         const timeLabel = formatter.format(entry.timestamp);
         const statusLabel = entry.type === 'error' ? 'Error' : entry.type === 'success' ? 'Success' : 'Info';
         return `<div class="import-log__entry"><strong>${statusLabel} · ${timeLabel}</strong><span>${this.escapeHTML(entry.message)}</span></div>`;
     }).join('');
 }
 
-export function renderImportSummary(this: any) {
+export function renderImportSummary(this: ImportLogContext) {
     const container = document.getElementById('import-summary');
     if (!container) {
         return;
