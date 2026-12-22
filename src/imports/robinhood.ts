@@ -1,7 +1,7 @@
 // src/imports/robinhood.js — Wave 7: Robinhood CSV import parser.
 // Uses the .call(this, …) delegation pattern.
 
-import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportTransaction, OrderType, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
+import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, OrderType, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
 
 /** One CSV row, as text. */
 export interface RobinhoodRow {
@@ -54,7 +54,9 @@ interface RobinhoodContext {
     saveToStorage(): void
     markUnsavedChanges(): void
     updateDashboard(): void
+    updateImportSummary(details: ImportSummaryDetails): void
     renderImportSummary(): void
+    refreshImportMergeList(): void
     appendImportLog(entry: Partial<ImportLogEntry>): void
     showNotification(message: string, type?: ToastVariant): void
     hideLoadingIndicator(): void
@@ -623,6 +625,7 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
             status,
             notes: note,
             legs: sanitizedLegs,
+            importBatchId: batchId,
             importReview: consolidatedLegs.length > 4
         };
 
@@ -1026,5 +1029,7 @@ export function applyRobinhoodImportResult(this: RobinhoodContext, importResult:
         });
     }
 
+    this.updateImportSummary({ fileName, batchId: importResult.batchId || context.batchId, stats, reviewTradeIds });
     this.renderImportSummary();
+    this.refreshImportMergeList();
 }
