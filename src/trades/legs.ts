@@ -1,6 +1,7 @@
 // src/trades/legs.ts — Wave 3: Leg normalisation and analysis helpers.
 // All functions use the `.call(this, …)` delegation pattern.
 
+import type { OpenLot } from '@calculations/lots'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { LegSummary } from '@types-gl/leg-summary'
 import type { LegLifecycleResult } from '@types-gl/lifecycle'
@@ -78,7 +79,8 @@ interface LegsContext {
     getTradeWheelCoverage(trade: Record<string, unknown>): string
     getTradeOpenStockShares(trade: Record<string, unknown>): number
     getNetOpenLongCallContracts(trade: Record<string, unknown>): number
-    computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; assignmentCostBasis: number; effectiveCostBasis: number }
+    computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
+    summarizeLegRealization(trade: Record<string, unknown>): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
     assessRisk(trade: Record<string, unknown>, summary: LegSummary): { maxRiskValue: number; maxRiskLabel: string; unlimited: boolean }
     getStrategyDisplayName(name: string): string
     derivePrimaryStrike(summary: LegSummary): number | null
@@ -584,30 +586,12 @@ export function summarizeLegs(
     return summary;
 }
 
+/** True while an option contract is open: not closed, assigned, called away or expired. */
 export function hasNetOpenOptionLegs(
     this: LegsContext,
     trade: Record<string, unknown> = {}
 ): boolean {
-    const legs = Array.isArray(trade?.legs) ? trade.legs as unknown[] : [];
-    if (!legs.length) return false;
-
-    const summary = this.summarizeLegs(legs);
-    const normalizedLegs = Array.isArray(summary?.legs) ? summary.legs : [];
-    if (!normalizedLegs.length) return false;
-
-    const optionNet = new Map<string, number>();
-    normalizedLegs.forEach((leg) => {
-        if (!leg || !['CALL', 'PUT'].includes((leg.type || '').toUpperCase())) return;
-        const quantity = Math.abs(Number(leg.quantity) || 0);
-        if (!quantity) return;
-        const key = `${leg.type}|${leg.strike ?? ''}|${leg.expirationDate ?? ''}`;
-        const side = this.getLegSide(leg as unknown as Record<string, unknown>);
-        if (side === 'OPEN') optionNet.set(key, (optionNet.get(key) || 0) + quantity);
-        else if (side === 'CLOSE') optionNet.set(key, (optionNet.get(key) || 0) - quantity);
-    });
-
-    if (!optionNet.size) return false;
-    return Array.from(optionNet.values()).some(count => count > 0);
+    return this.summarizeLegRealization(trade).hasOpenGroups;
 }
 
 export function hasNonExpiredOpenShortOptions(
@@ -677,54 +661,18 @@ export function getNetOpenOptionContracts(
 export function getNetOpenShortCalls(
     this: LegsContext,
     legs: unknown[] = []
-): { contracts: number; details: Array<{ strike: unknown; expiration: string; contracts: number }> } {
-    const normalizedLegs = Array.isArray(legs) ? legs as Record<string, unknown>[] : [];
-    if (!normalizedLegs.length) return { contracts: 0, details: [] };
-
-    const now = this.currentDate instanceof Date ? this.currentDate : new Date();
-    const shortCallNet = new Map<string, { net: number; strike: unknown; expiration: string }>();
-
-    normalizedLegs.forEach((leg) => {
-        const type = ((leg.type as string) || (leg.optionType as string) || '').toString().trim().toUpperCase();
-        if (type !== 'CALL') return;
-        const quantity = Math.abs(Number(leg.quantity) || 0);
-        if (!quantity) return;
-        const action = this.getLegAction(leg);
-        const side = this.getLegSide(leg);
-        const strike = leg.strike ?? '';
-        const expiration = (leg.expirationDate as string) ?? '';
-        const key = `${strike}|${expiration}`;
-
-        if (action === 'SELL' && (side === 'OPEN' || side === 'ROLL')) {
-            if (!shortCallNet.has(key)) shortCallNet.set(key, { net: 0, strike, expiration });
-            shortCallNet.get(key)!.net += quantity;
-        } else if (action === 'BUY' && side === 'CLOSE') {
-            if (!shortCallNet.has(key)) shortCallNet.set(key, { net: 0, strike, expiration });
-            shortCallNet.get(key)!.net -= quantity;
-        } else if (action === 'SELL' && side === 'CLOSE') {
-            if (!shortCallNet.has(key)) shortCallNet.set(key, { net: 0, strike, expiration });
-            shortCallNet.get(key)!.net -= quantity;
-        }
-    });
-
-    const openPositions: Array<{ strike: unknown; expiration: string; contracts: number }> = [];
-    let totalContracts = 0;
-
-    shortCallNet.forEach((data) => {
-        if (data.net <= 0) return;
-        if (data.expiration) {
-            const expDate = this.parseDateValue(data.expiration);
-            if (expDate) {
-                const expWithMarketClose = new Date(expDate);
-                expWithMarketClose.setUTCHours(21, 0, 0, 0);
-                if (expWithMarketClose < (now as Date)) return;
-            }
-        }
-        totalContracts += data.net;
-        openPositions.push({ strike: data.strike, expiration: data.expiration, contracts: data.net });
-    });
-
-    return { contracts: totalContracts, details: openPositions };
+): { contracts: number; details: Array<{ strike: number; expiration: string; contracts: number }> } {
+    const open = new Map<string, { strike: number; expiration: string; contracts: number }>();
+    for (const lot of this.summarizeLegRealization({ legs }).openLots) {
+        if (lot.type !== 'CALL' || lot.side !== 'short') continue;
+        const strike = Number(lot.key.split('|')[1]);
+        const id = `${strike}|${lot.expiration}`;
+        const entry = open.get(id) ?? { strike, expiration: lot.expiration, contracts: 0 };
+        entry.contracts += lot.quantity;
+        open.set(id, entry);
+    }
+    const details = [...open.values()];
+    return { contracts: details.reduce((sum, entry) => sum + entry.contracts, 0), details };
 }
 
 export function buildLegLifecycleKey(
@@ -1293,6 +1241,18 @@ export function enrichTradeData(
         enriched.lifecycleStatus = 'awaiting_coverage';
     }
 
+    // The status decides what is realized, so it is settled before anything is valued.
+    const manualStatus = this.normalizeTradeStatusInput(trade.statusOverride);
+    if (manualStatus) {
+        enriched.statusOverride = manualStatus;
+        enriched.status = manualStatus;
+    } else {
+        if ('statusOverride' in enriched) {
+            delete enriched.statusOverride;
+        }
+        enriched.status = lifecycle.status;
+    }
+
     const heldStockShares = this.getTradeOpenStockShares(enriched);
     const heldLongCallContracts = this.isPmccTrade(enriched)
         ? this.getNetOpenLongCallContracts(enriched)
@@ -1322,38 +1282,40 @@ export function enrichTradeData(
             resolvedPrice = snapshotPrice;
             priceSource = 'snapshot';
         }
-        if ((!Number.isFinite(resolvedPrice) || resolvedPrice <= 0)
-            && cb.shares > 0 && Number.isFinite(cb.assignmentCostBasis) && cb.assignmentCostBasis > 0) {
-            resolvedPrice = cb.assignmentCostBasis / cb.shares;
+        const shareCost = cb.assignmentCostBasis - cb.longCallCost;
+        if ((!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) && cb.heldShares > 0 && shareCost > 0) {
+            resolvedPrice = shareCost / cb.heldShares;
             priceSource = 'fallback-strike';
             if (!this._wheelPriceFallbackWarned) {
-                console.warn('[GammaLedger] No market price for wheel/PMCC position(s); falling back to entry strike for unrealized P&L. Set Finnhub API key in Settings for live quotes.');
+                console.warn('[GammaLedger] No market price for wheel position(s); falling back to entry strike for unrealized P&L. Set Finnhub API key in Settings for live quotes.');
                 this._wheelPriceFallbackWarned = true;
             }
         }
 
-        if (Number.isFinite(resolvedPrice) && resolvedPrice > 0 && cb.shares > 0 && Number.isFinite(cb.effectiveCostBasis as number)) {
-            const marketValue = resolvedPrice * cb.shares;
-            const unrealizedPL = marketValue - (cb.effectiveCostBasis as number);
-            enriched.marketValue = Number(marketValue.toFixed(2));
-            enriched.unrealizedPL = Number(unrealizedPL.toFixed(2));
-            enriched.marketPriceSource = priceSource;
-            enriched.pl = enriched.unrealizedPL;
-            enriched.roi = calculateBasisROI(unrealizedPL, cb.effectiveCostBasis as number);
-        } else {
-            enriched.marketValue = null;
-            enriched.unrealizedPL = null;
-            enriched.marketPriceSource = null;
-            if (enriched.lifecycleStatus === 'awaiting_coverage') {
-                enriched.pl = 0;
-                enriched.roi = 0;
+        // Shares at the market price, a PMCC's long calls at cost: the share price says nothing
+        // about what an option is worth. Portfolio totals use the option quote when there is one.
+        const priced = cb.heldShares === 0 || (Number.isFinite(resolvedPrice) && resolvedPrice > 0);
+        enriched.longCallCarryingValue = cb.longCallCost > 0 ? Number(cb.longCallCost.toFixed(2)) : null;
+        enriched.marketValue = null;
+        enriched.marketPriceSource = null;
+        enriched.unrealizedPL = null;
+        if (priced) {
+            const shareValue = cb.heldShares > 0 ? resolvedPrice * cb.heldShares : 0;
+            const unrealizedPL = shareValue + cb.longCallCost - cb.effectiveCostBasis;
+            if (cb.heldShares > 0) {
+                enriched.marketValue = Number(shareValue.toFixed(2));
+                enriched.marketPriceSource = priceSource;
             }
+            enriched.unrealizedPL = Number(unrealizedPL.toFixed(2));
+            enriched.pl = Number((unrealizedPL + this.summarizeLegRealization(enriched).realizedStock).toFixed(2));
+            enriched.roi = calculateBasisROI(enriched.pl as number, cb.effectiveCostBasis);
         }
     } else {
         enriched.shares = null;
         enriched.effectiveCostBasis = null;
         enriched.marketValue = null;
         enriched.unrealizedPL = null;
+        enriched.longCallCarryingValue = null;
     }
 
     if (typeof lifecycle.openContractsOverride === 'number') {
@@ -1372,17 +1334,6 @@ export function enrichTradeData(
     enriched.partialClose = Boolean(lifecycle.meta?.hasCloseActivity && lifecycle.meta?.unmatchedExposure > 0);
     enriched.rolledForward = Boolean(lifecycle.meta?.hasRollLegs);
     enriched.autoExpired = lifecycle.status === 'Expired' && Boolean(lifecycle.meta?.expirationPassed);
-
-    const manualStatus = this.normalizeTradeStatusInput(trade.statusOverride);
-    if (manualStatus) {
-        enriched.statusOverride = manualStatus;
-        enriched.status = manualStatus;
-    } else {
-        if ('statusOverride' in enriched) {
-            delete enriched.statusOverride;
-        }
-        enriched.status = lifecycle.status;
-    }
 
     enriched.daysHeld = this.calculateDaysHeld(enriched);
     enriched.dte = this.calculateDTE(enriched.expirationDate as string, enriched);

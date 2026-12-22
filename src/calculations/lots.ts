@@ -169,3 +169,25 @@ export function matchLots(
     const results = [...byKey].map(([key, group]) => matchKey(group, endings.filter(ending => ending.key === key), opts))
     return { realized: results.flatMap(result => result.realized), open: results.flatMap(result => result.open) }
 }
+
+/**
+ * Opening legs reduced to the contracts still open, newest first, because the oldest are the
+ * first to be closed or assigned. Legs with nothing left are dropped; the order is kept.
+ */
+export function limitToOpenLots<T extends { orderType?: string | null; quantity: number }>(
+    legs: T[],
+    lots: OpenLot[],
+    keyOf: (leg: T) => string
+): T[] {
+    const left = new Map<string, number>()
+    for (const lot of lots) {
+        const id = `${lot.key}|${lot.side}`
+        left.set(id, (left.get(id) ?? 0) + lot.quantity)
+    }
+    return [...legs].reverse().map(leg => {
+        const id = `${keyOf(leg)}|${leg.orderType === 'BTO' ? 'long' : 'short'}`
+        const quantity = Math.min(Math.abs(Number(leg.quantity) || 0), left.get(id) ?? 0)
+        left.set(id, (left.get(id) ?? 0) - quantity)
+        return { ...leg, quantity }
+    }).reverse().filter(leg => leg.quantity > EPSILON)
+}

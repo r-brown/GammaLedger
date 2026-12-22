@@ -139,9 +139,12 @@ export function summarizeLegRealization(
     }
 
     const closedOn = day(trade.closedDate) || day(trade.openedDate)
+    // An assigned option whose shares are kept in another trade is finished as well.
+    const finished = this.isClosedStatus(trade.status)
+        || (!shares.length && String(trade.status ?? '').trim().toLowerCase() === 'assigned')
     const { realized, open } = matchLots([...options, ...shares], endings, {
         now: this.currentDate,
-        closedOn: this.isClosedStatus(trade.status) ? closedOn : undefined
+        closedOn: finished ? closedOn : undefined
     })
 
     const lastFill = [...options, ...shares].reduce((last, fill) => (fill.date > last ? fill.date : last), '')

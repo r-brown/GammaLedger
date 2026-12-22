@@ -68,9 +68,9 @@ describe('untidy records', () => {
         fill('BTC', 1, 2, '2026-12-07'), fill('BTC', 1, 1, '2026-12-09')
     ]
 
-    test('the order of the records does not matter', () => {
+    test('the order of the records does not matter', async () => {
         const expected = run(fills)
-        fc.assert(fc.property(fc.shuffledSubarray(fills, { minLength: fills.length }), shuffled => {
+        await fc.assert(fc.property(fc.shuffledSubarray(fills, { minLength: fills.length }), shuffled => {
             expect(run(shuffled)).toEqual(expected)
         }))
     })
@@ -116,7 +116,7 @@ describe('untidy records', () => {
     })
 })
 
-test('no cash is lost or invented, for random fills', () => {
+test('no cash is lost or invented, for random fills', async () => {
     const random = fc.record({
         order: fc.constantFrom<Order>('BTO', 'STO', 'BTC', 'STC'),
         quantity: fc.integer({ min: 1, max: 9 }),
@@ -125,7 +125,7 @@ test('no cash is lost or invented, for random fills', () => {
         date: fc.integer({ min: 1, max: 21 }).map(day => `2026-12-${String(day).padStart(2, '0')}`),
         contract: fc.constantFrom(['A', '2026-12-11'], ['B', '2027-01-15'], ['C', '2027-02-19'])
     })
-    fc.assert(fc.property(fc.array(random, { maxLength: 12 }), items => {
+    await fc.assert(fc.property(fc.array(random, { maxLength: 12 }), items => {
         const fills = items.map(i => fill(i.order, i.quantity, i.cents / 100, i.date, { fees: i.fees / 100, key: i.contract[0], expiration: i.contract[1] }))
         const { realized, open } = run(fills, [{ key: 'B', side: 'short', quantity: 2, date: '2026-12-20', kind: 'assigned' }])
         return Math.abs(total(realized) + total(open) - total(fills)) < 0.01

@@ -39,7 +39,7 @@ describe('max loss at expiration', () => {
         ]), 200)).toBe('unlimited')
     })
 
-    test('matches trying share prices one by one, for random positions', () => {
+    test('matches trying share prices one by one, for random positions', async () => {
         const option = fc.record({
             orderType: fc.constantFrom('BTO' as const, 'STO' as const),
             type: fc.constantFrom('CALL' as const, 'PUT' as const),
@@ -53,7 +53,7 @@ describe('max loss at expiration', () => {
             quantity: fc.integer({ min: 1, max: 500 }),
             price: fc.integer({ min: 100, max: 20000 }).map(cents => cents / 100)
         })
-        fc.assert(fc.property(fc.array(option, { minLength: 1, maxLength: 5 }), fc.option(stock), (options, held) => {
+        await fc.assert(fc.property(fc.array(option, { minLength: 1, maxLength: 5 }), fc.option(stock), (options, held) => {
             const legs = options.map(o => leg(o.orderType, o.type, o.strike, o.price, o.quantity, undefined, undefined, { multiplier: o.multiplier }))
             if (held) legs.push(leg(held.orderType, 'STOCK', null, held.price, held.quantity))
             const expected = bruteForceMaxLoss(legs)

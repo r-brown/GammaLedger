@@ -9,7 +9,7 @@ import { blackScholesGreeks } from '@calculations/black-scholes.js'
 import type { Stats } from '@types-gl/stats'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { CachedQuoteEntry } from '@types-gl/integrations'
-import { matchAssignedPuts } from '@trades/assignment'
+import { matchAssignedPuts, matchCalledAwayCalls } from '@trades/assignment'
 
 type TradeRecord = Record<string, unknown>
 
@@ -68,18 +68,19 @@ export function tradeToNetLegInputs(this: PortfolioGreeksContext, trade: TradeRe
     if (!rawLegs.length) return []
     const summary = this.summarizeLegs(rawLegs)
     const keyOf = (leg: NormalizedLeg) => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>)
-    // An assigned put no longer exists (its shares are a STOCK leg): close it
-    // out so it carries no delta, theta or vega. Assignment leaves no BTC leg.
+    // An assigned put or a called-away call no longer exists (its shares are a STOCK leg):
+    // close it out so it carries no delta, theta or vega. Assignment leaves no BTC leg.
     const assignmentCloses: NetLegInput[] = []
-    matchAssignedPuts(summary.legs, keyOf).forEach((contracts, key) => {
-        const put = summary.legs.find(leg => keyOf(leg) === key)
-        if (!put) return
+    const ended = [...matchAssignedPuts(summary.legs, keyOf), ...matchCalledAwayCalls(summary.legs, keyOf).contracts]
+    ended.forEach(([key, contracts]) => {
+        const option = summary.legs.find(leg => keyOf(leg) === key)
+        if (!option) return
         assignmentCloses.push({
-            type: put.type,
-            strike: put.strike,
-            expirationDate: put.expirationDate || '',
+            type: option.type,
+            strike: option.strike,
+            expirationDate: option.expirationDate || '',
             quantity: contracts,
-            multiplier: put.multiplier,
+            multiplier: option.multiplier,
             action: 'BUY',
             side: 'CLOSE',
             premium: 0

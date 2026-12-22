@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { APP_CONFIG } from '@core/config'
 import { SchwabQuoteCacheSchema, SchwabSettingsSchema, SchwabVaultEnvelopeSchema, SchwabVaultPayloadSchema } from '@core/schema'
 import { safeLocalStorage, safeSessionStorage } from '@core/storage'
+import { limitToOpenLots, type OpenLot } from '@calculations/lots'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { SchwabOptionQuote, SchwabState, SchwabTradeQuote, SchwabVaultPayload } from '@types-gl/integrations'
 
@@ -49,7 +50,7 @@ interface SchwabContext {
     currentDate: Date
     safeLocalStorage: typeof safeLocalStorage
     summarizeLegs(legs: unknown[]): { activeOpenLegs: NormalizedLeg[] }
-    summarizeLegRealization(trade: TradeRecord): { openCashFlow: number; openGroupKeys: Set<string> }
+    summarizeLegRealization(trade: TradeRecord): { openCashFlow: number; openLots: OpenLot[] }
     buildLegLifecycleKey(leg: TradeRecord): string
     getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
     isActiveStatus(status: unknown): boolean
@@ -581,10 +582,11 @@ async function refreshTradeQuote(this: SchwabContext, trade: TradeRecord, allowP
     if (!ticker || !tradeId) return
     const summary = this.summarizeLegs(Array.isArray(trade.legs) ? trade.legs : [])
     const realization = this.summarizeLegRealization(trade)
-    const activeLegs = summary.activeOpenLegs
-        .filter(leg => (leg.type === 'CALL' || leg.type === 'PUT')
-            && Number(leg.strike) > 0 && Boolean(leg.expirationDate)
-            && realization.openGroupKeys.has(this.buildLegLifecycleKey(leg as unknown as TradeRecord)))
+    const activeLegs = limitToOpenLots(
+        summary.activeOpenLegs.filter(leg => (leg.type === 'CALL' || leg.type === 'PUT')
+            && Number(leg.strike) > 0 && Boolean(leg.expirationDate)),
+        realization.openLots,
+        leg => this.buildLegLifecycleKey(leg as unknown as TradeRecord))
     if (!activeLegs.length) {
         this.schwab.tradeQuoteCache.delete(quoteKey)
         return

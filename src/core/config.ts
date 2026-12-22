@@ -263,6 +263,7 @@ export const RUNTIME_TRADE_FIELDS: ReadonlySet<string> = new Set([
     'marketValue',
     'unrealizedPL',
     'marketPriceSource',
+    'longCallCarryingValue',
     'unpricedShareLegs',
     'assumedShareLegs'
 ]);

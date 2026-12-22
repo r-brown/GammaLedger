@@ -1044,7 +1044,7 @@ class GammaLedger {
      * Returns shares, assignmentCostBasis, and effectiveCostBasis (cost basis after
      * subtracting net option premium collected). Used to compute unrealized P&L.
      */
-    computeWheelEffectiveCostBasis(trade = {}) { return positionsModule.computeWheelEffectiveCostBasis.call(this, trade); }
+    computeWheelEffectiveCostBasis(trade = {}) { return wheelModule.computeWheelEffectiveCostBasis.call(this, trade); }
 
     calculateOptionPremium(trade = {}) { return positionsModule.calculateOptionPremium.call(this, trade); }
 

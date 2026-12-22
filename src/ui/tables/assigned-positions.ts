@@ -63,6 +63,20 @@ interface AssignedPositionsContext extends PositionDetailPanelContext {
   startQuoteAutoRefreshIfNeeded(): void
   refreshAssignedPositionsQuotes(opts: { force?: boolean; immediate?: boolean; prime?: boolean }): void
   updateAssignedPositionMetrics(entry: Record<string, unknown>, quote: Record<string, unknown>): void
+  schwab?: { tradeQuoteCache?: ReadonlyMap<string, { marketValue?: number | null }> }
+  getSchwabTradeQuoteKey(trade: TradeRecord): string
+}
+
+/**
+ * Market value of a held position: shares at the market price, a PMCC at its option quote.
+ * Null for a PMCC without one, because the share price does not value its long call.
+ */
+export function heldPositionValue(
+    entry: { positionType: unknown; shares: number },
+    sharePrice: number,
+    optionValue: number | null
+): number | null {
+    return entry.positionType === 'pmcc' ? optionValue : sharePrice * entry.shares;
 }
 
 // Builds rowData with an optional synthetic detail row inserted after the expanded entry.
@@ -289,6 +303,7 @@ function ensureAssignedQuoteEntry(
     const created: Record<string, unknown> = {
         trade: entry.trade,
         shares: entry.shares,
+        positionType: entry.positionType,
         effectiveCostBasis: entry.effectiveCostBasis,
         key: quoteKey
     };
@@ -652,9 +667,9 @@ export function updateAssignedPositionMetrics(
         return;
     }
 
-    const marketValue = currentPrice * shares;
-    const unrealizedGL = marketValue - effectiveCostBasis;
-    const unrealizedGLPercent = effectiveCostBasis !== 0 ? (unrealizedGL / effectiveCostBasis) * 100 : 0;
+    const optionQuote = this.schwab?.tradeQuoteCache?.get(this.getSchwabTradeQuoteKey(entry.trade as TradeRecord))?.marketValue;
+    const marketValue = heldPositionValue(
+        { positionType: entry.positionType, shares }, currentPrice, typeof optionQuote === 'number' ? optionQuote : null);
 
     const currentPriceCell = entry.currentPriceCell as HTMLElement | undefined;
     if (currentPriceCell) {
@@ -689,11 +704,16 @@ export function updateAssignedPositionMetrics(
 
     const marketValueCell = entry.marketValueCell as HTMLElement | undefined;
     if (marketValueCell) {
-        marketValueCell.textContent = this.formatCurrency(marketValue);
+        marketValueCell.textContent = marketValue === null ? 'No option quote' : this.formatCurrency(marketValue);
     }
 
     const unrealizedGLCell = entry.unrealizedGLCell as HTMLElement | undefined;
-    if (unrealizedGLCell) {
+    if (unrealizedGLCell && marketValue === null) {
+        unrealizedGLCell.textContent = '—';
+        unrealizedGLCell.classList.remove('pl-positive', 'pl-negative', 'pl-neutral');
+    } else if (unrealizedGLCell && marketValue !== null) {
+        const unrealizedGL = marketValue - effectiveCostBasis;
+        const unrealizedGLPercent = effectiveCostBasis !== 0 ? (unrealizedGL / effectiveCostBasis) * 100 : 0;
         unrealizedGLCell.innerHTML = '';
 
         const absValueEl = document.createElement('span');

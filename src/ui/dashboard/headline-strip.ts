@@ -27,7 +27,7 @@ export function renderHeadlineStrip(this: HeadlineContext, stats: Stats): void {
     const unquoted = coverage.total - coverage.marked
     const isEstimate = unquoted > 0
     const totalNote = isEstimate
-        ? `incl. ${money(stats.unrealizedPL, true)} unrealized: ${unquoted} of ${coverage.total} open positions at full credit, not marked to market`
+        ? `incl. ${money(stats.unrealizedPL, true)} unrealized: ${unquoted} of ${coverage.total} open positions have no quote and are not marked to market`
         : 'all open positions marked to market'
     const greeks = computePortfolioGreeks.call(this, stats)
     const theta = greeks ? greeks.thetaPerDay : null
