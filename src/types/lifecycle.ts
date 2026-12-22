@@ -31,7 +31,6 @@ export interface LifecycleMeta {
   hasAssignmentEvent: boolean
 
   /** True if an expiration event was found. */
-  hasExpirationEvent: boolean
 
   /** True if total bought stock > total sold stock across all STOCK legs. */
   hasOpenStockPosition: boolean

@@ -24,3 +24,11 @@ test('percentiles are ordered; nothing to resample gives no projection', () => {
     expect(generateMonteCarloProjection([])).toBeNull()
     expect(generateMonteCarloProjection([Number.NaN])).toBeNull()
 })
+
+test('worked example: one possible return, and a loss of everything stops at 5% left', () => {
+    expect(generateMonteCarloProjection([0.1], { periods: 2, simulations: 3 })!.percentiles.p50).toEqual([1.1, 1.21])
+    expect(generateMonteCarloProjection([-3], { periods: 1, simulations: 3 })!.percentiles.p10).toEqual([0.05])
+    // Half of two accounts doubles, half stays: the median lies between.
+    const draws = [0, 0.9][Symbol.iterator]()
+    expect(generateMonteCarloProjection([0, 1], { periods: 1, simulations: 2, random: () => draws.next().value! })!.percentiles.p50).toEqual([1.5])
+})

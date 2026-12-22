@@ -60,7 +60,6 @@ interface LegsContext {
     deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
     deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
     getTradeType(trade: Record<string, unknown>): string
-    inferTradeDirection(trade: Record<string, unknown>): string
     hasNetOpenOptionLegs(trade: Record<string, unknown>): boolean
     hasNonExpiredOpenShortOptions(trade: Record<string, unknown>): boolean
     getNetOpenOptionContracts(legs: unknown[]): number
@@ -99,7 +98,7 @@ interface LegsContext {
     getCachedQuote?: (ticker: string) => { value?: { price?: number } } | null
     schwab?: { quoteCache?: Map<string, { price?: number }> }
     // Properties
-    currentDate: Date | unknown
+    currentDate: Date
     _wheelPriceFallbackWarned?: boolean
 }
 
@@ -129,37 +128,15 @@ export function mapOrderTypeToActionSide(
     this: LegsContext,
     orderType: unknown
 ): { action: string; side: string } {
-    switch (this.normalizeLegOrderType(orderType)) {
-        case 'BTO':
-            return { action: 'BUY', side: 'OPEN' };
-        case 'STO':
-            return { action: 'SELL', side: 'OPEN' };
-        case 'BTC':
-            return { action: 'BUY', side: 'CLOSE' };
-        case 'STC':
-            return { action: 'SELL', side: 'CLOSE' };
-        default:
-            return { action: 'BUY', side: 'OPEN' };
-    }
+    const order = this.normalizeLegOrderType(orderType);
+    return { action: order.startsWith('S') ? 'SELL' : 'BUY', side: order.endsWith('C') ? 'CLOSE' : 'OPEN' };
 }
 
 export function getLegOrderDescriptor(
     this: LegsContext,
     leg: Record<string, unknown> = {}
 ): { action: string; side: string } {
-    const rawOrderType = (leg?.orderType as string) || (leg?.tradeType as string) || (leg?.order as string);
-    if (rawOrderType) {
-        return this.mapOrderTypeToActionSide(this.normalizeLegOrderType(rawOrderType));
-    }
-
-    const normalizedAction = this.normalizeLegAction(leg?.action);
-    const normalizedSide = this.normalizeLegSide(leg?.side);
-    if (normalizedAction || normalizedSide) {
-        return this.mapOrderTypeToActionSide(
-            this.deriveOrderTypeFromActionSide(normalizedAction || 'BUY', normalizedSide || 'OPEN')
-        );
-    }
-    return { action: 'BUY', side: 'OPEN' };
+    return this.mapOrderTypeToActionSide(this.getNormalizedLegOrderType(leg));
 }
 
 export function getLegAction(
@@ -176,21 +153,15 @@ export function getLegSide(
     return this.getLegOrderDescriptor(leg).side;
 }
 
+/** A roll keeps the direction of what it opens. */
 export function deriveOrderTypeFromActionSide(
     this: LegsContext,
     action: unknown,
     side: unknown
 ): string {
-    const normalizedAction = this.normalizeLegAction(action);
-    const normalizedSide = this.normalizeLegSide(side);
-    if (normalizedSide === 'ROLL') {
-        return normalizedAction === 'SELL' ? 'STO' : 'BTO';
-    }
-    if (normalizedAction === 'BUY' && normalizedSide === 'OPEN') return 'BTO';
-    if (normalizedAction === 'SELL' && normalizedSide === 'OPEN') return 'STO';
-    if (normalizedAction === 'BUY' && normalizedSide === 'CLOSE') return 'BTC';
-    if (normalizedAction === 'SELL' && normalizedSide === 'CLOSE') return 'STC';
-    return 'BTO';
+    const sells = this.normalizeLegAction(action) === 'SELL';
+    if (this.normalizeLegSide(side) === 'CLOSE') return sells ? 'STC' : 'BTC';
+    return sells ? 'STO' : 'BTO';
 }
 
 export function normalizeLegAction(action: unknown): string {
@@ -204,10 +175,7 @@ export function normalizeLegAction(action: unknown): string {
 export function normalizeLegSide(side: unknown): string {
     const value = ((side as string) || '').toString().trim().toUpperCase();
     if (value.startsWith('ROL')) return 'ROLL';
-    if (['CALL', 'PUT', 'STOCK'].includes(value)) return 'CLOSE';
-    if (['CASH', 'FUTURE', 'ETF', 'SHARES', 'STK'].includes(value)) return 'STOCK';
-    if (['BTO', 'STO'].includes(value)) return 'OPEN';
-    if (['BTC', 'STC'].includes(value)) return 'CLOSE';
+    if (value.startsWith('CLOS') || ['BTC', 'STC'].includes(value)) return 'CLOSE';
     return 'OPEN';
 }
 
@@ -243,19 +211,13 @@ export function normalizeLeg(
     const parsedLeg = NormalizedLegInputSchema.parse(leg || {});
     const normalizedQuantity = parsedLeg.quantity ?? 0;
 
-    const inferredOrderType = this.normalizeLegOrderType(
-        parsedLeg.orderType ||
-        parsedLeg.tradeType ||
-        parsedLeg.order ||
-        this.deriveOrderTypeFromActionSide(parsedLeg.action, parsedLeg.side)
-    );
     const externalIdValue = parsedLeg.externalId;
     const importGroupIdValue = parsedLeg.importGroupId;
     const importSourceValue = parsedLeg.importSource;
 
     return {
         id: parsedLeg.id || `LEG-${Date.now()}-${index}`,
-        orderType: inferredOrderType as NormalizedLeg['orderType'],
+        orderType: this.getNormalizedLegOrderType(parsedLeg) as NormalizedLeg['orderType'],
         type: this.normalizeLegType(parsedLeg.type) as NormalizedLeg['type'],
         quantity: normalizedQuantity,
         multiplier: this.getLegMultiplier(leg),
@@ -341,23 +303,19 @@ export function summarizeLegs(
     summary.legs = normalizedLegs;
     summary.legsCount = normalizedLegs.length;
     const openOptionGroups = new Map<string, OpenOptionGroupEntry[]>();
-    const now = this.currentDate instanceof Date ? this.currentDate : new Date();
+    const now = this.currentDate;
     const shortCallPositions = new Map<string, number>();
     const openBaseContractsByKey = new Map<string, number>();
 
     normalizedLegs.forEach((leg, index) => {
-        const originalLeg = Array.isArray(legs) ? legs[index] as Record<string, unknown> : null;
-        const derivedAction = this.getLegAction(leg as unknown as Record<string, unknown>);
-        const derivedSide = this.getLegSide(leg as unknown as Record<string, unknown>);
-        const originalAction = this.normalizeLegAction(originalLeg?.action);
-        const originalSide = this.normalizeLegSide(originalLeg?.side);
-        const action = derivedAction || originalAction;
-        const side = originalSide === 'ROLL' ? 'ROLL' : derivedSide;
+        const originalLeg = legs[index] as Record<string, unknown> | null;
+        const action = this.getLegAction(leg as unknown as Record<string, unknown>);
+        const side = this.normalizeLegSide(originalLeg?.side) === 'ROLL' ? 'ROLL' : this.getLegSide(leg as unknown as Record<string, unknown>);
         const cashFlow = this.calculateLegCashFlow(leg as unknown as Record<string, unknown>);
         summary.cashFlow += cashFlow;
-        summary.totalFees += Number(leg.fees) || 0;
+        summary.totalFees += leg.fees;
 
-        const quantity = Math.abs(Number(leg.quantity) || 0);
+        const quantity = Math.abs(leg.quantity);
         if (quantity) {
             if (side === 'OPEN') {
                 summary.openLegs += 1;
@@ -365,13 +323,13 @@ export function summarizeLegs(
                 summary.openCashFlow += cashFlow;
 
                 const multiplier = this.getLegMultiplier(leg as unknown as Record<string, unknown>);
-                const grossPremium = Math.abs(Number(leg.premium) || 0) * multiplier * quantity;
+                const grossPremium = Math.abs(leg.premium) * multiplier * quantity;
                 if (action === 'SELL') {
                     summary.openCreditGross += grossPremium;
                 } else {
                     summary.openDebitGross += grossPremium;
                 }
-                summary.openFees += Number(leg.fees) || 0;
+                summary.openFees += leg.fees;
                 const openLifecycleKey = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
                 openBaseContractsByKey.set(openLifecycleKey, (openBaseContractsByKey.get(openLifecycleKey) || 0) + quantity);
 
@@ -390,9 +348,9 @@ export function summarizeLegs(
         }
 
         if (action === 'BUY') {
-            summary.totalDebit += Math.abs(cashFlow + (Number(leg.fees) || 0));
+            summary.totalDebit += Math.abs(cashFlow + leg.fees);
         } else {
-            summary.totalCredit += Math.abs(cashFlow + (Number(leg.fees) || 0));
+            summary.totalCredit += Math.abs(cashFlow + leg.fees);
         }
 
         if (leg.executionDate) {
@@ -411,7 +369,7 @@ export function summarizeLegs(
 
                 if (action === 'SELL' && leg.type === 'CALL') {
                     const key = `${leg.strike}|${leg.expirationDate}`;
-                    const qty = Math.abs(Number(leg.quantity) || 0);
+                    const qty = Math.abs(leg.quantity);
                     if (side === 'OPEN') {
                         shortCallPositions.set(key, (shortCallPositions.get(key) || 0) + qty);
                     } else if (side === 'CLOSE') {
@@ -419,7 +377,7 @@ export function summarizeLegs(
                     }
                 } else if (action === 'BUY' && leg.type === 'CALL' && side === 'CLOSE') {
                     const key = `${leg.strike}|${leg.expirationDate}`;
-                    const qty = Math.abs(Number(leg.quantity) || 0);
+                    const qty = Math.abs(leg.quantity);
                     shortCallPositions.set(key, (shortCallPositions.get(key) || 0) - qty);
                 }
             }
@@ -438,7 +396,7 @@ export function summarizeLegs(
         if (!summary.nearestShortCallExpiration || exp < summary.nearestShortCallExpiration) {
             summary.nearestShortCallExpiration = exp;
         }
-        if (!isPastExpiryCutoff(exp, now as Date)) {
+        if (!isPastExpiryCutoff(exp, now)) {
             if (!summary.nextShortCallExpiration || exp < summary.nextShortCallExpiration) {
                 summary.nextShortCallExpiration = exp;
             }
@@ -453,7 +411,7 @@ export function summarizeLegs(
     normalizedLegs.forEach((leg) => {
         const type = (leg.type || '').toUpperCase();
         if (!['CALL', 'PUT'].includes(type)) return;
-        const quantity = Math.abs(Number(leg.quantity) || 0);
+        const quantity = Math.abs(leg.quantity);
         if (!quantity) return;
         const key = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
         const side = this.getLegSide(leg as unknown as Record<string, unknown>);
@@ -476,7 +434,7 @@ export function summarizeLegs(
         const reversedLegs = [...entry.openLegs].reverse();
         for (const leg of reversedLegs) {
             if (remaining <= 0) break;
-            const legQty = Math.abs(Number(leg.quantity) || 0);
+            const legQty = Math.abs(leg.quantity);
             const activeQty = Math.min(legQty, remaining);
             if (activeQty > 0) {
                 activeOpenLegs.push({ ...leg, quantity: activeQty });
@@ -498,10 +456,10 @@ export function summarizeLegs(
 
         activeOpenLegs.forEach((leg) => {
             const action = this.getLegAction(leg as unknown as Record<string, unknown>);
-            const quantity = Math.abs(Number(leg.quantity) || 0);
-            const multiplier = this.getLegMultiplier(leg as unknown as Record<string, unknown>) || 1;
-            const premium = Number(leg.premium) || 0;
-            const fees = Number(leg.fees) || 0;
+            const quantity = Math.abs(leg.quantity);
+            const multiplier = this.getLegMultiplier(leg as unknown as Record<string, unknown>);
+            const premium = leg.premium;
+            const fees = leg.fees;
             const cashFlow = this.calculateLegCashFlow(leg as unknown as Record<string, unknown>);
             activeOpenCashFlow += cashFlow;
             activeFees += fees;
@@ -517,7 +475,7 @@ export function summarizeLegs(
 
         const activeStrikeQty = new Map<string, number>();
         activeOpenLegs.forEach((leg) => {
-            const quantity = Math.abs(Number(leg.quantity) || 0);
+            const quantity = Math.abs(leg.quantity);
             if (!quantity) return;
             const key = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
             activeStrikeQty.set(key, (activeStrikeQty.get(key) || 0) + quantity);
@@ -526,7 +484,7 @@ export function summarizeLegs(
             if (qty > activeBaseContracts) activeBaseContracts = qty;
         });
 
-        summary.openBaseContracts = activeBaseContracts || summary.openBaseContracts;
+        summary.openBaseContracts = activeBaseContracts;
         summary.openCreditGross = activeCreditGross;
         summary.openDebitGross = activeDebitGross;
         summary.openFees = activeFees;
@@ -536,7 +494,7 @@ export function summarizeLegs(
             leg => this.getLegAction(leg as unknown as Record<string, unknown>) === 'SELL' && Number.isFinite(Number(leg.strike))
         );
         if (activePrimaryLeg) summary.primaryLeg = activePrimaryLeg;
-        else if (activeOpenLegs.length > 0) summary.primaryLeg = activeOpenLegs[0];
+        else summary.primaryLeg = activeOpenLegs[0];
 
         openOptionGroups.clear();
         activeOptionGroups.forEach((value, key) => openOptionGroups.set(key, value));
@@ -548,31 +506,25 @@ export function summarizeLegs(
         const hasBuy = legsGroup.some(({ action }) => action === 'BUY');
         const hasSell = legsGroup.some(({ action }) => action === 'SELL');
         if (!hasBuy || !hasSell) continue;
-        const strikes = legsGroup.map(({ leg }) => Number(leg.strike)).filter(Number.isFinite);
-        if (strikes.length < 2) continue;
+        const strikes = legsGroup.map(({ leg }) => Number(leg.strike));
         const spreadWidth = Math.abs(Math.max(...strikes) - Math.min(...strikes));
         if (!(spreadWidth > 0)) continue;
-        const multiplier = this.getLegMultiplier(legsGroup[0]?.leg as unknown as Record<string, unknown>) || 1;
-        const buyQty = legsGroup.filter(({ action }) => action === 'BUY').reduce((sum, { leg }) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-        const sellQty = legsGroup.filter(({ action }) => action === 'SELL').reduce((sum, { leg }) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-        const contracts = Math.min(buyQty || 1, sellQty || 1);
-        verticalSpreadInfo = { width: spreadWidth, multiplier, contracts: contracts || 1 };
+        const multiplier = this.getLegMultiplier(legsGroup[0]?.leg as unknown as Record<string, unknown>);
+        const buyQty = legsGroup.filter(({ action }) => action === 'BUY').reduce((sum, { leg }) => sum + Math.abs(leg.quantity), 0);
+        const sellQty = legsGroup.filter(({ action }) => action === 'SELL').reduce((sum, { leg }) => sum + Math.abs(leg.quantity), 0);
+        const contracts = Math.min(buyQty, sellQty);
+        verticalSpreadInfo = { width: spreadWidth, multiplier, contracts };
         break;
     }
     summary.verticalSpread = verticalSpreadInfo;
 
-    const primaryMultiplier = this.getLegMultiplier(summary.primaryLeg as unknown as Record<string, unknown>) || 1;
-    const contractsForEntryRaw = summary.openContracts || Math.abs(Number(summary.primaryLeg?.quantity) || 0);
+    const primaryMultiplier = this.getLegMultiplier(summary.primaryLeg as unknown as Record<string, unknown>);
+    const contractsForEntryRaw = summary.openContracts || Math.abs(summary.primaryLeg.quantity);
     const fallbackContracts = contractsForEntryRaw || 1;
     const effectiveContractsForEntry = verticalSpreadInfo?.contracts || summary.openBaseContracts || fallbackContracts;
     const contractsForExit = summary.closeContracts || 0;
 
-    const openEntryCash = Number(summary.openCashFlow);
-    if (Number.isFinite(openEntryCash) && effectiveContractsForEntry > 0 && primaryMultiplier > 0) {
-        summary.entryPrice = Math.abs(openEntryCash) / (effectiveContractsForEntry * primaryMultiplier);
-    } else if (fallbackContracts > 0 && primaryMultiplier > 0) {
-        summary.entryPrice = Math.abs(summary.openCashFlow) / (fallbackContracts * primaryMultiplier);
-    }
+    summary.entryPrice = Math.abs(summary.openCashFlow) / (effectiveContractsForEntry * primaryMultiplier);
 
     if (contractsForExit > 0) {
         summary.exitPrice = Math.abs(summary.closeCashFlow) / (contractsForExit * primaryMultiplier);
@@ -599,26 +551,13 @@ export function hasNonExpiredOpenShortOptions(
     return this.summarizeLegRealization(trade).openLots.some(lot => lot.type !== 'STOCK' && lot.side === 'short');
 }
 
+/** Option contracts still open: not closed, assigned, called away or expired. */
 export function getNetOpenOptionContracts(
     this: LegsContext,
     legs: unknown[] = []
 ): number {
-    const normalizedLegs = Array.isArray(legs) ? legs as Record<string, unknown>[] : [];
-    if (!normalizedLegs.length) return 0;
-
-    const optionNet = new Map<string, number>();
-    normalizedLegs.forEach((leg) => {
-        if (!leg || !['CALL', 'PUT'].includes(((leg.type as string) || '').toUpperCase())) return;
-        const quantity = Math.abs(Number(leg.quantity) || 0);
-        if (!quantity) return;
-        const key = `${leg.type}|${leg.strike ?? ''}|${leg.expirationDate ?? ''}`;
-        const side = this.getLegSide(leg);
-        if (side === 'OPEN') optionNet.set(key, (optionNet.get(key) || 0) + quantity);
-        else if (side === 'CLOSE') optionNet.set(key, (optionNet.get(key) || 0) - quantity);
-    });
-
-    if (!optionNet.size) return 0;
-    return Array.from(optionNet.values()).reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
+    return this.summarizeLegRealization({ legs }).openLots
+        .reduce((sum, lot) => lot.type === 'STOCK' ? sum : sum + lot.quantity, 0);
 }
 
 export function getNetOpenShortCalls(
@@ -650,15 +589,14 @@ export function buildLegLifecycleKey(
     return `${type}|${strike}|${expiration}|${multiplier}`;
 }
 
+/** BTO, STO, BTC or STC: from the order type, or from action and side in older files. */
 export function getNormalizedLegOrderType(
     this: LegsContext,
     leg: Record<string, unknown> = {}
 ): string {
-    const rawOrder = (leg.orderType as string) || (leg.tradeType as string) || (leg.order as string);
-    const normalizedOrder = this.normalizeLegOrderType(rawOrder);
-    if (normalizedOrder) return normalizedOrder;
-    const { action, side } = this.getLegOrderDescriptor(leg);
-    return this.normalizeLegOrderType(this.deriveOrderTypeFromActionSide(action, side));
+    return this.normalizeLegOrderType(
+        leg.orderType || leg.tradeType || leg.order || this.deriveOrderTypeFromActionSide(leg.action, leg.side)
+    );
 }
 
 export function determineTradeLifecycleStatus(
@@ -679,7 +617,6 @@ export function determineTradeLifecycleStatus(
             hasRollLegs: false,
             hasCloseActivity: false,
             hasAssignmentEvent: false,
-            hasExpirationEvent: false,
             hasOpenStockPosition: false,
             hasCashSettlementEvent: false,
             activityAfterExpiration: false
@@ -691,10 +628,8 @@ export function determineTradeLifecycleStatus(
     }
 
     const pairMap = new Map<string, { longOpen: number; longClose: number; shortOpen: number; shortClose: number }>();
-    let hasRollLegs = false;
     let hasCloseActivity = false;
     let hasAssignmentEvent = false;
-    let hasExpirationEvent = false;
     let hasCashSettlementEvent = false;
 
     // Track stock position separately (stocks don't expire)
@@ -719,10 +654,7 @@ export function determineTradeLifecycleStatus(
                 stockSold += shares;
                 hasCloseActivity = true;
             }
-            const rawOrder = (((leg as unknown as Record<string, unknown>).orderType as string) || ((leg as unknown as Record<string, unknown>).tradeType as string) || ((leg as unknown as Record<string, unknown>).order as string) || '').toString().toUpperCase();
-            if (rawOrder.includes('ROLL')) hasRollLegs = true;
-            if (rawOrder.includes('ASSIGN') || (leg as unknown as Record<string, unknown>).isAssignment) hasAssignmentEvent = true;
-            if (rawOrder.includes('EXPIRE') || rawOrder.includes('EXPIRY')) hasExpirationEvent = true;
+            if (leg.isAssignment) hasAssignmentEvent = true;
             return;
         }
 
@@ -769,13 +701,9 @@ export function determineTradeLifecycleStatus(
             case 'STC': bucket.longClose += quantity; hasCloseActivity = true; break;
             case 'STO': bucket.shortOpen += quantity; break;
             case 'BTC': bucket.shortClose += quantity; hasCloseActivity = true; break;
-            default: break;
         }
 
-        const rawOrder = (((leg as unknown as Record<string, unknown>).orderType as string) || ((leg as unknown as Record<string, unknown>).tradeType as string) || ((leg as unknown as Record<string, unknown>).order as string) || '').toString().toUpperCase();
-        if (rawOrder.includes('ROLL')) hasRollLegs = true;
-        if (rawOrder.includes('ASSIGN') || (leg as unknown as Record<string, unknown>).isAssignment) hasAssignmentEvent = true;
-        if (rawOrder.includes('EXPIRE') || rawOrder.includes('EXPIRY')) hasExpirationEvent = true;
+        if (leg.isAssignment) hasAssignmentEvent = true;
     });
 
     const hasOpenStockPosition = stockBought > stockSold;
@@ -802,7 +730,7 @@ export function determineTradeLifecycleStatus(
             });
     }
 
-    const now: Date = this.currentDate instanceof Date ? this.currentDate : new Date();
+    const now = this.currentDate;
 
     // A contract that reached its expiration without an explicit closing leg is
     // terminated, not live exposure. Split the two apart so a wing the user let
@@ -841,7 +769,7 @@ export function determineTradeLifecycleStatus(
     });
 
     const expirationDate = this.parseDateValue((trade.expirationDate as string) || summary.latestExpiration);
-    const expirationPassed = isPastExpiryCutoff(expirationDate, now as Date);
+    const expirationPassed = isPastExpiryCutoff(expirationDate, now);
 
     const lastActivityDate = summary.closedDate instanceof Date
         ? summary.closedDate
@@ -854,16 +782,14 @@ export function determineTradeLifecycleStatus(
         matchedPairs,
         unmatchedExposure,
         expirationPassed,
-        hasRollLegs,
+        hasRollLegs: summary.rollLegs > 0,
         hasCloseActivity,
         hasAssignmentEvent,
-        hasExpirationEvent,
         hasCashSettlementEvent,
         activityAfterExpiration: Boolean(activityAfterExpiration),
         hasOpenStockPosition
     };
 
-    const normalizedStatus = this.normalizeStatus(trade.status);
     if (!hasAssignmentEvent && this.isAssignmentTrade(trade)) {
         hasAssignmentEvent = true;
     }
@@ -872,7 +798,7 @@ export function determineTradeLifecycleStatus(
         result.status = 'Closed';
         result.exitReason = ((trade.exitReason as string) || 'Cash Settlement') as ExitReason;
         result.openContractsOverride = 0;
-        if (!result.effectiveClosedDate && lastActivityDate) {
+        if (lastActivityDate) {
             result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
         }
         return result;
@@ -882,7 +808,7 @@ export function determineTradeLifecycleStatus(
         result.status = 'Closed';
         result.exitReason = ((trade.exitReason as string) || 'Assignment resolved') as ExitReason;
         result.openContractsOverride = 0;
-        if (!result.effectiveClosedDate && lastActivityDate) {
+        if (lastActivityDate) {
             result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
         }
         return result;
@@ -898,7 +824,7 @@ export function determineTradeLifecycleStatus(
         result.status = 'Assigned';
         result.exitReason = ((trade.exitReason as string) || 'Assigned') as ExitReason;
         result.openContractsOverride = 0;
-        if (!result.effectiveClosedDate && lastActivityDate) {
+        if (lastActivityDate) {
             result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
         }
         return result;
@@ -922,11 +848,8 @@ export function determineTradeLifecycleStatus(
             return result;
         }
         result.status = 'Closed';
-        if (hasExpirationEvent && !trade.exitReason) {
-            result.exitReason = 'Expired OTM';
-        }
         result.openContractsOverride = 0;
-        if (!result.effectiveClosedDate && lastActivityDate) {
+        if (lastActivityDate) {
             result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
         }
         return result;
@@ -950,51 +873,24 @@ export function determineTradeLifecycleStatus(
     // expiration that outlived the final closing fill means the trade expired,
     // otherwise the closing fill is what ended it.
     if (liveUnmatchedExposure === 0 && !hasOpenStockPosition && !hasAssignmentEvent) {
-        const lastExpiredDate = lastExpiredExposureDate ? this.parseDateValue(lastExpiredExposureDate) : null;
-        const expiredLast = lastExpiredDate
-            ? !lastActivityDate || lastExpiredDate.getTime() > lastActivityDate.getTime()
-            : false;
+        const expiredLast = !lastActivityDate || lastExpiredExposureDate > lastActivityDate.toISOString().slice(0, 10);
         result.openContractsOverride = 0;
         if (expiredLast) {
             result.status = 'Expired';
             result.exitReason = ((trade.exitReason as string) || 'Expired OTM') as ExitReason;
-            result.effectiveClosedDate = result.effectiveClosedDate || lastExpiredExposureDate;
+            result.effectiveClosedDate = lastExpiredExposureDate;
         } else {
             result.status = 'Closed';
             result.exitReason = ((trade.exitReason as string) || null) as ExitReason;
-            if (!result.effectiveClosedDate && lastActivityDate) {
+            if (lastActivityDate) {
                 result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
             }
         }
         return result;
     }
 
-    if (hasRollLegs || (hasCloseActivity && unmatchedExposure > 0)) {
+    if (hasCloseActivity) {
         result.status = 'Rolling';
-        return result;
-    }
-
-    if (activityAfterExpiration && !hasLiveContract && !hasAssignmentEvent && !hasOpenStockPosition) {
-        result.status = 'Closed';
-        if (!trade.exitReason) {
-            result.exitReason = 'Closed post-expiration';
-        }
-        result.openContractsOverride = 0;
-        if (lastActivityDate) {
-            result.effectiveClosedDate = lastActivityDate.toISOString().slice(0, 10);
-        }
-        return result;
-    }
-
-    if (normalizedStatus === 'expired' && expirationDate && !hasLiveContract && !hasOpenStockPosition) {
-        result.status = 'Expired';
-        result.openContractsOverride = 0;
-        if (!trade.exitReason) {
-            result.exitReason = 'Expired OTM';
-        }
-        if (!result.effectiveClosedDate) {
-            result.effectiveClosedDate = expirationDate.toISOString().slice(0, 10);
-        }
         return result;
     }
 
@@ -1033,7 +929,7 @@ export function enrichTradeData(
 
     // A saved 'Expired' that the legs contradict (a contract is still live) is
     // dropped with its close date and reason, so everything is derived afresh.
-    const now: Date = this.currentDate instanceof Date ? this.currentDate : new Date();
+    const now = this.currentDate;
     if (this.normalizeStatus(enriched.status) === 'expired'
         && !this.normalizeTradeStatusInput(trade.statusOverride)
         && legSummary.activeOpenLegs.some(leg => leg.expirationDate && !isPastExpiryCutoff(leg.expirationDate, now))) {
@@ -1177,13 +1073,6 @@ export function enrichTradeData(
     enriched.pl = this.calculatePL(enriched);
     enriched.roi = this.calculateROI(enriched);
     enriched.maxRisk = this.calculateMaxRisk(enriched);
-    if (!enriched.maxRiskLabel) {
-        enriched.maxRiskLabel = Number.isFinite(enriched.maxRisk as number)
-            ? this.formatCurrency(enriched.maxRisk as number)
-            : enriched.maxRisk === Number.POSITIVE_INFINITY
-                ? 'Unlimited'
-                : '—';
-    }
 
     const lifecycle = this.determineTradeLifecycleStatus(enriched, legSummary);
     enriched.lifecycleMeta = lifecycle.meta;
@@ -1317,25 +1206,14 @@ export function deriveTradeTypeFromLeg(
     this: LegsContext,
     leg: Record<string, unknown> | null
 ): string {
-    if (!leg) return 'BTO';
-    const action = this.getLegAction(leg);
-    const side = this.getLegSide(leg);
-    if (action === 'BUY' && side === 'OPEN') return 'BTO';
-    if (action === 'SELL' && side === 'OPEN') return 'STO';
-    if (action === 'SELL' && side === 'CLOSE') return 'STC';
-    if (action === 'BUY' && side === 'CLOSE') return 'BTC';
-    // ROLL legs inherit previous action semantics
-    return action === 'SELL' ? 'STO' : 'BTO';
+    return leg ? this.getNormalizedLegOrderType(leg) : 'BTO';
 }
 
 export function deriveTradeDirectionFromLeg(
     this: LegsContext,
     leg: Record<string, unknown> | null
 ): string {
-    if (!leg) return 'long';
-    const action = this.getLegAction(leg);
-    if (action === 'SELL') return 'short';
-    return 'long';
+    return leg && this.getLegAction(leg) === 'SELL' ? 'short' : 'long';
 }
 
 export function getTradeType(
@@ -1344,12 +1222,4 @@ export function getTradeType(
 ): string {
     const primaryLeg = this.getPrimaryLeg(trade);
     return this.deriveTradeTypeFromLeg(primaryLeg);
-}
-
-export function inferTradeDirection(
-    this: LegsContext,
-    trade: Record<string, unknown>
-): string {
-    const primaryLeg = this.getPrimaryLeg(trade);
-    return this.deriveTradeDirectionFromLeg(primaryLeg);
 }

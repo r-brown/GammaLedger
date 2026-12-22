@@ -16,6 +16,7 @@ import { calendarDaysHeld, calendarDaysUntil } from '../utils/dates.js'
 interface PnlContext {
     summarizeLegs(legs: NormalizedLeg[]): LegSummary
     computeMaxRiskUsingFormula(trade: EnrichedTrade, summary: LegSummary): number
+    calculateMaxRisk(trade: EnrichedTrade | null | undefined): DollarAmount
     getCapitalAtRisk(trade: EnrichedTrade): number
     calculatePL(trade: EnrichedTrade): DollarAmount
     calculateROI(trade: EnrichedTrade): number
@@ -84,162 +85,48 @@ export function calculateROI(this: PnlContext, trade: EnrichedTrade): number {
         return 0;
     }
 
-    const roiPercent = (pl / capital) * 100;
-    if (!Number.isFinite(roiPercent)) {
-        return 0;
-    }
-
-    return parseFloat(roiPercent.toFixed(2));
-}
-
-/** Maximum capital at risk in dollars (or Infinity for unlimited-risk strategies). */
-export function calculateMaxRisk(this: PnlContext, trade: EnrichedTrade | null | undefined): DollarAmount {
-    if (!trade) {
-        return 0;
-    }
-
-    const overrideValue = Number(trade.maxRiskOverride);
-    if (Number.isFinite(overrideValue) && overrideValue > 0) {
-        return overrideValue;
-    }
-
-    const summary = this.summarizeLegs(trade.legs || []);
-    const computed = this.computeMaxRiskUsingFormula(trade, summary);
-    if (computed === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(computed) && computed > 0) {
-        return computed;
-    }
-
-    const stored = Number(trade.capitalAtRisk);
-    if (stored === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(stored) && stored > 0) {
-        return stored;
-    }
-
-    const legacy = Number(trade.maxRisk);
-    if (legacy === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(legacy) && legacy > 0) {
-        return legacy;
-    }
-
-    return 0;
-}
-
-/** Effective capital at risk — mirrors calculateMaxRisk with identical fallback logic. */
-export function getCapitalAtRisk(this: PnlContext, trade: EnrichedTrade | null | undefined): DollarAmount {
-    if (!trade) {
-        return 0;
-    }
-
-    const overrideValue = Number(trade.maxRiskOverride);
-    if (Number.isFinite(overrideValue) && overrideValue > 0) {
-        return overrideValue;
-    }
-
-    const summary = this.summarizeLegs(trade.legs || []);
-    const computed = this.computeMaxRiskUsingFormula(trade, summary);
-    if (computed === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(computed) && computed > 0) {
-        return computed;
-    }
-
-    const stored = Number(trade.capitalAtRisk);
-    if (stored === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(stored) && stored > 0) {
-        return stored;
-    }
-
-    const legacy = Number(trade.maxRisk);
-    if (legacy === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-    }
-    if (Number.isFinite(legacy) && legacy > 0) {
-        return legacy;
-    }
-
-    return 0;
+    return parseFloat(((pl / capital) * 100).toFixed(2));
 }
 
 /**
- * Annualized ROI as a percentage, via simple (non-compounded) annualization:
- * ROI × 365 ÷ daysHeld — the options-industry convention for annualized
- * return on collateral. Deliberately not geometric compounding, which
- * extrapolates short-DTE income trades to absurd figures (a 2% one-day
- * trade would compound to ~137,000%/yr). Disclosed in the UI tooltips.
+ * Maximum capital at risk in dollars, Infinity when the loss has no limit: the amount set by the
+ * user, else the one computed from the legs, else a stored one.
+ */
+export function calculateMaxRisk(this: PnlContext, trade: EnrichedTrade | null | undefined): DollarAmount {
+    if (!trade) return 0;
+    const override = Number(trade.maxRiskOverride);
+    if (Number.isFinite(override) && override > 0) return override;
+    const computed = this.computeMaxRiskUsingFormula(trade, this.summarizeLegs(trade.legs || []));
+    return [computed, Number(trade.capitalAtRisk), Number(trade.maxRisk)].find(amount => amount > 0) ?? 0;
+}
+
+export function getCapitalAtRisk(this: PnlContext, trade: EnrichedTrade | null | undefined): DollarAmount {
+    return this.calculateMaxRisk(trade);
+}
+
+/** ROI of a finished trade scaled to a period: ROI × period ÷ days held, without compounding. */
+function periodROI(context: PnlContext, trade: EnrichedTrade | null | undefined, period: number): number {
+    if (!trade || !context.isClosedStatus(trade.status)) return 0;
+    const roi = Number.isFinite(Number(trade.roi)) ? Number(trade.roi) : context.calculateROI(trade);
+    const daysHeld = Math.max(1, Number(trade.daysHeld) || context.calculateDaysHeld(trade));
+    return parseFloat(((period * roi) / daysHeld).toFixed(2));
+}
+
+/**
+ * Annualized ROI in percent. Simple scaling is the options-industry convention for return on
+ * collateral; compounding would turn a 2% one-day trade into ~137,000% a year. Disclosed in the
+ * UI tooltips.
  */
 export function calculateAnnualizedROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
-    if (!trade || !this.isClosedStatus(trade.status)) {
-        return 0;
-    }
-
-    const roiPercent = Number.isFinite(Number(trade.roi)) ? Number(trade.roi) : this.calculateROI(trade);
-    if (!Number.isFinite(roiPercent)) {
-        return 0;
-    }
-
-    const daysHeldValue = Number(trade.daysHeld) || this.calculateDaysHeld(trade) || 0;
-    const daysHeld = Math.max(1, daysHeldValue);
-    const annualizedROI = (365 * roiPercent) / daysHeld;
-
-    if (!Number.isFinite(annualizedROI)) {
-        return 0;
-    }
-
-    return parseFloat(annualizedROI.toFixed(2));
+    return periodROI(this, trade, 365);
 }
 
-/** ROI normalized to a 7-day period (simple scaling — see calculateAnnualizedROI). */
 export function calculateWeeklyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
-    if (!trade || !this.isClosedStatus(trade.status)) {
-        return 0;
-    }
-
-    const roiPercent = Number.isFinite(Number(trade.roi)) ? Number(trade.roi) : this.calculateROI(trade);
-    if (!Number.isFinite(roiPercent)) {
-        return 0;
-    }
-
-    const daysHeldValue = Number(trade.daysHeld) || this.calculateDaysHeld(trade) || 0;
-    const daysHeld = Math.max(1, daysHeldValue);
-    const weeklyROI = (7 * roiPercent) / daysHeld;
-
-    if (!Number.isFinite(weeklyROI)) {
-        return 0;
-    }
-
-    return parseFloat(weeklyROI.toFixed(2));
+    return periodROI(this, trade, 7);
 }
 
-/** ROI normalized to a 30-day period (simple scaling — see calculateAnnualizedROI). */
 export function calculateMonthlyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
-    if (!trade || !this.isClosedStatus(trade.status)) {
-        return 0;
-    }
-
-    const roiPercent = Number.isFinite(Number(trade.roi)) ? Number(trade.roi) : this.calculateROI(trade);
-    if (!Number.isFinite(roiPercent)) {
-        return 0;
-    }
-
-    const daysHeldValue = Number(trade.daysHeld) || this.calculateDaysHeld(trade) || 0;
-    const daysHeld = Math.max(1, daysHeldValue);
-    const monthlyROI = (30 * roiPercent) / daysHeld;
-
-    if (!Number.isFinite(monthlyROI)) {
-        return 0;
-    }
-
-    return parseFloat(monthlyROI.toFixed(2));
+    return periodROI(this, trade, 30);
 }
 
 /** Days to expiration from today. Returns 0 if already expired or trade is closed. */

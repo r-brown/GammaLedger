@@ -25,57 +25,26 @@ export function generateMonteCarloProjection(
     dailyReturns: number[] = [],
     { periods = 60, simulations = 400, random = Math.random }: MonteCarloOptions = {}
 ): MonteCarloResult | null {
-    if (!Array.isArray(dailyReturns) || dailyReturns.length === 0) {
-        return null;
-    }
+    const returns = dailyReturns.filter(value => Number.isFinite(value));
+    if (!returns.length || simulations < 1) return null;
 
-    const sanitized = dailyReturns.filter(value => Number.isFinite(value));
-    if (!sanitized.length) {
-        return null;
-    }
-
-    const trajectory: number[][] = Array.from({ length: periods }, () => []);
-
-    for (let sim = 0; sim < simulations; sim += 1) {
-        let equity = 1;
-        for (let step = 0; step < periods; step += 1) {
-            const randomIndex = Math.floor(random() * sanitized.length);
-            let sample = sanitized[randomIndex];
-            if (!Number.isFinite(sample)) {
-                sample = 0;
-            }
-            sample = Math.max(-0.95, Math.min(sample, 5));
-            equity *= 1 + sample;
-            equity = Math.max(equity, 0);
-            trajectory[step].push(Number(equity.toFixed(6)));
-        }
-    }
-
+    // One day at a time: every simulated account earns the return of a randomly drawn trade day.
+    const equity = new Array<number>(simulations).fill(1);
     const percentilesList = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
     const percentileSeries: number[][] = percentilesList.map(() => []);
-
-    trajectory.forEach(stepValues => {
-        if (!stepValues.length) {
-            percentilesList.forEach((_, idx) => percentileSeries[idx].push(1));
-            return;
+    for (let day = 0; day < periods; day += 1) {
+        for (let index = 0; index < simulations; index += 1) {
+            const drawn = returns[Math.floor(random() * returns.length)];
+            equity[index] *= 1 + Math.max(-0.95, Math.min(drawn, 5));
         }
-
-        const sorted = stepValues.slice().sort((a, b) => a - b);
+        const sorted = [...equity].sort((a, b) => a - b);
         percentilesList.forEach((percentile, index) => {
             const target = (sorted.length - 1) * percentile;
-            const lowerIndex = Math.floor(target);
-            const upperIndex = Math.ceil(target);
-            if (lowerIndex === upperIndex) {
-                percentileSeries[index].push(sorted[lowerIndex]);
-                return;
-            }
-            const lower = sorted[lowerIndex];
-            const upper = sorted[upperIndex];
-            const weight = target - lowerIndex;
-            const interpolated = lower + (upper - lower) * weight;
-            percentileSeries[index].push(Number(interpolated.toFixed(6)));
+            const lower = sorted[Math.floor(target)];
+            const upper = sorted[Math.ceil(target)];
+            percentileSeries[index].push(Number((lower + (upper - lower) * (target % 1)).toFixed(6)));
         });
-    });
+    }
 
     return {
         labels: Array.from({ length: periods }, (_, idx) => `Day ${idx + 1}`),

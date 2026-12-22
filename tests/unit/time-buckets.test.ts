@@ -47,3 +47,16 @@ describe('time buckets', () => {
         expect(['7D', 'mtd', '3M', 'ALL'].map(defaultGranularityFor)).toEqual(['day', 'day', 'week', 'month'])
     })
 })
+
+test('categories without a usable date are dropped, months come in order', () => {
+    const one = (amount: number) => new Map([['CSP', amount]])
+    const months = rollUpNestedBuckets(new Map([['2026-12-01', one(1)], ['2026-10-05', one(2)], ['bad', one(9)], ['2026-11-05', one(3)]]), 'month')
+    expect([...months.keys()]).toEqual(['2026-10', '2026-11', '2026-12'])
+    expect([...rollUpBuckets(new Map([['2026-12-01', 1], ['2026-10-05', 2], ['2026-11-05', 3]]), 'day').keys()]).toEqual(['2026-10-05', '2026-11-05', '2026-12-01'])
+})
+
+test('a weekend alone still has a bucket, unknown keys are shown as they are', () => {
+    expect(enumerateBuckets(day('2026-12-19'), day('2026-12-20'), 'day')).toEqual(['2026-12-19'])
+    expect(bucketLabel('2026-13', 'month')).toBe('13 26')
+    expect(bucketLabel('bad', 'day')).toBe('bad')
+})

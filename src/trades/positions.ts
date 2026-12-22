@@ -1,6 +1,8 @@
 // src/trades/positions.ts — Wave 3: Trade position helpers and status normalization.
 // Uses the .call(this, …) delegation pattern.
 
+import { UNDERLYING_TYPES } from '@core/schema'
+
 interface PositionsContext {
   getLegSide(leg: Record<string, unknown>): string
   getLegAction(leg: Record<string, unknown>): string
@@ -22,7 +24,6 @@ interface PositionsContext {
   normalizeStatus(status: unknown): string
   hasNetOpenOptionLegs(trade: Record<string, unknown>): boolean
   isAssignmentReason(reason: unknown): boolean
-  inferTradeDirection(trade: Record<string, unknown>): string
   getTradeType(trade: Record<string, unknown>): string
   // Self-referential
   isAssignmentTrade(trade: Record<string, unknown>): boolean
@@ -107,15 +108,6 @@ export function isAssignmentReason(reason: unknown): boolean {
 }
 
 /**
- * Returns true when the exit reason specifically describes a cash settlement
- * (as opposed to a physical-delivery assignment).
- */
-export function isCashSettlementReason(reason: unknown): boolean {
-    const normalized = ((reason as string) || '').toString().trim().toLowerCase();
-    return normalized.includes('cash settlement');
-}
-
-/**
  * Returns true when the trade contains one or more CASH settlement legs.
  */
 export function isCashSettledTrade(
@@ -170,10 +162,7 @@ export function normalizeUnderlyingType(
     { fallback = 'Stock' }: { fallback?: string } = {}
 ): string {
     const normalized = ((type as string) || '').toString().trim().toLowerCase();
-    if (['stock', 'etf', 'index', 'future'].includes(normalized)) {
-        return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-    }
-    return fallback;
+    return UNDERLYING_TYPES.find(known => known.toLowerCase() === normalized) ?? fallback;
 }
 
 export function isAssignmentTrade(
@@ -274,40 +263,9 @@ export function isCoveredCall(trade: Record<string, unknown> = {}): boolean {
     return strategy.includes('covered call');
 }
 
-export function isPmccBaseLeg(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'long' || tradeType === 'BTO');
-}
-
-export function isPmccShortCall(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'short' || tradeType === 'STO');
-}
-
-export function isPmccTrade(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    if (!trade) {
-        return false;
-    }
-
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    if (strategy.includes('poor man') || strategy.includes('pmcc')) {
-        return true;
-    }
-
-    return this.isPmccBaseLeg(trade) || this.isPmccShortCall(trade);
+export function isPmccTrade(trade: Record<string, unknown> | null = {}): boolean {
+    const strategy = ((trade?.strategy as string) || '').toLowerCase();
+    return strategy.includes('poor man') || strategy.includes('pmcc');
 }
 
 export function getTradeWheelCoverage(
@@ -329,31 +287,4 @@ export function getTradeWheelCoverage(
     if (coveredShares >= baseShares) return 'covered';
     if (coveredShares > 0) return 'partial';
     return 'uncovered';
-}
-
-export function isAwaitingCoverage(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const cov = this.getTradeWheelCoverage(trade);
-    return cov === 'uncovered' || cov === 'partial';
-}
-
-export function calculateOptionPremium(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): number {
-    const quantity = Math.abs(Number(trade.quantity) || 0);
-    if (!quantity) {
-        return 0;
-    }
-    const entryPrice = Number(trade.entryPrice) || 0;
-    const exitPrice = Number(trade.exitPrice) || 0;
-    const fees = Number(trade.fees) || 0;
-    const gross = (entryPrice - exitPrice) * quantity * 100;
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    if (direction === 'short') {
-        return gross - fees;
-    }
-    return (exitPrice - entryPrice) * quantity * 100 - fees;
 }

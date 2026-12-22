@@ -40,6 +40,8 @@ export function isFiniteRisk(v: RiskValue): v is { kind: 'finite'; amount: numbe
     return v.kind === 'finite'
 }
 
+const hasStrike = (leg: Record<string, unknown>): boolean => Number(leg.strike) > 0
+
 interface RiskContext {
     summarizeLegs(legs: unknown[]): Record<string, unknown>
     getLegSide(leg: Record<string, unknown>): string
@@ -403,8 +405,7 @@ export function positionFormulaTooltip(
 export function formatStrikeValue(value: unknown): string {
     const strike = Number(value);
     if (!Number.isFinite(strike)) return '—';
-    if (Math.abs(strike) >= 1000) return strike.toFixed(0);
-    return Number.isInteger(strike) ? strike.toString() : strike.toFixed(2).replace(/\.00$/, '');
+    return Number.isInteger(strike) ? strike.toString() : strike.toFixed(2);
 }
 
 export function derivePrimaryStrike(
@@ -416,9 +417,9 @@ export function derivePrimaryStrike(
         ? (summary.activeOpenLegs as Record<string, unknown>[]) : null;
     const openLegs = activeLegs || (summary.legs as Record<string, unknown>[]).filter(leg => this.getLegSide(leg) === 'OPEN');
     const relevantLegs = openLegs.length ? openLegs : (summary.legs as Record<string, unknown>[]);
-    const shortOption = relevantLegs.find(leg => this.getLegAction(leg) === 'SELL' && Number.isFinite(Number(leg.strike)));
+    const shortOption = relevantLegs.find(leg => this.getLegAction(leg) === 'SELL' && hasStrike(leg));
     if (shortOption) return Number(shortOption.strike);
-    const anyOption = relevantLegs.find(leg => Number.isFinite(Number(leg.strike)));
+    const anyOption = relevantLegs.find(hasStrike);
     return anyOption ? Number(anyOption.strike) : null;
 }
 
@@ -427,7 +428,7 @@ export function getActiveStrikeForDisplay(
     summary: Record<string, unknown>
 ): number | null {
     if (!summary || !Array.isArray(summary.legs) || (summary.legs as unknown[]).length === 0) return null;
-    const legsWithStrike = (summary.legs as Record<string, unknown>[]).filter((leg) => Number.isFinite(Number(leg?.strike)));
+    const legsWithStrike = (summary.legs as Record<string, unknown>[]).filter(hasStrike);
     if (legsWithStrike.length === 0) return null;
     const optionLegs = legsWithStrike.filter((leg) => ['CALL', 'PUT'].includes(((leg.type as string) || '').toUpperCase()));
     const openOptionLegs = optionLegs.filter((leg) => this.getLegSide(leg) === 'OPEN');
@@ -459,7 +460,7 @@ export function buildStrikeDisplay(
         ? (legSummary.activeOpenLegs as Record<string, unknown>[]) : null;
     const openLegs = activeLegs || legs.filter(leg => this.getLegSide(leg) === 'OPEN');
     const relevantLegs = openLegs.length ? openLegs : legs;
-    const optionLegs = relevantLegs.filter(leg => ['CALL', 'PUT'].includes(leg.type as string) && Number.isFinite(Number(leg.strike)));
+    const optionLegs = relevantLegs.filter(leg => ['CALL', 'PUT'].includes(leg.type as string) && hasStrike(leg));
 
     if (optionLegs.length > 0) {
         const grouped = optionLegs.reduce((acc: Record<string, Set<number>>, leg) => {

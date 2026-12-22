@@ -79,14 +79,6 @@ export function normalizeTickerKey(value: unknown): string {
     return String(value ?? '').trim().toUpperCase() || 'UNKNOWN'
 }
 
-function assertPositiveMultiplier(value: unknown, context: string): number {
-    const multiplier = Number(value);
-    if (!Number.isFinite(multiplier) || multiplier <= 0) {
-        throw new Error(`Invalid ${context} multiplier: ${String(value)}`);
-    }
-    return multiplier;
-}
-
 // ---------------------------------------------------------------------------
 // calculateAdvancedStats
 // NOTE: The Stats interface in src/types/stats.ts has minor mismatches with
@@ -128,22 +120,7 @@ export function calculateAdvancedStats(this: StatsContext) {
         && trade.lifecycleStatus !== 'awaiting_coverage'
         && this.hasNetOpenOptionLegs(trade)
     );
-    if (assignedWithActiveOptions.length) {
-        const openTradeMap = new Map<string, EnrichedTrade>();
-        openTrades.forEach(trade => {
-            if (trade) {
-                const key = String(trade.id ?? `${trade.ticker || 'trade'}-${trade.openedDate || ''}`);
-                openTradeMap.set(key, trade);
-            }
-        });
-        assignedWithActiveOptions.forEach(trade => {
-            if (trade) {
-                const key = String(trade.id ?? `${trade.ticker || 'assigned'}-${trade.openedDate || ''}`);
-                openTradeMap.set(key, trade);
-            }
-        });
-        openTrades = Array.from(openTradeMap.values());
-    }
+    openTrades = [...new Set([...openTrades, ...assignedWithActiveOptions])];
 
     // closedTrades is now the canonical set of realized trades (closed + expired
     // + assigned-without-active-options). Assigned trades with active short
@@ -153,11 +130,8 @@ export function calculateAdvancedStats(this: StatsContext) {
     // only realized option P&L from terminated contract groups — never the
     // stock-leg cost basis or premiums from still-open legs.
     const realizedPLByTrade = new Map<EnrichedTrade, number>();
-    closedTrades.forEach(trade => {
-        const pl = Number(this.calculateRealizedPL(trade));
-        realizedPLByTrade.set(trade, Number.isFinite(pl) ? pl : 0);
-    });
-    const realizedPLOf = (trade: EnrichedTrade): number => realizedPLByTrade.get(trade) ?? 0;
+    closedTrades.forEach(trade => realizedPLByTrade.set(trade, this.calculateRealizedPL(trade)));
+    const realizedPLOf = (trade: EnrichedTrade): number => realizedPLByTrade.get(trade)!;
 
     const winningTrades = closedTrades.filter(trade => realizedPLOf(trade) > 0);
     const losingTrades = closedTrades.filter(trade => realizedPLOf(trade) < 0);
@@ -197,7 +171,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     let peak = 0;
     let cumulativePL = 0;
     for (const date of [...realizedByDate.keys()].sort()) {
-        cumulativePL += realizedByDate.get(date) ?? 0;
+        cumulativePL += realizedByDate.get(date)!;
         peak = Math.max(peak, cumulativePL);
         const drawdownDollars = Number((peak - cumulativePL).toFixed(2));
         maxDrawdownDollars = Math.max(maxDrawdownDollars, drawdownDollars);
@@ -208,41 +182,22 @@ export function calculateAdvancedStats(this: StatsContext) {
     // This is the financially correct aggregation across trades of varying size and duration
     // Formula: Σ(trade_annualized_ROI × trade_weight) / Σ(trade_weight)
     // where trade_weight = collateral_used × days_held (capital-days at risk)
-    let totalWeight = 0;
-    let weightedAnnualizedROISum = 0;
-
+    // The held days cancel out of the numerator: 365 × realized.
+    let capitalDays = 0;
+    let annualized = 0;
     closedTrades.forEach(trade => {
-        const collateral = this.getCapitalAtRisk(trade);
-        const daysHeld = Math.max(1, Number(trade.daysHeld) || 0);
-        // Compute annualizedROI from realizedPLOf (not trade.annualizedROI) so
-        // assigned-in-flight trades use option-leg P&L, not raw cashFlow that
-        // includes stock-leg debits.
-        const realized = realizedPLOf(trade);
-        const roiPercent = collateral > 0 ? (realized / collateral) * 100 : 0;
-        const tradeAnnualizedROI = (365 * roiPercent) / daysHeld;
-
-        if (Number.isFinite(collateral) && collateral > 0 && Number.isFinite(tradeAnnualizedROI)) {
-            const tradeWeight = collateral * daysHeld;
-            totalWeight += tradeWeight;
-            weightedAnnualizedROISum += tradeAnnualizedROI * tradeWeight;
-        }
+        const capital = this.getCapitalAtRisk(trade);
+        if (!Number.isFinite(capital) || !(capital > 0)) return;
+        capitalDays += capital * Math.max(1, trade.daysHeld);
+        annualized += 365 * realizedPLOf(trade) * 100;
     });
-
-    // Total ROI is now the weighted average annualized ROI
-    const totalROI = totalWeight > 0 ? weightedAnnualizedROISum / totalWeight : 0;
+    const totalROI = capitalDays > 0 ? annualized / capitalDays : 0;
 
     // Keep avgDaysHeld for reference/other uses, annualizedROI is now same as totalROI
     const avgDaysHeld = closedTrades.length > 0 ? closedTrades.reduce((sum, trade) => sum + trade.daysHeld, 0) / closedTrades.length : 0;
     const annualizedROI = totalROI;
 
-    const totalFees = closedTrades.reduce((sum, trade) => {
-        const fees = Number(trade.totalFees);
-        if (Number.isFinite(fees)) {
-            return sum + fees;
-        }
-        const fallback = Number(trade.fees);
-        return Number.isFinite(fallback) ? sum + fallback : sum;
-    }, 0);
+    const totalFees = closedTrades.reduce((sum, trade) => sum + trade.totalFees, 0);
 
     const grossExposure = totalFees + totalWins + totalLosses;
     const feeShareOfGross = grossExposure > 0 ? (totalFees / grossExposure) * 100 : 0;
@@ -250,16 +205,16 @@ export function calculateAdvancedStats(this: StatsContext) {
     // Trades without a finite capital at risk have no return to measure.
     const { sharpe: sharpeRatio, sortino: sortinoRatio, shocks: dailyReturns } = summarizeTradeReturns(
         closedTrades
-            .map(trade => ({ capital: this.getCapitalAtRisk(trade), pl: realizedPLOf(trade), days: Math.max(1, Number(trade.daysHeld) || 0) }))
+            .map(trade => ({ capital: this.getCapitalAtRisk(trade), pl: realizedPLOf(trade), days: Math.max(1, trade.daysHeld) }))
             .filter(({ capital }) => Number.isFinite(capital) && capital > 0)
             .map(({ capital, pl, days }) => ({ r: pl / capital, days })));
 
     const avgWinnerDays = winningTrades.length > 0
-        ? winningTrades.reduce((sum, trade) => sum + (Number(trade.daysHeld) || 0), 0) / winningTrades.length
+        ? winningTrades.reduce((sum, trade) => sum + trade.daysHeld, 0) / winningTrades.length
         : 0;
 
     const avgLoserDays = losingTrades.length > 0
-        ? losingTrades.reduce((sum, trade) => sum + (Number(trade.daysHeld) || 0), 0) / losingTrades.length
+        ? losingTrades.reduce((sum, trade) => sum + trade.daysHeld, 0) / losingTrades.length
         : 0;
 
     const tickerPerformance = this.calculateTickerPerformance(closedTrades);
@@ -283,7 +238,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     }
     const collateralByTicker: CollateralConcentration[] = Array.from(collateralByTickerMap.entries())
         .map(([ticker, capital]) => {
-            const share = collateralAtRisk > 0 ? capital / collateralAtRisk : 0
+            const share = capital / collateralAtRisk
             return { ticker, capital, share, band: classifyShare(share * 100) }
         })
         .sort((a, b) => b.capital - a.capital)
@@ -308,10 +263,9 @@ export function calculateAdvancedStats(this: StatsContext) {
     const openTradeRealizedPL = new Map<EnrichedTrade, number>();
     let openTradeRealizedPLTotal = 0;
     for (const trade of [...openTrades, ...awaitingCoverageActives]) {
-        const realized = Number(this.calculateRealizedPL(trade));
-        const finite = Number.isFinite(realized) ? realized : 0;
-        if (finite !== 0) openTradeRealizedPL.set(trade, finite);
-        openTradeRealizedPLTotal += finite;
+        const realized = this.calculateRealizedPL(trade);
+        openTradeRealizedPL.set(trade, realized);
+        openTradeRealizedPLTotal += realized;
     }
 
     // Disclosure metrics over all non-closed trades:
@@ -330,11 +284,11 @@ export function calculateAdvancedStats(this: StatsContext) {
     const unpricedShareTickers = new Set<string>();
     const assumedShareTickers = new Set<string>();
     for (const trade of this.trades) {
-        if (Number(trade.assumedShareLegs) > 0) assumedShareTickers.add(String(trade.ticker ?? trade.id ?? '?'));
+        if (Number(trade.assumedShareLegs) > 0) assumedShareTickers.add(normalizeTickerKey(trade.ticker));
         const unpriced = Number(trade.unpricedShareLegs) || 0;
         if (unpriced > 0) {
             unpricedShareLegs += unpriced;
-            unpricedShareTickers.add(String(trade.ticker ?? trade.id ?? '?'));
+            unpricedShareTickers.add(normalizeTickerKey(trade.ticker));
         }
     }
     for (const trade of this.trades) {
@@ -344,7 +298,7 @@ export function calculateAdvancedStats(this: StatsContext) {
         if (realization.orphanCloseGroups > 0 || realization.closeAfterExpiryLegs > 0) {
             anomalyOrphanGroups += realization.orphanCloseGroups;
             anomalyCloseAfterExpiry += realization.closeAfterExpiryLegs;
-            anomalyTickers.add(String(trade.ticker ?? trade.id ?? '?'));
+            anomalyTickers.add(normalizeTickerKey(trade.ticker));
         }
     }
     const realizationAnomalies = {
@@ -381,9 +335,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     // the cash of those options, so without a quote a short option counts at full credit. A PMCC's
     // long calls are carried at cost in trade.pl until the quote, which covers them, replaces it.
     const unrealizedPLOf = (trade: EnrichedTrade): number => {
-        const pl = Number(trade.pl);
-        if (!Number.isFinite(pl)) return 0;
-        const base = pl - realizations.get(trade)!.realizedTotal;
+        const base = trade.pl - realizations.get(trade)!.realizedTotal;
         const marketValue = this.schwab?.tradeQuoteCache.get(this.getSchwabTradeQuoteKey(trade))?.marketValue;
         if (typeof marketValue !== 'number' || !Number.isFinite(marketValue)) return base;
         return base - (Number(trade.longCallCarryingValue) || 0) + marketValue;
@@ -398,7 +350,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     const unrealizedTrades = [...openTrades, ...awaitingCoverageTrades];
     const isMarkedTrade = (trade: EnrichedTrade): boolean => {
         const source = (trade as unknown as Record<string, unknown>).marketPriceSource;
-        const stockMarked = !this.hasAssignedInventory(trade) || source === 'live' || source === 'snapshot';
+        const stockMarked = !this.hasAssignedInventory(trade) || (Boolean(source) && source !== 'fallback-strike');
         const optionMarketValue = this.schwab?.tradeQuoteCache.get(this.getSchwabTradeQuoteKey(trade))?.marketValue;
         const optionMarked = !this.hasNetOpenOptionLegs(trade)
             || (typeof optionMarketValue === 'number' && Number.isFinite(optionMarketValue));
@@ -444,7 +396,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     }
 
     for (const trade of openTrades) {
-        const adjustment = openTradeRealizedPL.get(trade) ?? 0
+        const adjustment = openTradeRealizedPL.get(trade)!
         const capital = finiteCapital(trade)
         tickerPLInputs.push({
             ticker: normalizeTickerKey(trade.ticker),
@@ -556,23 +508,18 @@ export function calculateAdvancedStats(this: StatsContext) {
 export function calculateAssignmentStats(this: StatsContext, assignedTrades: EnrichedTrade[]) {
     const assignments = assignedTrades
         .map(trade => {
-        const legs = Array.isArray(trade.legs) ? trade.legs : [];
-        let positionType: string = 'other';
-        const isPmcc = this.isPmccTrade(trade);
-        if (isPmcc) {
-            positionType = 'pmcc';
-        } else if (this.isWheelOrPmccTrade(trade)) {
-            positionType = 'wheel';
-        }
+        // Everything in this table that is not a PMCC is treated as a wheel, also an assigned put
+        // whose shares are booked in a trade of their own.
+        const positionType = this.isPmccTrade(trade) ? 'pmcc' : 'wheel';
 
-        const normalizedLegs = legs.map(leg => {
-            const type = (leg.type || leg.optionType || '').toString().trim().toUpperCase();
+        const normalizedLegs = trade.legs.map(leg => {
+            const type: string = leg.type;
             const action = this.getLegAction(leg);
             const side = this.getLegSide(leg);
             const executionDate = this.parseDateValue(leg.executionDate);
-            const quantity = Math.abs(Number(leg.quantity) || 0);
-            const multiplier = this.getLegMultiplier(leg) || 1;
-            const premium = Number(leg.premium) || 0;
+            const quantity = Math.abs(leg.quantity);
+            const multiplier = this.getLegMultiplier(leg);
+            const premium = leg.premium;
 
             return {
                 leg,
@@ -590,117 +537,31 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
         const stockLegs = normalizedLegs.filter(item => item.type === 'STOCK' && item.action === 'BUY' && item.side === 'OPEN');
         const stockLegInfo = stockLegs[0]; // Keep first for compatibility with strike/date logic
 
-        if (positionType === 'other' && stockLegs.length > 0) {
-            positionType = 'wheel';
-        }
-
-        // Assigned CSP trades may not have stock legs (e.g. import created
-        // the stock in a separate trade entry).  Treat them as wheel so they
-        // show up in the wheel/assignment tracker.
-        const tradeMeta = (trade as unknown as Record<string, unknown>).lifecycleMeta as { hasAssignmentEvent?: boolean } | undefined;
-        if (positionType === 'other' && Boolean(tradeMeta?.hasAssignmentEvent)) {
-            positionType = 'wheel';
-        }
         const stockDate = stockLegInfo?.executionDate || null;
 
-        let shares = 100;
-        if (stockLegs.length > 0) {
-            // Sum shares from ALL stock assignments
-            const totalShares = stockLegs.reduce((sum, item) => {
-                const legShares = (item.quantity || 0) * assertPositiveMultiplier(item.multiplier, 'assignment stock leg');
-                return sum + legShares;
-            }, 0);
-            if (totalShares > 0) {
-                shares = totalShares;
-            }
-        } else {
-            const referenceLeg = normalizedLegs.find(item => ['CALL', 'PUT'].includes(item.type) && item.quantity > 0 && item.multiplier > 0);
-            if (referenceLeg) {
-                const computedShares = referenceLeg.quantity * referenceLeg.multiplier;
-                if (computedShares > 0) {
-                    shares = computedShares;
-                }
-            }
-        }
+        // Shares and their average price. Older files keep the price of assigned shares in `strike`;
+        // `premium` comes first, or a covered call's strike would be read as the share price.
+        const priceOf = (item: typeof normalizedLegs[number]): number => item.premium || Number(item.leg.strike) || 0;
+        const boughtShares = stockLegs.reduce((sum, item) => sum + item.quantity * item.multiplier, 0);
+        const pricedLegs = stockLegs.filter(item => priceOf(item) > 0);
+        const pricedShares = pricedLegs.reduce((sum, item) => sum + item.quantity * item.multiplier, 0);
+        const optionLeg = normalizedLegs.find(item => ['CALL', 'PUT'].includes(item.type) && item.quantity > 0);
 
-        let assignmentStrike: number = Number(trade.strikePrice) || 0;
-        if (stockLegs.length > 0) {
-            // Calculate weighted average assignment strike from all stock legs
-            let totalCost = 0;
-            let totalShares = 0;
-
-            stockLegs.forEach(item => {
-                const legShares = (item.quantity || 0) * assertPositiveMultiplier(item.multiplier, 'assignment stock leg');
-                const premiumPerShare = Number(item.leg.premium);
-                const strikeFromLeg = Number(item.leg.strike);
-
-                // Stock legs carry the per-share purchase price in `premium`.
-                // `strike` is only a fallback for assignment/legacy legs that
-                // left premium at 0 (see PersistedLeg docs and
-                // calculateLegCashFlow). Reading strike first made a covered
-                // call written on outright-purchased shares report the call's
-                // strike as the share cost basis.
-                let pricePerShare = 0;
-                if (Number.isFinite(premiumPerShare) && premiumPerShare > 0) {
-                    pricePerShare = premiumPerShare;
-                } else if (Number.isFinite(strikeFromLeg) && strikeFromLeg > 0) {
-                    pricePerShare = strikeFromLeg;
-                }
-
-                if (pricePerShare > 0 && legShares > 0) {
-                    totalCost += pricePerShare * legShares;
-                    totalShares += legShares;
-                }
-            });
-
-            if (totalShares > 0) {
-                assignmentStrike = totalCost / totalShares; // Weighted average
-            }
-        }
+        let shares = boughtShares || (optionLeg ? optionLeg.quantity * optionLeg.multiplier : 100);
+        let assignmentStrike = pricedShares > 0
+            ? pricedLegs.reduce((sum, item) => sum + priceOf(item) * item.quantity * item.multiplier, 0) / pricedShares
+            : Number(trade.strikePrice) || 0;
 
         const premiumHistory: Array<{ date: string; amount: DollarAmount; label: string; category: string }> = [];
         const addPremiumEvent = (item: typeof normalizedLegs[number], amount: number, category: string): void => {
-            const rawDate: string = item.leg.executionDate || (item.executionDate ? item.executionDate.toISOString().slice(0, 10) : '');
-            const formattedDate = this.formatDate(rawDate);
-            const actionParts: string[] = [];
-            if (item.action === 'SELL') {
-                actionParts.push('Sell');
-            } else if (item.action === 'BUY') {
-                actionParts.push('Buy');
-            }
-
-            if (item.type === 'CALL') {
-                actionParts.push('Call');
-            } else if (item.type === 'PUT') {
-                actionParts.push('Put');
-            }
-
-            if (item.side === 'OPEN') {
-                actionParts.push('to Open');
-            } else if (item.side === 'CLOSE') {
-                actionParts.push('to Close');
-            } else if (item.side === 'ROLL') {
-                actionParts.push('Roll');
-            }
-
-            const label = actionParts.length > 0 ? `${formattedDate} · ${actionParts.join(' ')}` : formattedDate;
-
-            premiumHistory.push({
-                date: rawDate,
-                amount,
-                label,
-                category
-            });
+            const date = item.leg.executionDate;
+            const type = item.type === 'CALL' ? 'Call' : 'Put';
+            const label = `${this.formatDate(date)} · ${item.action === 'SELL' ? 'Sell' : 'Buy'} ${type} to ${item.side === 'OPEN' ? 'Open' : 'Close'}`;
+            premiumHistory.push({ date, amount, label, category });
         };
 
-        const chronologicalLegs = [...normalizedLegs].sort((a, b) => {
-            const aDate = a.executionDate instanceof Date ? a.executionDate.getTime() : Number.NEGATIVE_INFINITY;
-            const bDate = b.executionDate instanceof Date ? b.executionDate.getTime() : Number.NEGATIVE_INFINITY;
-            if (aDate === bDate) {
-                return 0;
-            }
-            return aDate - bDate;
-        });
+        // Undated fills first. Dates are 'YYYY-MM-DD', so they sort as text.
+        const chronologicalLegs = [...normalizedLegs].sort((a, b) => a.leg.executionDate < b.leg.executionDate ? -1 : a.leg.executionDate > b.leg.executionDate ? 1 : 0);
 
         let initialPutPremiumTotal = 0;
         let callPremiumNet = 0;
@@ -714,33 +575,9 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
             ? chronologicalLegs.filter(item => item.type === 'CALL' && item.action === 'BUY' && item.side === 'OPEN')
             : [];
         const longCallLegIds = new Set(pmccLongCallLegs.map(item => item.leg.id));
-        const primaryLongCall = pmccLongCallLegs.length > 0
-            ? pmccLongCallLegs.reduce((latest, current) => {
-                const latestExp = this.parseDateValue(latest?.leg?.expirationDate) || this.parseDateValue(latest?.leg?.expiration) || null;
-                const currentExp = this.parseDateValue(current?.leg?.expirationDate) || this.parseDateValue(current?.leg?.expiration) || null;
-                if (!latestExp) {
-                    return currentExp ? current : latest;
-                }
-                if (!currentExp) {
-                    return latest;
-                }
-                return currentExp.getTime() > latestExp.getTime() ? current : latest;
-            })
-            : null;
-
-        let assignmentDateValue: string | null = trade.closedDate || null;
-        if (positionType === 'pmcc') {
-            const longCallExecution = primaryLongCall?.executionDate;
-            if (longCallExecution instanceof Date) {
-                assignmentDateValue = longCallExecution.toISOString().slice(0, 10);
-            } else if (primaryLongCall?.leg?.executionDate) {
-                assignmentDateValue = primaryLongCall.leg.executionDate;
-            }
-        } else if (stockDate instanceof Date) {
-            assignmentDateValue = stockDate.toISOString().slice(0, 10);
-        } else if (stockLegInfo?.leg?.executionDate) {
-            assignmentDateValue = stockLegInfo.leg.executionDate;
-        }
+        // The one that runs longest, the first bought among equals.
+        const primaryLongCall = [...pmccLongCallLegs].sort((a, b) => b.leg.expirationDate.localeCompare(a.leg.expirationDate))[0];
+        const assignmentDateValue = (positionType === 'pmcc' ? primaryLongCall : stockLegInfo)?.leg.executionDate || trade.closedDate || null;
 
         chronologicalLegs.forEach(item => {
             if (!['PUT', 'CALL'].includes(item.type)) {
@@ -748,35 +585,22 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
             }
 
             const cashFlow = this.calculateLegCashFlow(item.leg);
-            if (!Number.isFinite(cashFlow) || cashFlow === 0) {
+            if (cashFlow === 0) {
                 return;
             }
 
             if (positionType === 'pmcc') {
-                if (item.type === 'CALL') {
-                    const isLongCallOpenLeg = longCallLegIds.has(item.leg.id);
-                    if (isLongCallOpenLeg) {
-                        longCallCost += Math.abs(cashFlow);
-                        addPremiumEvent(item, cashFlow, 'LONG_CALL');
-                        if (!assignmentStrike) {
-                            const lcStrike = Number(item.leg.strike);
-                            if (Number.isFinite(lcStrike) && lcStrike > 0) {
-                                assignmentStrike = lcStrike;
-                            }
-                        }
-                        return;
-                    }
-
-                    shortCallNet += cashFlow;
-                    addPremiumEvent(item, cashFlow, 'CALL');
-
-                    if (item.action === 'SELL' && (item.side === 'OPEN' || item.side === 'ROLL')) {
-                        pmccSellCount += Math.max(item.quantity || 1, 1);
-                        const strikeValue = Number(item.leg.strike);
-                        if (Number.isFinite(strikeValue) && strikeValue > 0) {
-                            pmccShortStrike = strikeValue;
-                        }
-                    }
+                if (item.type !== 'CALL') return;
+                if (longCallLegIds.has(item.leg.id)) {
+                    longCallCost += Math.abs(cashFlow);
+                    addPremiumEvent(item, cashFlow, 'LONG_CALL');
+                    return;
+                }
+                shortCallNet += cashFlow;
+                addPremiumEvent(item, cashFlow, 'CALL');
+                if (item.action === 'SELL' && item.side === 'OPEN') {
+                    pmccSellCount += item.quantity;
+                    pmccShortStrike = Number(item.leg.strike);
                 }
                 return;
             }
@@ -792,13 +616,6 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
             if (item.type === 'PUT' && occursBeforeOrOnAssignment) {
                 initialPutPremiumTotal += cashFlow;
                 addPremiumEvent(item, cashFlow, 'PUT');
-
-                if (!assignmentStrike) {
-                    const strikeFromPut = Number(item.leg.strike);
-                    if (Number.isFinite(strikeFromPut) && strikeFromPut > 0) {
-                        assignmentStrike = strikeFromPut;
-                    }
-                }
                 return;
             }
 
@@ -806,74 +623,17 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
                 callPremiumNet += cashFlow;
                 addPremiumEvent(item, cashFlow, 'CALL');
 
-                if (item.action === 'SELL' && (item.side === 'OPEN' || item.side === 'ROLL')) {
-                    coveredCallSellCount += Math.max(item.quantity || 1, 1);
-                    if (!assignmentStrike) {
-                        const strikeValue = Number(item.leg.strike);
-                        if (Number.isFinite(strikeValue) && strikeValue > 0) {
-                            assignmentStrike = strikeValue;
-                        }
-                    }
-                }
+                if (item.action === 'SELL' && item.side === 'OPEN') coveredCallSellCount += item.quantity;
             }
         });
 
-        premiumHistory.sort((a, b) => {
-            const aDate = this.parseDateValue(a.date);
-            const bDate = this.parseDateValue(b.date);
-            const aTime = aDate ? aDate.getTime() : 0;
-            const bTime = bDate ? bDate.getTime() : 0;
-            return aTime - bTime;
-        });
+        if (pmccShortStrike && !stockLegInfo) assignmentStrike = pmccShortStrike;
 
-        if (positionType === 'pmcc') {
-            if (pmccShortStrike && !stockLegInfo) {
-                assignmentStrike = pmccShortStrike;
-            }
-            if (!assignmentStrike && primaryLongCall) {
-                const longStrike = Number(primaryLongCall.leg.strike);
-                if (Number.isFinite(longStrike) && longStrike > 0) {
-                    assignmentStrike = longStrike;
-                }
-            }
-        }
-
-        let totalPremiumCollected: DollarAmount;
-        let perSharePutCredit = 0;
-        let perShareCallCredit = 0;
-        let costBasisPerShare: DollarAmount = 0;
-        let effectiveCostBasis: DollarAmount = 0;
-        let assignmentCostBasis: DollarAmount = 0;
-
-        if (positionType === 'pmcc') {
-            totalPremiumCollected = shortCallNet;
-            const longCallTotalCost = longCallCost;
-            assignmentCostBasis = longCallTotalCost;
-            const effectiveTotal = longCallTotalCost - shortCallNet;
-            effectiveCostBasis = effectiveTotal;
-            costBasisPerShare = shares > 0 ? effectiveTotal / shares : 0;
-        } else {
-            totalPremiumCollected = initialPutPremiumTotal + callPremiumNet;
-            perSharePutCredit = shares > 0 ? initialPutPremiumTotal / shares : 0;
-            perShareCallCredit = shares > 0 ? callPremiumNet / shares : 0;
-
-            if (Number.isFinite(assignmentStrike) && assignmentStrike !== 0) {
-                costBasisPerShare = assignmentStrike - perSharePutCredit - perShareCallCredit;
-                effectiveCostBasis = shares > 0 ? costBasisPerShare * shares : 0;
-                assignmentCostBasis = assignmentStrike * shares;
-            }
-        }
-        if (positionType === 'pmcc' && !Number.isFinite(assignmentCostBasis)) {
-            assignmentCostBasis = 0;
-        }
-        if (positionType === 'pmcc' && !Number.isFinite(effectiveCostBasis)) {
-            effectiveCostBasis = 0;
-            costBasisPerShare = 0;
-        }
-
-        if (positionType === 'other') {
-            return null;
-        }
+        // What was paid for the shares (or a PMCC's long calls), and that less the premium collected.
+        const totalPremiumCollected: DollarAmount = positionType === 'pmcc' ? shortCallNet : initialPutPremiumTotal + callPremiumNet;
+        let assignmentCostBasis: DollarAmount = positionType === 'pmcc' ? longCallCost : assignmentStrike * shares;
+        let effectiveCostBasis: DollarAmount = assignmentCostBasis > 0 ? assignmentCostBasis - totalPremiumCollected : 0;
+        let costBasisPerShare: DollarAmount = effectiveCostBasis / shares;
 
         // While the position is open, the table shows what is left of it at its remaining cost.
         const held = this.isClosedStatus(trade.status) ? null : this.computeWheelEffectiveCostBasis(trade);
@@ -885,8 +645,7 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
         }
 
         // Calculate coverage: how many shares are covered by active short calls
-        const rawLegs = Array.isArray(trade.legs) ? trade.legs : [];
-        const shortCallInfo = this.getNetOpenShortCalls(rawLegs as NormalizedLeg[]);
+        const shortCallInfo = this.getNetOpenShortCalls(trade.legs);
         const activeShortCalls = shortCallInfo.contracts;
 
         // Standard contract = 100 shares per contract
@@ -896,7 +655,7 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
 
         // Coverage status: 'full', 'partial', 'none'
         let coverageStatus: 'full' | 'partial' | 'none' = 'none';
-        if (coveredShares >= shares && shares > 0) {
+        if (coveredShares >= shares) {
             coverageStatus = 'full';
         } else if (coveredShares > 0 && coveredShares < shares) {
             coverageStatus = 'partial';
@@ -962,7 +721,7 @@ export function calculateTickerPerformance(
         }
 
         const entry = map.get(ticker)!;
-        const plValue = Number(this.calculateRealizedPL(trade)) || 0;
+        const plValue = this.calculateRealizedPL(trade);
         entry.totalPL += plValue;
         entry.tradeCount += 1;
         if (plValue > 0) {
@@ -974,8 +733,8 @@ export function calculateTickerPerformance(
 
     const items: TickerPerformanceItem[] = Array.from(map.values())
         .map(entry => {
-            const winRate = entry.tradeCount > 0 ? (entry.wins / entry.tradeCount) * 100 : 0;
-            const avgPL = entry.tradeCount > 0 ? entry.totalPL / entry.tradeCount : 0;
+            const winRate = (entry.wins / entry.tradeCount) * 100;
+            const avgPL = entry.totalPL / entry.tradeCount;
             return {
                 ...entry,
                 avgPL,

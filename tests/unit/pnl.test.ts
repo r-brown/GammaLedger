@@ -31,3 +31,37 @@ describe('ROI', () => {
         expect(calculateBasisROI(2467, -164)).toBe(0)
     })
 })
+
+describe('values without enriched fields', () => {
+    const context = createContext()
+    const legs = [leg('STO', 'PUT', 100, 2), leg('BTC', 'PUT', 100, 1, 1, undefined, '2026-12-11')]
+
+    test('P&L and ROI come from the legs', () => {
+        expect(context.calculatePL({ legs })).toBe(100)
+        expect(context.calculatePL({})).toBe(0)
+        expect(context.calculateRealizedPL({ status: 'Closed', pl: 'x' })).toBe(0)
+        // 100 on 9800 at risk for 10 days: 1.02%, times 36.5.
+        expect(context.calculateAnnualizedROI({ status: 'Closed', openedDate: '2026-12-01', closedDate: '2026-12-11', legs })).toBe(37.23)
+        expect(context.calculateROI({ legs: [leg('STO', 'CALL', 100, 2)] })).toBe(0)
+    })
+
+    test('capital at risk: your limit, the legs, then a stored amount', () => {
+        expect(context.getCapitalAtRisk({ maxRiskOverride: 500, legs })).toBe(500)
+        expect(context.getCapitalAtRisk({ legs, capitalAtRisk: 1 })).toBe(9800)
+        expect(context.getCapitalAtRisk({ capitalAtRisk: 700, maxRisk: 600 })).toBe(700)
+        expect(context.getCapitalAtRisk({ maxRisk: Number.POSITIVE_INFINITY })).toBe(Number.POSITIVE_INFINITY)
+        expect(context.getCapitalAtRisk({})).toBe(0)
+    })
+
+    test('days to expiration', () => {
+        expect(context.calculateDTE('2026-12-24', { status: 'Open' })).toBe(2)
+        expect(context.calculateDTE('2026-12-18', { status: 'Open' })).toBe(0)
+        expect(context.calculateDTE('2026-12-24', { status: 'Closed' })).toBe(0)
+        expect(context.calculateDTE('', { status: 'Open', strategy: 'PMCC', pmccShortExpiration: '2026-12-31' })).toBe(9)
+        expect(context.calculateDTE('', { status: 'Open', strategy: 'PMCC' })).toBe(0)
+    })
+
+    test('no trade, no figures', () => {
+        for (const name of ['calculatePL', 'calculateRealizedPL', 'calculateMaxRisk', 'calculateAnnualizedROI', 'calculateDaysHeld']) expect(context[name](null)).toBe(0)
+    })
+})

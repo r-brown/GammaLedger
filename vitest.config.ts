@@ -23,6 +23,7 @@ export default defineConfig({
         'src/calculations/**/*.ts',
         'src/trades/{risk,legs,assignment,positions,wheel}.ts'
       ],
+      thresholds: { lines: 90, branches: 90, perFile: true },
       reporter: ['text', 'html']
     }
   }

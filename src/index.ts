@@ -139,7 +139,6 @@ import * as settingsPageModule from './ui/settings-page.js';
 import * as aiReadModule from './ai/ai-read.js';
 import * as driftModule from './ai/watchlist-drift.js';
 
-
 class GammaLedger {
     // --- Instance property declarations (assigned in constructor) ----------
     declare trades: Record<string, unknown>[]
@@ -905,8 +904,6 @@ class GammaLedger {
 
     getTradeType(trade) { return legsModule.getTradeType.call(this, trade); }
 
-    inferTradeDirection(trade) { return legsModule.inferTradeDirection.call(this, trade); }
-
     normalizeStatus(status) { return positionsModule.normalizeStatus.call(this, status); }
 
     normalizeTradeStatusInput(status) { return positionsModule.normalizeTradeStatusInput.call(this, status); }
@@ -925,7 +922,6 @@ class GammaLedger {
      * Returns true when the exit reason specifically describes a cash settlement
      * (as opposed to a physical-delivery assignment).
      */
-    isCashSettlementReason(reason) { return positionsModule.isCashSettlementReason.call(this, reason); }
 
     /**
      * Returns true when the trade contains one or more CASH settlement legs.
@@ -996,11 +992,7 @@ class GammaLedger {
 
     isCoveredCall(trade = {}) { return positionsModule.isCoveredCall.call(this, trade); }
 
-    isPmccBaseLeg(trade = {}) { return positionsModule.isPmccBaseLeg.call(this, trade); }
-
-    isPmccShortCall(trade = {}) { return positionsModule.isPmccShortCall.call(this, trade); }
-
-    isPmccTrade(trade = {}) { return positionsModule.isPmccTrade.call(this, trade); }
+    isPmccTrade(trade = {}) { return positionsModule.isPmccTrade(trade); }
 
     isAssignmentTrade(trade = {}) { return positionsModule.isAssignmentTrade.call(this, trade); }
 
@@ -1030,7 +1022,6 @@ class GammaLedger {
      * True when a wheel/PMCC trade is assigned (shares held) but coverage is not full.
      * These positions appear only in the Wheel/PMCC tracker, not in Active Trades.
      */
-    isAwaitingCoverage(trade = {}) { return positionsModule.isAwaitingCoverage.call(this, trade); }
 
     /**
      * True when a trade has an assignment event in its lifecycle AND still holds
@@ -1045,8 +1036,6 @@ class GammaLedger {
      * subtracting net option premium collected). Used to compute unrealized P&L.
      */
     computeWheelEffectiveCostBasis(trade = {}) { return wheelModule.computeWheelEffectiveCostBasis.call(this, trade); }
-
-    calculateOptionPremium(trade = {}) { return positionsModule.calculateOptionPremium.call(this, trade); }
 
     bindEvents() {
         // Navigation
@@ -1383,7 +1372,6 @@ class GammaLedger {
 
     calculateTickerPerformance(trades = []) { return statsModule.calculateTickerPerformance.call(this, trades); }
 
-
     updateActivePositionsTable(openTrades?: any[]) { return activePositionsModule.updateActivePositionsTable.call(this, openTrades as any); }
 
     updateRecentTradesTable(closedTrades, activeCount) { return recentTradesModule.updateRecentTradesTable.call(this, closedTrades, activeCount); }
@@ -1585,8 +1573,6 @@ class GammaLedger {
     syncGeminiControlsFromState(options = {}) { return geminiIntegrationModule.syncGeminiControlsFromState.call(this, options); }
 
     flushPendingGeminiStatus() { return geminiIntegrationModule.flushPendingGeminiStatus.call(this); }
-
-
 
     updateAIChatHeader() { return aiChatModule.updateAIChatHeader.call(this); }
 
