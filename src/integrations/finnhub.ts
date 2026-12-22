@@ -14,6 +14,7 @@ import {
     type RequestScheduler
 } from './request-scheduler'
 import { loadOrCreateAesKey } from '@utils/crypto'
+import { toFiniteNumber } from '@utils/formatting'
 import type { SafeLocalStorage } from '@core/storage'
 import type { EncryptedPayload } from '@utils/crypto'
 import type { EnrichedTrade } from '@types-gl/trade'
@@ -1496,39 +1497,26 @@ export function renderQuoteValue(this: QuotesContext, cell: HTMLElement | null, 
     }
 }
 
-export function getQuoteChangePercent(this: QuotesContext, quote: LiveQuote) {
-    const percent = Number(quote?.changePercent);
-    if (Number.isFinite(percent)) {
+export function getQuoteChangePercent(quote: LiveQuote): number | null {
+    const percent = toFiniteNumber(quote?.changePercent);
+    if (percent !== null) {
         return percent;
     }
 
-    const change = Number(quote?.change);
-    const previousClose = Number(quote?.previousClose);
-    if (Number.isFinite(change) && Number.isFinite(previousClose) && previousClose !== 0) {
-        return (change / previousClose) * 100;
-    }
-
-    const price = Number(quote?.price);
-    if (Number.isFinite(price) && Number.isFinite(previousClose) && previousClose !== 0) {
-        return ((price - previousClose) / previousClose) * 100;
-    }
-
-    return null;
+    const change = getQuoteChangeValue(quote);
+    const previousClose = toFiniteNumber(quote?.previousClose);
+    return change !== null && previousClose ? (change / previousClose) * 100 : null;
 }
 
-export function getQuoteChangeValue(this: QuotesContext, quote: LiveQuote) {
-    const change = Number(quote?.change);
-    if (Number.isFinite(change)) {
+export function getQuoteChangeValue(quote: LiveQuote): number | null {
+    const change = toFiniteNumber(quote?.change);
+    if (change !== null) {
         return change;
     }
 
-    const price = Number(quote?.price);
-    const previousClose = Number(quote?.previousClose);
-    if (Number.isFinite(price) && Number.isFinite(previousClose)) {
-        return price - previousClose;
-    }
-
-    return null;
+    const price = toFiniteNumber(quote?.price);
+    const previousClose = toFiniteNumber(quote?.previousClose);
+    return price !== null && previousClose ? price - previousClose : null;
 }
 
 export function setQuoteCellError(this: QuotesContext, cell: HTMLElement | null, row: HTMLElement | null, trade: TradeLike, message: string) {
@@ -1655,14 +1643,11 @@ export async function performFinnhubFetch(this: QuotesContext, symbol: string, s
     }
 
     const quote = parseFinnhubQuotePayload(payload);
-    const change = Number(quote.d);
-    const changePercent = Number(quote.dp);
-
     return {
         symbol,
         price: quote.c,
-        change: Number.isFinite(change) ? change : null,
-        changePercent: Number.isFinite(changePercent) ? changePercent : null,
+        change: quote.d ?? null,
+        changePercent: quote.dp ?? null,
         previousClose: quote.pc,
         open: quote.o,
         high: quote.h,
@@ -1907,13 +1892,12 @@ export async function fetchEarningsCalendar(
             // Keep earliest upcoming date per ticker
             const existing = this.earningsMap.get(symbol);
             if (!existing || date < existing.date) {
-                const safeN = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
                 this.earningsMap.set(symbol, {
                     date,
                     hour: typeof e.hour === 'string' ? e.hour : '',
-                    quarter: safeN(e.quarter),
-                    year: safeN(e.year),
-                    epsEstimate: safeN(e.epsEstimate),
+                    quarter: toFiniteNumber(e.quarter),
+                    year: toFiniteNumber(e.year),
+                    epsEstimate: toFiniteNumber(e.epsEstimate),
                 });
             }
         }
@@ -1951,7 +1935,6 @@ export async function fetchEarningsDate(
     if (!data || typeof data !== 'object' || !Array.isArray((data as Record<string, unknown>).earningsCalendar)) {
         throw new Error('Unexpected earnings calendar response');
     }
-    const safeN = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
     let best: EarningsCalendarEntry | null = null;
     for (const event of (data as { earningsCalendar: unknown[] }).earningsCalendar) {
         if (!event || typeof event !== 'object') continue;
@@ -1959,7 +1942,7 @@ export async function fetchEarningsDate(
         const date = typeof e.date === 'string' ? e.date : null;
         if (!date || date < from || (typeof e.symbol === 'string' && e.symbol.toUpperCase() !== symbol)) continue;
         if (!best || date < best.date) {
-            best = { date, hour: typeof e.hour === 'string' ? e.hour : '', quarter: safeN(e.quarter), year: safeN(e.year), epsEstimate: safeN(e.epsEstimate) };
+            best = { date, hour: typeof e.hour === 'string' ? e.hour : '', quarter: toFiniteNumber(e.quarter), year: toFiniteNumber(e.year), epsEstimate: toFiniteNumber(e.epsEstimate) };
         }
     }
     const map = this.earningsMap;
@@ -1997,58 +1980,53 @@ export async function fetchStockMetrics(
         const seriesRoot = (raw.series ?? {}) as Record<string, unknown>;
         const annual = (seriesRoot.annual ?? {}) as Record<string, unknown>;
 
-        function safeNum(v: unknown): number | null {
-            const n = Number(v);
-            return Number.isFinite(n) ? n : null;
-        }
-
         function parseSeriesArray(arr: unknown): { period: string; v: number }[] {
             if (!Array.isArray(arr)) return [];
             return arr
                 .filter(item => item && typeof item === 'object')
                 .map(item => {
                     const i = item as Record<string, unknown>;
-                    return { period: String(i.period ?? ''), v: Number(i.v ?? 0) };
+                    return { period: String(i.period ?? ''), v: toFiniteNumber(i.v) };
                 })
-                .filter(item => Number.isFinite(item.v));
+                .filter((item): item is { period: string; v: number } => item.v !== null);
         }
 
         const cachedEntry = this.finnhub?.cache?.get(ticker.toUpperCase());
         // Cached quotes are normalized (`price`), not raw Finnhub keys (`c`).
-        const currentPrice = safeNum(cachedEntry?.value?.price);
+        const currentPrice = toFiniteNumber(cachedEntry?.value?.price);
 
         return {
             currentPrice,
-            beta: safeNum(m['beta']),
-            marketCap: safeNum(m['marketCapitalization']),
-            vol3MonthStd: safeNum(m['3MonthADReturnStd']),
-            return5Day: safeNum(m['5DayPriceReturnDaily']),
-            return13Week: safeNum(m['13WeekPriceReturnDaily']),
-            return52Week: safeNum(m['52WeekPriceReturnDaily']),
-            week52High: safeNum(m['52WeekHigh']),
-            week52Low: safeNum(m['52WeekLow']),
+            beta: toFiniteNumber(m['beta']),
+            marketCap: toFiniteNumber(m['marketCapitalization']),
+            vol3MonthStd: toFiniteNumber(m['3MonthADReturnStd']),
+            return5Day: toFiniteNumber(m['5DayPriceReturnDaily']),
+            return13Week: toFiniteNumber(m['13WeekPriceReturnDaily']),
+            return52Week: toFiniteNumber(m['52WeekPriceReturnDaily']),
+            week52High: toFiniteNumber(m['52WeekHigh']),
+            week52Low: toFiniteNumber(m['52WeekLow']),
             week52HighDate: typeof m['52WeekHighDate'] === 'string' ? m['52WeekHighDate'] : null,
             week52LowDate: typeof m['52WeekLowDate'] === 'string' ? m['52WeekLowDate'] : null,
-            vol10DayAvg: safeNum(m['10DayAverageTradingVolume']),
-            vol3MonthAvg: safeNum(m['3MonthAverageTradingVolume']),
-            priceRelToSP500_13W: safeNum(m['priceRelativeToS&P50013WeekPriceReturn']) ?? safeNum(m['priceRelativeToS&P50013Week']),
-            peTTM: safeNum(m['peBasicExclExtraTTM']) ?? safeNum(m['peNormalizedAnnual']),
-            forwardPE: safeNum(m['forwardPE']),
-            forwardPEG: safeNum(m['forwardPEG']),
-            pfcfTTM: safeNum(m['pfcfShareTTM']),
-            evFCF: safeNum(m['currentEv/freeCashFlowTTM']),
-            evEbitda: safeNum(m['evEbitdaTTM']),
-            grossMarginTTM: safeNum(m['grossMarginTTM']),
-            operatingMarginTTM: safeNum(m['operatingMarginTTM']),
-            netMarginTTM: safeNum(m['netProfitMarginTTM']),
+            vol10DayAvg: toFiniteNumber(m['10DayAverageTradingVolume']),
+            vol3MonthAvg: toFiniteNumber(m['3MonthAverageTradingVolume']),
+            priceRelToSP500_13W: toFiniteNumber(m['priceRelativeToS&P50013WeekPriceReturn']) ?? toFiniteNumber(m['priceRelativeToS&P50013Week']),
+            peTTM: toFiniteNumber(m['peBasicExclExtraTTM']) ?? toFiniteNumber(m['peNormalizedAnnual']),
+            forwardPE: toFiniteNumber(m['forwardPE']),
+            forwardPEG: toFiniteNumber(m['forwardPEG']),
+            pfcfTTM: toFiniteNumber(m['pfcfShareTTM']),
+            evFCF: toFiniteNumber(m['currentEv/freeCashFlowTTM']),
+            evEbitda: toFiniteNumber(m['evEbitdaTTM']),
+            grossMarginTTM: toFiniteNumber(m['grossMarginTTM']),
+            operatingMarginTTM: toFiniteNumber(m['operatingMarginTTM']),
+            netMarginTTM: toFiniteNumber(m['netProfitMarginTTM']),
             fcfMarginLatest: null,
-            roeTTM: safeNum(m['roeTTM']),
-            revenueGrowthYoY: safeNum(m['revenueGrowthTTMYoy']),
-            epsGrowthYoY: safeNum(m['epsGrowthTTMYoy']),
-            currentRatio: safeNum(m['currentRatioAnnual']),
-            netDebtToEquity: safeNum(m['netDebtToTotalEquityAnnual']),
-            debtToEquity: safeNum(m['totalDebt/totalEquityAnnual']),
-            interestCoverage: safeNum(m['netInterestCoverageAnnual']),
+            roeTTM: toFiniteNumber(m['roeTTM']),
+            revenueGrowthYoY: toFiniteNumber(m['revenueGrowthTTMYoy']),
+            epsGrowthYoY: toFiniteNumber(m['epsGrowthTTMYoy']),
+            currentRatio: toFiniteNumber(m['currentRatioAnnual']),
+            netDebtToEquity: toFiniteNumber(m['netDebtToTotalEquityAnnual']),
+            debtToEquity: toFiniteNumber(m['totalDebt/totalEquityAnnual']),
+            interestCoverage: toFiniteNumber(m['netInterestCoverageAnnual']),
             epsAnnual: parseSeriesArray(annual['eps']),
             peAnnualSeries: parseSeriesArray(annual['pe']),
             grossMarginSeries: parseSeriesArray(annual['grossMargin']),
@@ -2158,11 +2136,6 @@ export async function fetchEarningsSurprise(
     url.searchParams.set('symbol', ticker.toUpperCase());
     url.searchParams.set('token', String(apiKey));
 
-    function safeNum(v: unknown): number | null {
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-    }
-
     try {
         const data: unknown = await fetchFinnhubJson.call(
             this, url.toString(), `earnings-surprise:${ticker.toUpperCase()}`,
@@ -2177,9 +2150,9 @@ export async function fetchEarningsSurprise(
                 period: typeof item.period === 'string' ? item.period : '',
                 quarter: Number(item.quarter) || 0,
                 year: Number(item.year) || 0,
-                actual: safeNum(item.actual),
-                estimate: safeNum(item.estimate),
-                surprisePercent: safeNum(item.surprisePercent),
+                actual: toFiniteNumber(item.actual),
+                estimate: toFiniteNumber(item.estimate),
+                surprisePercent: toFiniteNumber(item.surprisePercent),
             }));
     } catch (error) {
         console.warn(`[Finnhub] failed to fetch earnings for ${ticker}:`, error);
@@ -2202,11 +2175,6 @@ export async function fetchSignalsData(
     const token = String(apiKey);
     const todayISO = new Date().toISOString().slice(0, 10);
     const from30d = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
-
-    function safeNum(v: unknown): number | null {
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-    }
 
     // Recommendation
     const recUrl = new URL('https://finnhub.io/api/v1/stock/recommendation')
@@ -2279,8 +2247,8 @@ export async function fetchSignalsData(
                     transactionCode: typeof item.transactionCode === 'string' ? item.transactionCode : null,
                     isDerivative: item.isDerivative === true,
                     name: typeof item.name === 'string' ? item.name : '',
-                    share: safeNum(item.share),
-                    value: safeNum(item.value),
+                    share: toFiniteNumber(item.share),
+                    value: toFiniteNumber(item.value),
                     filingDate: typeof item.filingDate === 'string' ? item.filingDate : '',
                 }));
         }

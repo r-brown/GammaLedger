@@ -100,6 +100,15 @@ export function parseDecimal(
     return parsedValue;
 }
 
+/** A number, or null when the value is missing or not a number. (`Number(null)` and `Number('')` are 0.) */
+export function toFiniteNumber(value: unknown): number | null {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) {
+        return null;
+    }
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+}
+
 export function parseInteger(value: unknown, defaultValue: number, options?: ParseDecimalOptions): number
 export function parseInteger(value: unknown, defaultValue?: number | null, options?: ParseDecimalOptions): number | null
 export function parseInteger(

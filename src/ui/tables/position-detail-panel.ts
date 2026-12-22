@@ -680,6 +680,12 @@ function renderFundamentalsColumn(
   }
 }
 
+/** Quarters that met or beat the estimate, out of those with a reported result. */
+export function countEarningsBeats(earnings: EarningsSurprise[]): { beats: number; reported: number } {
+  const surprises = earnings.map(q => q.surprisePercent).filter((v): v is number => v !== null)
+  return { beats: surprises.filter(v => v >= 0).length, reported: surprises.length }
+}
+
 function renderSignalsColumn(
   container: HTMLElement,
   signals: SignalsData,
@@ -696,7 +702,7 @@ function renderSignalsColumn(
   // ── Earnings block — built here, appended after analyst sentiment ─
   let earningsBlock: HTMLElement | null = null
   if (earnings && earnings.length > 0) {
-    const beats = earnings.filter(q => (q.surprisePercent ?? 0) >= 0).length
+    const { beats, reported } = countEarningsBeats(earnings)
     const validPcts = earnings.map(q => q.surprisePercent).filter((v): v is number => v !== null)
     const avgSurprise = validPcts.length > 0
       ? validPcts.reduce((a, b) => a + b, 0) / validPcts.length : null
@@ -709,7 +715,7 @@ function renderSignalsColumn(
     const sumEl = el('span', 'pdp-earn-summary')
     const avgStr = avgSurprise !== null
       ? `avg ${avgSurprise >= 0 ? '+' : ''}${avgSurprise.toFixed(1)}%` : ''
-    sumEl.appendChild(txt(`${beats} of ${earnings.length} beats${avgStr ? ' · ' + avgStr : ''}`))
+    sumEl.appendChild(txt(`${reported ? `${beats} of ${reported} beats` : 'No results yet'}${avgStr ? ' · ' + avgStr : ''}`))
     headerRow.appendChild(sumEl)
     block.appendChild(headerRow)
     block.appendChild(buildEarningsDotPlot(earnings))

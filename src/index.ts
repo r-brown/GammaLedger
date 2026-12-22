@@ -1790,9 +1790,9 @@ class GammaLedger {
 
     renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.renderQuoteValue>[2], quote: Parameters<typeof finnhubModule.renderQuoteValue>[3]) { return finnhubModule.renderQuoteValue.call(this, cell, row, trade, quote); }
 
-    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent.call(this, quote); }
+    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent(quote); }
 
-    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue.call(this, quote); }
+    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue(quote); }
 
     setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.setQuoteCellError>[2], message: string) { return finnhubModule.setQuoteCellError.call(this, cell, row, trade, message); }
 
