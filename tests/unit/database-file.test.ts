@@ -223,6 +223,19 @@ describe('CSV export', () => {
         })
     })
 
+    it.each(['=HYPERLINK("http://example.com")', '+1+1', '-1+cmd', '@SUM(A1)', '\t=1+1', '\r=1+1'])('writes %j as text, so that a spreadsheet does not run it', async (text) => {
+        const [row] = await exported([closedPut('T2', { ticker: '=A1', notes: text, exitReason: text })])
+        expect(row).toMatchObject({ Ticker: "'=A1", Notes: `'${text}`, 'Exit Reason': `'${text}` })
+    })
+
+    it('leaves a loss a number: 200 - 500 - 2 fees = -302', async () => {
+        const trade = closedPut()
+        trade.legs[1]!.premium = 5
+        const [row] = await exported([trade])
+        expect(row['P&L']).toMatch(/^-\$302\.00$/)
+        expect(row['ROI %']).toMatch(/^-[\d.]+%$/)
+    })
+
     it('leaves a value empty when the app does not know it', async () => {
         const app = createApp()
         app.trades = [{ id: 'X', roi: null, weeklyROI: undefined, monthlyROI: 'n/a', annualizedROI: Infinity, maxRisk: null, pl: null, legs: [] }]

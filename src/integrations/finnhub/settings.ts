@@ -320,6 +320,11 @@ export async function loadFinnhubConfigFromStorage(this: FinnhubSettingsContext)
 
         if (typeof parsed.apiKey === 'string') {
             this.finnhub.apiKey = parsed.apiKey;
+            // Stored readable when encryption was not possible. Encrypt it now if it is.
+            const cryptoApi = this.getCrypto();
+            if (cryptoApi?.subtle) {
+                await this.encryptAndStoreFinnhubApiKey(cryptoApi);
+            }
         }
     } catch (error) {
         console.warn('Failed to load Finnhub configuration:', error);

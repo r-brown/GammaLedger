@@ -117,6 +117,7 @@ export function initializeGeminiControls(this: GeminiSettingsContext) {
 
         if (!value) {
             this.removeGeminiEncryptionKey();
+            this.safeLocalStorage.removeItem(GEMINI_STORAGE_KEY);
             this.saveGeminiConfigToStorage();
             if (keyInput) {
                 keyInput.value = '';
@@ -173,6 +174,7 @@ export function initializeGeminiControls(this: GeminiSettingsContext) {
         }
         this.setGeminiApiKey('', { persist: false, updateUI: false });
         this.removeGeminiEncryptionKey();
+        this.safeLocalStorage.removeItem(GEMINI_STORAGE_KEY);
         this.saveGeminiConfigToStorage();
         this.updateGeminiStatus('API key cleared. Connect your Gemini key via Settings to get tailored analysis.', 'neutral', 6000);
         this.initializeAIChat();
@@ -360,6 +362,7 @@ export function setGeminiModel(this: GeminiSettingsContext, value: string) {
 export async function loadGeminiConfigFromStorage(this: GeminiSettingsContext) {
     let loadedApiKey = '';
     let pendingStatus: GeminiState['pendingStatus'] = null;
+    let readableCopy = false;
 
     try {
         const raw = this.safeLocalStorage.getItem(GEMINI_STORAGE_KEY);
@@ -441,6 +444,7 @@ export async function loadGeminiConfigFromStorage(this: GeminiSettingsContext) {
             }
         }
 
+        readableCopy = Boolean(loadedApiKey && (parsed.fallback || parsed.apiKey));
         if (loadedApiKey && pendingStatus) {
             pendingStatus = {
                 message: 'Gemini API key loaded from local backup. Save it again to refresh secure storage when possible.',
@@ -460,6 +464,10 @@ export async function loadGeminiConfigFromStorage(this: GeminiSettingsContext) {
     }
 
     this.setGeminiApiKey(loadedApiKey, { persist: false, updateUI: false });
+    // Earlier versions kept a readable copy of the key. Store only the encrypted form from now on.
+    if (readableCopy && this.getCrypto()?.subtle && await this.encryptAndStoreGeminiApiKey(this.getCrypto())) {
+        pendingStatus = null;
+    }
     this.gemini.pendingStatus = pendingStatus;
     this.syncGeminiControlsFromState({ preserveStatus: Boolean(pendingStatus) });
     return Boolean(loadedApiKey);
@@ -475,13 +483,6 @@ export function saveGeminiConfigToStorage(this: GeminiSettingsContext, { include
         if (encryptedPayload) {
             payload.enc = true;
             payload.payload = encryptedPayload;
-            if (this.gemini.apiKey) {
-                try {
-                    payload.fallback = btoa(this.gemini.apiKey);
-                } catch (_error) {
-                    // Ignore fallback encoding issues; encrypted payload remains primary storage.
-                }
-            }
         } else if (includeApiKey && this.gemini.apiKey) {
             payload.apiKey = this.gemini.apiKey;
         } else {

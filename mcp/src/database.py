@@ -121,7 +121,7 @@ def _local_source(path: Path) -> Source:
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Follow redirects, but never leak credentials to a different host."""
+    """Follow redirects, but never send credentials to a different host or over plain http."""
 
     def redirect_request(  # type: ignore[no-untyped-def]
         self, req, fp, code, msg, headers, newurl
@@ -131,9 +131,9 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             return None
         if urllib.parse.urlsplit(newurl).scheme.lower() not in ("http", "https"):
             return None
-        old_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
-        new_host = urllib.parse.urlsplit(newurl).netloc.lower()
-        if old_host != new_host:
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        downgraded = old.scheme.lower() == "https" and new.scheme.lower() == "http"
+        if downgraded or old.netloc.lower() != new.netloc.lower():
             for name in list(new_req.headers):
                 if name.lower() in ("authorization", "cookie") or name.lower().startswith("x-"):
                     del new_req.headers[name]
