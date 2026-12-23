@@ -5,6 +5,8 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { ImportContext, ImportLogEntry, ImportResult, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { markAssignedShares } from './assigned-shares'
+import { splitCsvRows } from '@utils/import-csv'
 
 /** One CSV row, as text. */
 export interface SchwabRow {
@@ -123,7 +125,7 @@ function summarizeSkips(skipped: Array<{ action: string }>): string {
 function cleanSchwabDate(value: string): string {
     // Normalize runs of whitespace to single spaces first to avoid backtracking
     // in a regex with multiple \s+ quantifiers (ReDoS risk).
-    const s = (value || '').replace(/\s+/g, ' ').trim();
+    const s = value.replace(/\s+/g, ' ').trim();
     const marker = s.toLowerCase().indexOf(' as of ');
     return marker === -1 ? s : s.slice(0, marker);
 }
@@ -138,12 +140,14 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
     // The header row is not always the first line — exports open with a
     // '"Transactions for account …"' title line.
     let headerIndex = -1;
-    let headerMap: Record<string, number> = {};
+    let columnCount = 0;
+    const headerMap: Record<string, number> = {};
     for (let i = 0; i < Math.min(lines.length, 5); i++) {
         if (!lines[i].trim()) continue;
         const cells = this.parseCsvRow(lines[i]).map((c) => c.trim());
         if (SCHWAB_REQUIRED_HEADERS.every(h => cells.includes(h))) {
             headerIndex = i;
+            columnCount = cells.length;
             cells.forEach((cell, idx) => { headerMap[cell] = idx; });
             break;
         }
@@ -158,11 +162,8 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
     const transactions: ImportTransaction[] = [];
     const skipped: Array<{ action: string; rowIndex: number }> = [];
 
-    for (let i = headerIndex + 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-
-        const cells = this.parseCsvRow(line);
+    for (const { text, line } of splitCsvRows(lines, headerIndex + 1, columnCount)) {
+        const cells = this.parseCsvRow(text);
         const action = col(cells, 'Action');
         const dateRaw = cleanSchwabDate(col(cells, 'Date'));
         if (!action || !dateRaw || /^Transactions?\s+Total/i.test(cells[0] ?? '')) {
@@ -178,38 +179,17 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
             price: col(cells, 'Price'),
             fees: col(cells, 'Fees & Comm'),
             amount: col(cells, 'Amount'),
-            rowIndex: i
+            rowIndex: line
         });
 
         if (tx) {
             transactions.push(tx);
         } else {
-            skipped.push({ action, rowIndex: i });
+            skipped.push({ action, rowIndex: line });
         }
     }
 
-    // Flag stock buys that settle an assignment: an Assigned PUT row pairs
-    // with a stock Buy of contracts×multiplier shares at the strike price.
-    // (Mirrors Robinhood's CUSIP-description detection so the wheel-merge
-    // passes in the shared payload builder fire.)
-    transactions
-        .filter(tx => tx.isAssignment && tx.category === 'OPTION' && tx.optionType === 'PUT')
-        .forEach(assignment => {
-            const shares = Math.abs(assignment.quantity) * (assignment.multiplier || 100);
-            const stockBuy = transactions.find(tx =>
-                tx.category === 'STOCK'
-                && tx.orderType === 'BTO'
-                && !tx.isAssignment
-                && tx.ticker === assignment.ticker
-                && Math.abs(tx.quantity) === shares
-                && (!tx.price || !assignment.strike || Math.abs(tx.price - assignment.strike) < 0.01)
-            );
-            if (stockBuy) {
-                stockBuy.isAssignment = true;
-                stockBuy.memo = stockBuy.memo || 'Shares from put assignment';
-            }
-        });
-
+    markAssignedShares(transactions);
     return { transactions, skipped };
 }
 
@@ -228,7 +208,7 @@ export function mapSchwabAction(action: unknown): OrderType | null {
 
 export function parseSchwabTransaction(this: SchwabImportContext, row: SchwabRow): ImportTransaction | null {
     const { action, date, symbol, quantity, price, fees, amount, rowIndex } = row;
-    const normalizedAction = (action || '').toString().trim().toLowerCase();
+    const normalizedAction = action.trim().toLowerCase();
 
     // Expirations are skipped: the lifecycle engine auto-expires open groups
     // past their expiration date, and importing a synthetic close would
@@ -238,19 +218,19 @@ export function parseSchwabTransaction(this: SchwabImportContext, row: SchwabRow
         return null;
     }
 
-    const optionMatch = (symbol || '').match(OPTION_SYMBOL_RE);
-    const tradeDateIso = this.normalizeRobinhoodDate(date) || '';
+    const optionMatch = symbol.match(OPTION_SYMBOL_RE);
+    const tradeDateIso = this.normalizeRobinhoodDate(date);
     if (!tradeDateIso) return null;
 
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const feeValue = Math.abs(this.parseRobinhoodNumber(fees) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
+    const feeValue = Math.abs(this.parseRobinhoodNumber(fees));
+    const total = this.parseRobinhoodNumber(amount);
     const timeKey = tradeDateIso.replace(/-/g, '');
 
     if (optionMatch) {
         const ticker = optionMatch[1].toUpperCase();
-        const expirationIso = this.normalizeRobinhoodDate(optionMatch[2]) || '';
+        const expirationIso = this.normalizeRobinhoodDate(optionMatch[2]);
         const strike = this.parseRobinhoodNumber(optionMatch[3]);
         const optionType = optionMatch[4].toUpperCase() === 'P' ? 'PUT' : 'CALL';
 
@@ -296,7 +276,7 @@ export function parseSchwabTransaction(this: SchwabImportContext, row: SchwabRow
     // Stock rows — plain ticker symbol, Buy/Sell actions only.
     const orderType = this.mapSchwabAction(action);
     if (!orderType || (orderType !== 'BTO' && orderType !== 'STC')) return null;
-    const ticker = (symbol || '').toString().trim().toUpperCase();
+    const ticker = symbol.trim().toUpperCase();
     if (!ticker || !qty) return null;
 
     const actionSide = this.mapOrderTypeToActionSide(orderType);

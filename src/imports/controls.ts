@@ -43,14 +43,14 @@ interface ImportControlsContext {
     toggleTradesMergePanel(forceOpen?: boolean | null): void
     updateTradesMergeToggleLabel(): void
     updateMergeColumnVisibility(): void
-    updateTradesGridMergeColumnVisibility?(): void
+    updateTradesGridMergeColumnVisibility(): void
     refreshTradesMergePanelContents(): void
     renderTradeMergeSelectionSummary(): void
     renderTradeMergeGroups(trades?: EnrichedTrade[]): void
     updateTradesMergeButtonState(): void
     syncTradeSelectionCheckboxes(): void
     syncSelectAllCheckbox(): void
-    refreshTradesGridSelectionState?(): void
+    refreshTradesGridSelectionState(): void
     handleSelectAllTrades(checked: boolean): void
 
     enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
@@ -64,31 +64,7 @@ interface ImportControlsContext {
 }
 
 function getSelectableVisibleTrades(context: ImportControlsContext): EnrichedTrade[] {
-    const source = Array.isArray(context.currentFilteredTrades)
-        ? context.currentFilteredTrades
-        : context.trades;
-    return (Array.isArray(source) ? source : [])
-        .filter((trade) => trade && trade.id !== undefined && trade.id !== null);
-}
-
-function hasTradeSelection(context: ImportControlsContext, id: unknown): boolean {
-    const key = String(id ?? '');
-    if (!key || !(context.tradeMergeSelection instanceof Set)) {
-        return false;
-    }
-    return Array.from(context.tradeMergeSelection).some(value => String(value) === key);
-}
-
-function removeTradeSelection(context: ImportControlsContext, id: unknown): void {
-    const key = String(id ?? '');
-    if (!key || !(context.tradeMergeSelection instanceof Set)) {
-        return;
-    }
-    Array.from(context.tradeMergeSelection).forEach(value => {
-        if (String(value) === key) {
-            context.tradeMergeSelection.delete(value);
-        }
-    });
+    return context.currentFilteredTrades;
 }
 
 export function setupImportControls(this: ImportControlsContext) {
@@ -196,7 +172,7 @@ export function setupImportControls(this: ImportControlsContext) {
             const files = e.dataTransfer?.files;
             if (!files || files.length === 0) return;
             const file = files[0];
-            const name = (file.name || '').toLowerCase();
+            const name = file.name.toLowerCase();
             if (name.endsWith('.ofx') || name.endsWith('.qfx')) {
                 // Trigger the OFX import path
                 const dt = new DataTransfer();
@@ -210,7 +186,7 @@ export function setupImportControls(this: ImportControlsContext) {
                 // unknown layouts open the column mapper.
                 file.text().then((text) => {
                     const format = this.detectCsvFormat(text);
-                    const fileName = file.name || 'CSV import';
+                    const fileName = file.name;
                     if (format === 'robinhood') {
                         return this.importRobinhoodCsvContent(text, { fileName });
                     }
@@ -225,7 +201,7 @@ export function setupImportControls(this: ImportControlsContext) {
                     this.showNotification(`Failed to import CSV: ${message}`, 'error');
                     this.appendImportLog({
                         type: 'error',
-                        message: `Failed to import ${file.name || 'CSV file'}: ${message}`,
+                        message: `Failed to import ${file.name}: ${message}`,
                         timestamp: new Date()
                     });
                 }).finally(() => {
@@ -278,7 +254,7 @@ export async function importOfxFile(this: ImportControlsContext, file: File, con
     }
 
     const text = await file.text();
-    await this.importOfxContent(text, { ...context, fileSize: file.size || 0 });
+    await this.importOfxContent(text, { ...context, fileSize: file.size });
 }
 
 export async function importOfxContent(this: ImportControlsContext, raw: string, context: ImportContext = {}) {
@@ -296,7 +272,7 @@ export async function importRobinhoodCsvFile(this: ImportControlsContext, file: 
 
     this.showLoadingIndicator('Importing Robinhood CSV...');
     const text = await file.text();
-    await this.importRobinhoodCsvContent(text, { ...context, fileSize: file.size || 0 });
+    await this.importRobinhoodCsvContent(text, { ...context, fileSize: file.size });
 }
 
 export async function importRobinhoodCsvContent(this: ImportControlsContext, raw: string, context: ImportContext = {}) {
@@ -406,9 +382,7 @@ export function updateMergeColumnVisibility(this: ImportControlsContext) {
         (checkbox as HTMLInputElement).tabIndex = hidden ? -1 : 0;
     });
 
-    if (typeof this.updateTradesGridMergeColumnVisibility === 'function') {
-        this.updateTradesGridMergeColumnVisibility();
-    }
+    this.updateTradesGridMergeColumnVisibility();
 }
 
 export function refreshTradesMergePanelContents(this: ImportControlsContext) {
@@ -423,10 +397,10 @@ export function refreshTradesMergePanelContents(this: ImportControlsContext) {
         if (groupsContainer) {
             groupsContainer.innerHTML = '<p class="trades-merge-groups__empty">Enable the merge panel to review grouped trades.</p>';
         }
-    if (mergeButton) {
-        (mergeButton as HTMLButtonElement).disabled = true;
-        mergeButton.textContent = 'Merge Selected Trades';
-        (mergeButton as HTMLButtonElement).title = 'Enable the merge panel to review trade combinations.';
+        if (mergeButton) {
+            (mergeButton as HTMLButtonElement).disabled = true;
+            mergeButton.textContent = 'Merge Selected Trades';
+            mergeButton.title = 'Enable the merge panel to review trade combinations.';
         }
         return;
     }
@@ -477,20 +451,17 @@ export function getImportReviewTrades(this: ImportControlsContext) {
         .filter((trade) => trade?.importReview)
         .slice()
         .sort((a, b) => {
-            const aDate = new Date(a.openedDate || a.entryDate || 0).getTime();
-            const bDate = new Date(b.openedDate || b.entryDate || 0).getTime();
-            return bDate - aDate;
+            const openedAt = (trade: EnrichedTrade) => new Date(trade.openedDate || 0).getTime();
+            return openedAt(b) - openedAt(a);
         });
 }
 
 export function syncTradeSelectionCheckboxes(this: ImportControlsContext) {
     document.querySelectorAll<HTMLInputElement>('.trade-merge-checkbox').forEach((checkbox) => {
         const id = (checkbox as HTMLElement).dataset.tradeId;
-        checkbox.checked = !!id && hasTradeSelection(this, id);
+        checkbox.checked = !!id && this.tradeMergeSelection.has(id);
     });
-    if (typeof this.refreshTradesGridSelectionState === 'function') {
-        this.refreshTradesGridSelectionState();
-    }
+    this.refreshTradesGridSelectionState();
     this.syncSelectAllCheckbox();
 }
 
@@ -512,7 +483,7 @@ export function syncSelectAllCheckbox(this: ImportControlsContext) {
 
     selectAll.disabled = false;
 
-    const selectedVisible = visibleTrades.filter((trade) => hasTradeSelection(this, trade.id)).length;
+    const selectedVisible = visibleTrades.filter((trade) => this.tradeMergeSelection.has(trade.id)).length;
 
     if (selectedVisible === 0) {
         selectAll.checked = false;
@@ -532,16 +503,12 @@ export function handleSelectAllTrades(this: ImportControlsContext, checked: bool
     }
 
     const visibleTrades = getSelectableVisibleTrades(this);
-    if (!visibleTrades.length) {
-        return;
-    }
-
     visibleTrades.forEach((trade) => {
         const id = trade.id;
         if (checked) {
             this.tradeMergeSelection.add(id);
         } else {
-            removeTradeSelection(this, id);
+            this.tradeMergeSelection.delete(id);
         }
     });
 
@@ -558,7 +525,7 @@ export function approveImportReviewTrade(this: ImportControlsContext, id: string
     }
     this.trades[index] = this.enrichTradeData({ ...this.trades[index], importReview: false });
     this.importMergeSelection.delete(id);
-    if (this.importSummary && Array.isArray(this.importSummary.reviewTradeIds)) {
+    if (this.importSummary) {
         this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((rid) => rid !== id);
     }
     this.saveToStorage({ fileName: this.currentFileName });
@@ -578,7 +545,7 @@ export function discardImportReviewTrade(this: ImportControlsContext, id: string
     this.trades = this.trades.filter((t) => t.id !== id);
     this.importMergeSelection.delete(id);
     this.tradeMergeSelection.delete(id);
-    if (this.importSummary && Array.isArray(this.importSummary.reviewTradeIds)) {
+    if (this.importSummary) {
         this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((rid) => rid !== id);
     }
     this.saveToStorage({ fileName: this.currentFileName });
@@ -601,7 +568,7 @@ export function approveSelectedImportTrades(this: ImportControlsContext) {
         const index = this.trades.findIndex((t) => t.id === id);
         if (index === -1) continue;
         this.trades[index] = this.enrichTradeData({ ...this.trades[index], importReview: false });
-        if (this.importSummary && Array.isArray(this.importSummary.reviewTradeIds)) {
+        if (this.importSummary) {
             this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((rid) => rid !== id);
         }
         approved += 1;
@@ -631,7 +598,7 @@ export function discardSelectedImportTrades(this: ImportControlsContext) {
         this.importMergeSelection.delete(id);
         this.tradeMergeSelection.delete(id);
     });
-    if (this.importSummary && Array.isArray(this.importSummary.reviewTradeIds)) {
+    if (this.importSummary) {
         this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((rid) => !removalSet.has(rid));
     }
     this.saveToStorage({ fileName: this.currentFileName });

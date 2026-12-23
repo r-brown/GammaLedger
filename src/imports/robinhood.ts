@@ -1,6 +1,8 @@
 // Reading a Robinhood CSV file.
 
 import type { ImportContext, ImportLogEntry, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { markAssignedShares } from './assigned-shares'
+import { splitCsvRows } from '@utils/import-csv'
 
 interface RobinhoodContext {
     importRobinhoodCsvFile(file: File, context?: ImportContext): Promise<void>
@@ -8,7 +10,6 @@ interface RobinhoodContext {
     parseRobinhoodTransaction(row: RobinhoodRow): ImportTransaction | null
     parseRobinhoodOptionTransaction(data: RobinhoodOptionRow): ImportTransaction | null
     parseRobinhoodStockTransaction(data: RobinhoodRow): ImportTransaction
-    parseRobinhoodAssignedStockTransaction(row: RobinhoodRow): ImportTransaction
     parseRobinhoodAssignmentClosingLeg(row: RobinhoodRow): ImportTransaction | null
     mapRobinhoodTransCode(transCode: unknown): OrderType | null
     mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
@@ -94,13 +95,8 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
     }
 
     const transactions: ImportTransaction[] = [];
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) {
-            continue;
-        }
-
-        const values = this.parseCsvRow(line);
+    for (const { text, line } of splitCsvRows(lines, 1, headers.length)) {
+        const values = this.parseCsvRow(text);
         const activityDate = values[headerMap['Activity Date']] || '';
         const processDate = values[headerMap['Process Date']] || '';
         const description = values[headerMap['Description']] || '';
@@ -123,7 +119,7 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
             quantity: quantityRaw,
             price: priceRaw,
             amount: amountRaw,
-            rowIndex: i
+            rowIndex: line
         });
 
         if (transaction) {
@@ -131,6 +127,7 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
         }
     }
 
+    markAssignedShares(transactions);
     return { transactions };
 }
 
@@ -144,11 +141,6 @@ export function parseRobinhoodTransaction(this: RobinhoodContext, row: Robinhood
     // short-option trade is marked as closed.
     if (normalizedTransCode === 'OASGN') {
         return this.parseRobinhoodAssignmentClosingLeg(row);
-    }
-
-    // Handle stock purchase from assignment (Buy with CUSIP in description)
-    if ((normalizedTransCode === 'BUY' || normalizedTransCode === 'SELL') && description.includes('CUSIP:')) {
-        return this.parseRobinhoodAssignedStockTransaction({ ...row, processDate });
     }
 
     const optionMatch = description.match(/^([A-Z]+)\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(Put|Call)\s+\$?([\d,.]+)$/i);
@@ -192,7 +184,6 @@ export function parseRobinhoodOptionTransaction(this: RobinhoodContext, data: Ro
         activityDate,
         processDate,
         transCode,
-        instrument,
         ticker,
         expirationRaw,
         optionType,
@@ -209,17 +200,17 @@ export function parseRobinhoodOptionTransaction(this: RobinhoodContext, data: Ro
     }
 
     // Use Process Date as entry; Description-derived expiration for options
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
-    const expirationIso = this.normalizeRobinhoodDate(expirationRaw) || '';
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
+    const expirationIso = this.normalizeRobinhoodDate(expirationRaw);
 
     const strike = this.parseRobinhoodNumber(strikeRaw);
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const premium = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const premium = Math.abs(this.parseRobinhoodNumber(price));
+    const total = this.parseRobinhoodNumber(amount);
 
     const fees = this.calculateRobinhoodFees(qty, premium, total);
 
-    const tickerSymbol = (ticker || instrument || '').toUpperCase();
+    const tickerSymbol = ticker.toUpperCase();
     const actionSide = this.mapOrderTypeToActionSide(orderType);
 
     // Determine if this is a buy or sell based on orderType
@@ -269,19 +260,24 @@ export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: Rob
 
     const orderType = transCode === 'BUY' ? 'BTO' : 'STC';
     // Use Process Date as entry date (string-safe, no timezone shift)
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
 
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
+    const total = this.parseRobinhoodNumber(amount);
 
-    const fees = Math.abs(Math.abs(total) - (qty * unitPrice));
-    const tickerSymbol = (instrument || '').toUpperCase();
+    const fees = total ? Math.abs(Math.abs(total) - (qty * unitPrice)) : 0;
+    // Some rows name the assignment themselves: "2 CRWV Options Assigned".
+    // Bounds: ≤10 digits (contract qty), ≤20 letters (ticker), ≤10 whitespace chars each.
+    const assignment = description.match(/(\d{1,10})\s{1,10}([A-Z]{1,20})\s{1,10}Options?\s{1,10}Assigned/i);
+    const tickerSymbol = (instrument || assignment?.[2] || '').toUpperCase();
 
     const actionSide = this.mapOrderTypeToActionSide(orderType);
     const timeKey = tradeDateIso.replace(/-/g, '');
     const groupKey = [timeKey, tickerSymbol, actionSide.side, 'STOCK'].filter(Boolean).join('|');
-    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-${orderType}-${rowIndex}`;
+    // The id of rows with a CUSIP says ASSIGNED whatever they are: files imported before have it.
+    const idOrder = description.includes('CUSIP:') ? 'ASSIGNED' : orderType;
+    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-${idOrder}-${rowIndex}`;
 
     return {
         externalId,
@@ -302,79 +298,32 @@ export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: Rob
         fees: fees > 0.01 ? fees : 0,
         category: 'STOCK',
         securityId: null,
-        memo: '',
-        currency: 'USD'
-    };
-}
-
-export function parseRobinhoodAssignedStockTransaction(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction {
-    const { activityDate, processDate, description, instrument, quantity, price, amount, transCode, rowIndex } = row;
-
-    // Extract number of contracts from description like "2 CRWV Options Assigned".
-    // Bounds: ≤10 digits (contract qty), ≤20 letters (ticker), ≤10 whitespace chars each.
-    const contractMatch = description.match(/(\d{1,10})\s{1,10}([A-Z]{1,20})\s{1,10}Options?\s{1,10}Assigned/i);
-    const tickerSymbol = (instrument || (contractMatch ? contractMatch[2] : '')).toUpperCase();
-
-    // Use Process Date as entry date (string-safe, no timezone shift)
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
-
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
-
-    // A put assignment delivers shares; a sale is a market sale unless its row names the assignment.
-    const isSale = transCode.toString().trim().toUpperCase() === 'SELL';
-    const isAssignment = !isSale || Boolean(contractMatch);
-    const orderType = isSale ? 'STC' : 'BTO';
-    const timeKey = tradeDateIso.replace(/-/g, '');
-    const groupKey = [timeKey, tickerSymbol, isSale ? 'CLOSE' : 'OPEN', 'STOCK'].filter(Boolean).join('|');
-    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-ASSIGNED-${rowIndex}`;
-
-    return {
-        externalId,
-        groupKey,
-        tag: isSale ? 'SELLSTOCK' : 'BUYSTOCK',
-        orderType,
-        tradeDate: tradeDateIso,
-        tradeTimeKey: timeKey,
-        ticker: tickerSymbol,
-        underlying: tickerSymbol,
-        optionType: '',
-        strike: unitPrice || null,
-        expiration: '',
-        multiplier: 1,
-        quantity: qty,
-        price: unitPrice,
-        total,
-        fees: 0,
-        category: 'STOCK',
-        securityId: null,
-        memo: isSale ? '' : 'Shares from put assignment',
+        memo: assignment && orderType === 'BTO' ? 'Shares from put assignment' : '',
         currency: 'USD',
-        ...(isAssignment ? { isAssignment: true } : {})
+        ...(assignment ? { isAssignment: true } : {})
     };
 }
 
 export function parseRobinhoodAssignmentClosingLeg(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction | null {
-    const { activityDate, processDate, description, instrument, quantity, rowIndex } = row;
+    const { activityDate, processDate, description, quantity, rowIndex } = row;
 
     // Reuse the standard option-description regex:
     // "TICKER MM/DD/YYYY Put|Call $STRIKE"
-    const optionMatch = (description || '').match(
+    const optionMatch = description.match(
         /^([A-Z]+)\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(Put|Call)\s+\$?([\d,.]+)$/i
     );
     if (!optionMatch) {
         return null;
     }
 
-    const ticker = (optionMatch[1] || instrument || '').toUpperCase();
+    const ticker = optionMatch[1].toUpperCase();
     const expirationRaw = optionMatch[2];
     const optionType = optionMatch[3].toUpperCase();
     const strike = this.parseRobinhoodNumber(optionMatch[4]);
 
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
-    const expirationIso = this.normalizeRobinhoodDate(expirationRaw) || '';
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0) || 1;
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
+    const expirationIso = this.normalizeRobinhoodDate(expirationRaw);
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity)) || 1;
 
     // Only short options are assigned, so the contract is bought back at $0.
     const orderType = 'BTC';
@@ -430,48 +379,30 @@ export function mapRobinhoodTransCode(transCode: unknown) {
     }
 }
 
-export function parseRobinhoodDate(value: string) {
-    if (!value) {
-        return null;
-    }
-
-    const match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (match) {
-        const month = parseInt(match[1], 10) - 1;
-        const day = parseInt(match[2], 10);
-        const year = parseInt(match[3], 10);
-        const date = new Date(year, month, day);
-        if (!isNaN(date.getTime())) {
-            return date;
-        }
-    }
-
-    const parsed = new Date(value);
-    return isNaN(parsed.getTime()) ? null : parsed;
+/** YYYY-MM-DD, or '' for a day that does not exist. */
+function isoDay(year: number, month: number, day: number): string {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : '';
 }
 
+/** The calendar day written in a file as YYYY-MM-DD, whatever the user's time zone; '' if it is none. */
 export function normalizeRobinhoodDate(value: unknown) {
-    // Returns YYYY-MM-DD without timezone shifts from MM/DD/YYYY or ISO-ish inputs
-    if (!value) {
+    const text = String(value ?? '').trim();
+    if (!text) {
         return '';
     }
 
-    const str = value.toString().trim();
-    const mdy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
     if (mdy) {
-        const month = String(parseInt(mdy[1], 10)).padStart(2, '0');
-        const day = String(parseInt(mdy[2], 10)).padStart(2, '0');
-        const year = mdy[3];
-        return `${year}-${month}-${day}`;
+        return isoDay(Number(mdy[3]), Number(mdy[1]), Number(mdy[2]));
+    }
+    const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/.exec(text);
+    if (ymd) {
+        return isoDay(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]));
     }
 
-    // Try Date parsing but convert back to ISO date-only
-    const parsed = new Date(str);
-    if (!isNaN(parsed.getTime())) {
-        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-    }
-
-    return '';
+    const parsed = new Date(text);
+    return isNaN(parsed.getTime()) ? '' : isoDay(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 export function parseRobinhoodNumber(value: unknown) {

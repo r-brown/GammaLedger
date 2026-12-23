@@ -21,16 +21,9 @@ export interface ImportGroup {
 }
 
 export function buildPositionKey(this: PositionKeysContext, ticker: unknown, leg: PositionLeg | null, options: { forMatching?: boolean } = {}) {
-    if (!leg) {
-        return '';
-    }
-    const symbol = (ticker || '').toString().trim().toUpperCase();
-    if (!symbol) {
-        return '';
-    }
-
-    const type = (leg.type || '').toString().trim().toUpperCase();
-    if (!type) {
+    const symbol = String(ticker || '').trim().toUpperCase();
+    const type = String(leg?.type || '').trim().toUpperCase();
+    if (!leg || !symbol || !type) {
         return '';
     }
 
@@ -54,45 +47,39 @@ export function buildPositionKey(this: PositionKeysContext, ticker: unknown, leg
         return [symbol, type, direction].join('|');
     }
 
-    const strike = Number.isFinite(Number(leg.strike)) ? Number(leg.strike) : 0;
-    const expiration = (leg.expirationDate || '').toString().trim();
-
-    return [symbol, type, strike || 0, expiration || '', direction].join('|');
+    return [symbol, type, Number(leg.strike) || 0, String(leg.expirationDate || '').trim(), direction].join('|');
 }
 
-export function buildLegFromTransaction(this: PositionKeysContext, transaction: ImportTransaction): ImportLeg | null {
-    if (!transaction) {
+/** The leg of an order, or null when the order has no quantity. */
+export function legFromTransaction(app: { normalizeLegOrderType(orderType: unknown): string }, transaction: ImportTransaction, source: string): ImportLeg | null {
+    if (!transaction.quantity) {
         return null;
     }
-
-    const quantity = Math.abs(Number(transaction.quantity) || 0);
-    if (!quantity) {
-        return null;
-    }
-
-    const type = transaction.optionType || (transaction.category === 'STOCK' ? 'STOCK' : 'UNKNOWN');
-
     return {
-        id: transaction.externalId ? `EXT-${transaction.externalId}` : `LEG-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        orderType: this.normalizeLegOrderType(transaction.orderType),
-        type,
-        quantity,
-        multiplier: transaction.multiplier || (type === 'STOCK' ? 1 : 100),
-        executionDate: transaction.tradeDate || '',
-        expirationDate: transaction.expiration || '',
-        strike: Number.isFinite(Number(transaction.strike)) ? Number(transaction.strike) : null,
-        premium: Number.isFinite(Number(transaction.price)) ? Number(transaction.price) : 0,
-        fees: Number.isFinite(Number(transaction.fees)) ? Number(transaction.fees) : 0,
+        id: `EXT-${transaction.externalId}`,
+        orderType: app.normalizeLegOrderType(transaction.orderType),
+        type: transaction.optionType || 'STOCK',
+        quantity: transaction.quantity,
+        multiplier: transaction.multiplier,
+        executionDate: transaction.tradeDate,
+        expirationDate: transaction.expiration,
+        strike: transaction.strike,
+        premium: transaction.price,
+        fees: transaction.fees,
         underlyingPrice: null,
-        externalId: transaction.externalId || null,
-        importGroupId: transaction.groupKey || null,
-        importSource: 'OFX',
-        tickerSymbol: (transaction.underlying || transaction.ticker || '').toUpperCase()
+        externalId: transaction.externalId,
+        importGroupId: transaction.groupKey,
+        importSource: source,
+        tickerSymbol: transaction.underlying
     };
 }
 
+export function buildLegFromTransaction(this: PositionKeysContext, transaction: ImportTransaction): ImportLeg | null {
+    return legFromTransaction(this, transaction, 'OFX');
+}
+
 export function consolidateImportLegs(legs: ImportLeg[] = []) {
-    if (!Array.isArray(legs) || legs.length <= 1) {
+    if (legs.length <= 1) {
         return legs;
     }
 
@@ -100,11 +87,11 @@ export function consolidateImportLegs(legs: ImportLeg[] = []) {
     const groups = new Map<string, ImportLeg[]>();
     legs.forEach((leg) => {
         const key = [
-            leg.orderType || '',
-            leg.type || '',
-            leg.strike ?? '',
-            leg.expirationDate || '',
-            leg.executionDate || ''
+            leg.orderType,
+            leg.type,
+            leg.strike,
+            leg.expirationDate,
+            leg.executionDate
         ].join('|');
 
         if (!groups.has(key)) {
@@ -128,13 +115,9 @@ export function consolidateImportLegs(legs: ImportLeg[] = []) {
         const externalIds: string[] = [];
 
         groupLegs.forEach((leg) => {
-            const qty = Math.abs(Number(leg.quantity) || 0);
-            const premium = Number(leg.premium) || 0;
-            const fees = Number(leg.fees) || 0;
-
-            totalQty += qty;
-            weightedPremiumSum += premium * qty;
-            totalFees += fees;
+            totalQty += leg.quantity;
+            weightedPremiumSum += leg.premium * leg.quantity;
+            totalFees += leg.fees;
 
             if (leg.externalId) {
                 externalIds.push(leg.externalId);
@@ -144,7 +127,7 @@ export function consolidateImportLegs(legs: ImportLeg[] = []) {
         // Create consolidated leg (use first leg as template)
         const consolidated = { ...groupLegs[0] };
         consolidated.quantity = totalQty;
-        consolidated.premium = totalQty > 0 ? weightedPremiumSum / totalQty : 0;
+        consolidated.premium = weightedPremiumSum / totalQty;
         consolidated.fees = totalFees;
 
         // Generate a new ID that references all originals
@@ -198,22 +181,9 @@ export function sanitizeExternalLegId(value: unknown) {
 export function groupTransactionsForImport(transactions: ImportTransaction[] = []) {
     const groups = new Map<string, ImportGroup>();
     transactions.forEach((tx) => {
-        if (!tx || !tx.groupKey) {
-            return;
-        }
-        let group = groups.get(tx.groupKey);
-        if (!group) {
-            group = {
-                key: tx.groupKey,
-                ticker: (tx.underlying || tx.ticker || '').toUpperCase(),
-                transactions: []
-            };
-            groups.set(tx.groupKey, group);
-        }
-        if (!group.ticker && (tx.underlying || tx.ticker)) {
-            group.ticker = (tx.underlying || tx.ticker || '').toUpperCase();
-        }
+        const group = groups.get(tx.groupKey) ?? { key: tx.groupKey, ticker: tx.underlying, transactions: [] };
         group.transactions.push(tx);
+        groups.set(tx.groupKey, group);
     });
     return groups;
 }
@@ -229,7 +199,7 @@ export type OpenedPosition = PositionMatchEntry<ImportedTrade> & { openedOn: str
 
 /** The part of a fill that belongs to one position. Its fee is shared out by quantity. */
 export function takeFromLeg(leg: ImportLeg, quantity: number): ImportLeg {
-    return { ...leg, quantity, fees: leg.quantity ? leg.fees * quantity / leg.quantity : leg.fees };
+    return { ...leg, quantity, fees: leg.fees * quantity / leg.quantity };
 }
 
 /** Whether the position was opened after this close, so the close cannot belong to it. */
@@ -241,52 +211,14 @@ export function buildPositionIndex(this: PositionKeysContext, trades: EnrichedTr
     const index = new Map<string, PositionMatchEntry[]>();
 
     trades.forEach((trade) => {
-        if (!trade || !Array.isArray(trade.legs) || trade.legs.length === 0) {
-            return;
-        }
-
-        const ticker = (trade.ticker || '').toUpperCase();
-        if (!ticker) {
-            return;
-        }
-
-        const aggregates = new Map<string, number>();
+        const open = new Map<string, number>();
         trade.legs.forEach((leg) => {
-            if (!leg) {
-                return;
-            }
-            const key = this.buildPositionKey(ticker, leg);
-            if (!key) {
-                return;
-            }
-
-            const quantity = Math.abs(Number(leg.quantity) || 0);
-            if (!quantity) {
-                return;
-            }
-
-            const side = this.getLegSide(leg);
-            let direction = 0;
-            if (side === 'OPEN') {
-                direction = 1;
-            } else if (side === 'CLOSE') {
-                direction = -1;
-            }
-
-            if (!direction) {
-                return;
-            }
-
-            const current = aggregates.get(key) || 0;
-            aggregates.set(key, current + direction * quantity);
+            const key = this.buildPositionKey(trade.ticker, leg);
+            const direction = { OPEN: 1, CLOSE: -1 }[this.getLegSide(leg)] ?? 0;
+            if (key) open.set(key, (open.get(key) || 0) + direction * Math.abs(leg.quantity));
         });
-
-        aggregates.forEach((net, key) => {
-            if (net > 0) {
-                const bucket = index.get(key) || [];
-                bucket.push({ trade, remaining: net });
-                index.set(key, bucket);
-            }
+        open.forEach((remaining, key) => {
+            if (remaining > 0) index.set(key, [...(index.get(key) || []), { trade, remaining }]);
         });
     });
 
@@ -295,52 +227,26 @@ export function buildPositionIndex(this: PositionKeysContext, trades: EnrichedTr
 
 export function consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult {
     const result: PositionMatchResult = { matched: [], unmatched: Math.abs(Number(leg?.quantity) || 0) };
-    if (!key || !index.has(key) || !leg) {
-        return result;
-    }
 
-    let remaining = result.unmatched;
-    const entries = index.get(key) || [];
-
-    entries.forEach((entry: PositionMatchEntry) => {
-        if (remaining <= 0 || entry.remaining <= 0) {
+    (index.get(key) || []).forEach((entry) => {
+        const quantity = Math.min(entry.remaining, result.unmatched);
+        if (quantity <= 0) {
             return;
         }
-        const quantity = Math.min(entry.remaining, remaining);
         result.matched.push({ trade: entry.trade, quantity });
         entry.remaining -= quantity;
-        remaining -= quantity;
+        result.unmatched -= quantity;
     });
-
-    result.unmatched = remaining;
-
-    const filtered = entries.filter((entry: PositionMatchEntry) => entry.remaining > 0);
-    if (filtered.length > 0) {
-        index.set(key, filtered);
-    } else {
-        index.delete(key);
-    }
 
     return result;
 }
 
 export function buildExistingExternalIdSet(this: PositionKeysContext) {
-    const ids = new Set<string>();
-    this.trades.forEach((trade) => {
-        if (!trade || !Array.isArray(trade.legs)) {
-            return;
-        }
-        trade.legs.forEach((leg) => {
-            if (leg?.externalId) {
-                ids.add(leg.externalId);
-            }
-        });
-    });
-    return ids;
+    return new Set(this.trades.flatMap((trade) => trade.legs.flatMap((leg) => leg.externalId ?? [])));
 }
 
 export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg[] = []) {
-    if (!Array.isArray(legs) || legs.length === 0) {
+    if (!legs.length) {
         return 'Imported Trade';
     }
 
@@ -354,9 +260,8 @@ export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg
     const relevant = filterForStrategy(openLegs.length ? openLegs : legs);
 
     // Check for Wheel: stock leg (usually from assignment) + option legs (covered calls)
-    const stockLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'STOCK');
-    const callLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'CALL');
-    const putLegs = relevant.filter((leg) => (leg.type || '').toUpperCase() === 'PUT');
+    const stockLegs = relevant.filter((leg) => leg.type === 'STOCK');
+    const callLegs = relevant.filter((leg) => leg.type === 'CALL');
     
     // Wheel: stock + covered calls (STO CALL), or stock from assignment
     if (stockLegs.length > 0) {
@@ -379,10 +284,6 @@ export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg
             return this.getLegAction(leg) === 'SELL' ? 'Short Call' : 'Long Call';
         }
         if (leg.type === 'STOCK') {
-            // If this is a stock assignment, identify as Wheel trade
-            if (hasAssignment || leg.isAssignment) {
-                return 'Wheel';
-            }
             return this.getLegAction(leg) === 'SELL' ? 'Stock Sale' : 'Stock Purchase';
         }
     }
@@ -394,7 +295,7 @@ export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg
         const shortStrike = Number(shortLeg.strike) || 0;
         const longStrike = Number(longLeg.strike) || 0;
         const kind = first.type === 'PUT' ? 'Put' : 'Call';
-        if ((shortLeg.expirationDate || '') !== (longLeg.expirationDate || '')) {
+        if (shortLeg.expirationDate !== longLeg.expirationDate) {
             return `${shortStrike === longStrike ? 'Calendar' : 'Diagonal'} ${kind} Spread`;
         }
         if (kind === 'Put') {

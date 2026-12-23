@@ -6,21 +6,19 @@ import type {
     ImportContext,
     ImportedTrade,
     ImportLeg,
-    ImportLogEntry,
     ImportResult,
     ImportStats,
-    ImportSummaryDetails,
     ImportTransaction,
     PositionLeg,
     PositionMatchEntry,
-    PositionMatchResult,
-    ToastVariant
+    PositionMatchResult
 } from '@types-gl'
 import { sortKnownOrders, withUniqueIds } from './known-orders'
-import { isOpenedAfter, takeFromLeg, type OpenedPosition } from './position-keys'
+import { joinCoveredCalls } from './covered-calls'
+import { applyImportResult, type ApplyImportContext } from './apply-result'
+import { isOpenedAfter, legFromTransaction, takeFromLeg, type OpenedPosition } from './position-keys'
 
-interface CsvOrdersContext {
-    trades: EnrichedTrade[]
+interface CsvOrdersContext extends ApplyImportContext {
     normalizeLegOrderType(orderType: unknown): string
     getLegSide(leg: Record<string, unknown>): string
     buildLegFromRobinhoodTransaction(transaction: ImportTransaction): ImportLeg | null
@@ -31,15 +29,6 @@ interface CsvOrdersContext {
     buildPositionIndex(trades: EnrichedTrade[]): Map<string, PositionMatchEntry[]>
     buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
     consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
-    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
-    saveToStorage(): void
-    markUnsavedChanges(): void
-    updateDashboard(): void
-    updateImportSummary(details: ImportSummaryDetails): void
-    renderImportSummary(): void
-    refreshImportMergeList(): void
-    appendImportLog(entry: Partial<ImportLogEntry>): void
-    showNotification(message: string, type?: ToastVariant): void
 }
 
 /** The result of one import while it is being put together. */
@@ -53,9 +42,8 @@ interface CsvImport {
 }
 
 const tickerOf = (leg: ImportLeg): string => (leg.tickerSymbol || '').toUpperCase();
-const typeOf = (leg: ImportLeg): string => (leg.type || '').toUpperCase();
-const contractsIn = (legs: ImportLeg[]): number => legs.reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-const isAssignedStock = (leg: ImportLeg): boolean => Boolean(leg.isAssignment) && typeOf(leg) === 'STOCK';
+const contractsIn = (legs: ImportLeg[]): number => legs.reduce((sum, leg) => sum + leg.quantity, 0);
+const isAssignedStock = (leg: ImportLeg): boolean => Boolean(leg.isAssignment) && leg.type === 'STOCK';
 const newId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 
 function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
@@ -109,7 +97,7 @@ function readNewLegs(app: CsvOrdersContext, run: CsvImport, transactions: Import
 /** One new trade per contract, however many orders opened it. Returns the open positions, oldest first. */
 function openTrades(app: CsvOrdersContext, run: CsvImport, openingLegs: ImportLeg[]): Map<string, OpenedPosition[]> {
     const positions = new Map<string, OpenedPosition[]>();
-    const contracts = groupBy(openingLegs, (leg) => [tickerOf(leg), typeOf(leg), Number(leg.strike) || 0, leg.expirationDate || ''].join('|'));
+    const contracts = groupBy(openingLegs, (leg) => [tickerOf(leg), leg.type, leg.strike || 0, leg.expirationDate].join('|'));
     contracts.forEach((group) => {
         const ticker = tickerOf(group[0]);
         const legs = app.consolidateImportLegs(group);
@@ -127,9 +115,8 @@ function openTrades(app: CsvOrdersContext, run: CsvImport, openingLegs: ImportLe
 
         legs.forEach((leg) => {
             const key = app.buildPositionKey(ticker, leg);
-            const remaining = Math.abs(Number(leg.quantity) || 0);
-            if (!key || !remaining) return;
-            positions.set(key, [...(positions.get(key) || []), { trade, remaining, openedOn: leg.executionDate }]);
+            // Without a ticker there is no telling which close belongs to it.
+            if (key) positions.set(key, [...(positions.get(key) || []), { trade, remaining: leg.quantity, openedOn: leg.executionDate }]);
         });
     });
     positions.forEach((entries) => entries.sort((a, b) => a.openedOn.localeCompare(b.openedOn)));
@@ -147,16 +134,14 @@ function closePositions(app: CsvOrdersContext, run: CsvImport, closingLegs: Impo
 
     closingLegs.toSorted((a, b) => a.executionDate.localeCompare(b.executionDate)).forEach((leg) => {
         const key = app.buildPositionKey(tickerOf(leg), leg, { forMatching: true });
-        let remaining = Math.abs(Number(leg.quantity) || 0);
-
-        const existing = app.consumePositionMatches(inJournal, key, { ...leg, quantity: remaining });
+        const existing = app.consumePositionMatches(inJournal, key, leg);
         existing.matched.forEach(({ trade, quantity }) => {
             const part = app.sanitizeImportedLeg(takeFromLeg(leg, quantity));
             updates.set(trade.id, [...(updates.get(trade.id) || []), part]);
             stats.legsAddedToUpdates += 1;
             stats.matchedClosingLegs += quantity;
         });
-        if (existing.matched.length) remaining = existing.unmatched;
+        let remaining = existing.unmatched;
 
         (openedHere.get(key) || []).forEach((position) => {
             const quantity = Math.min(position.remaining, remaining);
@@ -215,9 +200,9 @@ const joinAssignedOptions = (app: CsvOrdersContext, run: CsvImport, legs: Import
  */
 const joinRolls = (app: CsvOrdersContext, run: CsvImport, legs: ImportLeg[]): ImportLeg[] =>
     joinClosingLegs(app, run, legs, (trade, leg) => {
-        const type = typeOf(leg);
-        return Boolean(leg.executionDate && type) && type !== 'STOCK' && trade.legs.some((other) =>
-            app.getLegSide(other) === 'OPEN' && typeOf(other) === type && other.executionDate === leg.executionDate);
+        const { type } = leg;
+        return Boolean(leg.executionDate) && type !== 'STOCK' && trade.legs.some((other) =>
+            app.getLegSide(other) === 'OPEN' && other.type === type && other.executionDate === leg.executionDate);
     }, (trade) => {
         if (trade.status === 'Open') trade.status = 'Rolling';
     });
@@ -270,7 +255,7 @@ function addReviewTrades(app: CsvOrdersContext, run: CsvImport, unmatched: Impor
 }
 
 export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
-    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+    const { transactions } = parsed;
     const run = startImport(transactions, context);
 
     if (transactions.length) {
@@ -288,6 +273,7 @@ export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { tr
         unmatched = joinAssignedOptions(this, run, unmatched);
         unmatched = joinRolls(this, run, unmatched);
         joinWheelTrades(this, run);
+        run.newTrades = joinCoveredCalls(run.newTrades, (leg) => this.getLegSide(leg));
         addReviewTrades(this, run, unmatched, unclear);
     }
 
@@ -301,141 +287,23 @@ export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { tr
 }
 
 export function buildLegFromRobinhoodTransaction(this: CsvOrdersContext, transaction: ImportTransaction): ImportLeg | null {
-    if (!transaction) {
-        return null;
-    }
-
-    const quantity = Math.abs(Number(transaction.quantity) || 0);
-    if (!quantity) {
-        return null;
-    }
-
-    const type = transaction.optionType || (transaction.category === 'STOCK' ? 'STOCK' : 'UNKNOWN');
-
-    const leg: ImportLeg = {
-        id: transaction.externalId ? `EXT-${transaction.externalId}` : `LEG-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        orderType: this.normalizeLegOrderType(transaction.orderType),
-        type,
-        quantity,
-        multiplier: transaction.multiplier || (type === 'STOCK' ? 1 : 100),
-        executionDate: transaction.tradeDate || '',
-        expirationDate: transaction.expiration || '',
-        strike: Number.isFinite(Number(transaction.strike)) ? Number(transaction.strike) : null,
-        premium: Number.isFinite(Number(transaction.price)) ? Number(transaction.price) : 0,
-        fees: Number.isFinite(Number(transaction.fees)) ? Number(transaction.fees) : 0,
-        underlyingPrice: null,
-        externalId: transaction.externalId || null,
-        importGroupId: transaction.groupKey || null,
-        importSource: transaction.importSource || 'Robinhood',
-        tickerSymbol: (transaction.underlying || transaction.ticker || '').toUpperCase()
+    const leg = legFromTransaction(this, transaction, transaction.importSource || 'Robinhood');
+    // The assignment decides the status of the trade.
+    return leg && {
+        ...leg,
+        ...(transaction.isAssignment ? { isAssignment: true } : {}),
+        ...(transaction.memo ? { notes: transaction.memo } : {})
     };
-
-    // Preserve assignment flag for status determination
-    if (transaction.isAssignment) {
-        leg.isAssignment = true;
-    }
-
-    // Preserve memo if present
-    if (transaction.memo) {
-        leg.notes = transaction.memo;
-    }
-
-    return leg;
 }
 
 export function applyRobinhoodImportResult(this: CsvOrdersContext, importResult: ImportResult, context: ImportContext = {}) {
-    if (!importResult) {
-        return;
-    }
-
-    const stats: Partial<ImportStats> = importResult.stats || {};
-    const reviewTradeIds = Array.isArray(importResult.reviewTradeIds)
-        ? importResult.reviewTradeIds.slice()
-        : [];
-
-    let created = 0;
-    let updated = 0;
-
-    if (importResult.updates instanceof Map) {
-        importResult.updates.forEach((legs, tradeId) => {
-            if (!Array.isArray(legs) || legs.length === 0) {
-                return;
-            }
-
-            const index = this.trades.findIndex((trade) => trade.id === tradeId);
-            if (index === -1) {
-                return;
-            }
-
-            const existing = this.trades[index];
-            const mergedLegs = [...existing.legs, ...legs.map((leg) => ({ ...leg }))];
-            const note = this.composeImportNotes(context, {
-                legCount: legs.length,
-                note: `Existing trade updated from ${context.sourceLabel || 'Robinhood'} CSV import.`
-            });
-
-            const updatedTrade = this.enrichTradeData({
-                ...existing,
-                legs: mergedLegs,
-                notes: existing.notes ? `${existing.notes}\n${note}` : note
-            });
-
-            this.trades[index] = updatedTrade;
-            updated += 1;
-        });
-    }
-
-    if (Array.isArray(importResult.newTrades)) {
-        importResult.newTrades.forEach((tradeData) => {
-            if (!tradeData || !Array.isArray(tradeData.legs) || tradeData.legs.length === 0) {
-                return;
-            }
-            if (tradeData.importReview && !reviewTradeIds.includes(tradeData.id)) {
-                reviewTradeIds.push(tradeData.id);
-            }
-            const enriched = this.enrichTradeData(tradeData);
-            this.trades.push(enriched);
-            created += 1;
-        });
-    }
-
-    const sourceLabel = context?.sourceLabel || 'Robinhood';
-    const fileName = context?.fileName || `${sourceLabel} CSV file`;
-
-    stats.totalTradesCreated = stats.totalTradesCreated ?? created;
-    stats.tradesUpdated = updated;
-    stats.reviewTradesCreated = stats.reviewTradesCreated ?? reviewTradeIds.length;
-
-    if (created || updated) {
-        this.saveToStorage();
-        this.markUnsavedChanges();
-        this.updateDashboard();
-
-        const segments: string[] = [];
-        if (created) {
-            segments.push(`${created} new trade${created === 1 ? '' : 's'}`);
-        }
-        if (updated) {
-            segments.push(`${updated} trade${updated === 1 ? '' : 's'} updated`);
-        }
-
-        const summary = segments.join(', ');
-        this.showNotification(`${sourceLabel} import complete: ${summary}.`, 'success');
-        this.appendImportLog({
-            type: 'success',
-            message: `Imported from ${fileName}: ${summary}.`,
-            timestamp: new Date()
-        });
-    } else {
-        this.showNotification(`No new trades or updates found in the ${sourceLabel} CSV file.`, 'info');
-        this.appendImportLog({
-            type: 'info',
-            message: `No new data in ${fileName}. All transactions may already exist.`,
-            timestamp: new Date()
-        });
-    }
-
-    this.updateImportSummary({ fileName, batchId: importResult.batchId || context.batchId, stats, reviewTradeIds });
-    this.renderImportSummary();
-    this.refreshImportMergeList();
+    const broker = context.sourceLabel || 'Robinhood';
+    const fileName = context.fileName || `${broker} CSV file`;
+    applyImportResult(this, importResult, context, fileName, {
+        updateNote: `Existing trade updated from ${broker} CSV import.`,
+        done: (summary) => `${broker} import complete: ${summary}.`,
+        doneLog: (summary) => `Imported from ${fileName}: ${summary}.`,
+        nothingNew: `No new trades or updates found in the ${broker} CSV file.`,
+        nothingNewLog: `No new data in ${fileName}. All transactions may already exist.`
+    });
 }

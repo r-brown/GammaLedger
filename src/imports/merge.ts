@@ -48,7 +48,7 @@ interface ImportMergeContext {
     markUnsavedChanges(): void
     updateDashboard(): void
     filterTrades(): void
-    updateTradesList?(): void
+    updateTradesList(): void
     escapeHTML(value: unknown): string
     showNotification(message: string, type?: ToastVariant): void
 }
@@ -56,11 +56,10 @@ interface ImportMergeContext {
 export function countMergeableTickerGroups(this: ImportMergeContext) {
     const tickerCounts = new Map<string, number>();
     this.trades.forEach((trade) => {
-        if (!trade) return;
         const ticker = (trade.ticker || '').toUpperCase();
         if (!ticker) return;
         // Only consider imported trades (have importSource on at least one leg)
-        const isImported = (trade.legs || []).some(
+        const isImported = trade.legs.some(
             (leg) => leg.importSource || leg.externalId
         );
         if (!isImported) return;
@@ -79,18 +78,15 @@ function importSourceLabel(trade: EnrichedTrade): string {
     if (batchId.startsWith('RH-')) return 'Robinhood CSV';
     if (batchId.startsWith('OFX-')) return 'OFX';
     // Fallback: check leg importSource
-    const legs = Array.isArray(trade.legs) ? trade.legs : [];
-    const legSource = legs.map((l) => l.importSource || '').find(Boolean);
-    if (legSource) return legSource;
-    return 'Broker Import';
+    return trade.legs.find((leg) => leg.importSource)?.importSource || 'Broker Import';
 }
 
 function renderLegPreview(legs: NormalizedLeg[], escapeHTML: (v: unknown) => string): string {
     if (!legs.length) return '';
     const items = legs.slice(0, 4).map((leg) => {
         const orderType = leg.orderType || '—';
-        const type = leg.type || '';
-        const qty = leg.quantity != null ? String(leg.quantity) : '';
+        const { type } = leg;
+        const qty = String(leg.quantity);
         const strike = leg.strike != null ? `$${leg.strike}` : '';
         const exp = leg.expirationDate || '';
         const parts = [orderType, qty, type, strike, exp].filter(Boolean);
@@ -184,12 +180,10 @@ export function refreshImportMergeList(this: ImportMergeContext) {
 
     container.innerHTML = reviewTrades.map((trade) => {
         const isChecked = this.importMergeSelection.has(trade.id);
-        const legs = Array.isArray(trade.legs) ? trade.legs : [];
-        const rawDate = trade.openedDate || trade.entryDate || '';
-        const parsedDate = parseCalendarDate(rawDate);
+        const { legs, strategy } = trade;
+        const parsedDate = parseCalendarDate(trade.openedDate);
         const dateLabel = parsedDate ? dateFormatter.format(parsedDate) : '—';
         const source = importSourceLabel(trade);
-        const strategy = trade.strategy || '';
         const cardClasses = ['import-merge-card'];
         if (isChecked) cardClasses.push('is-selected');
 
@@ -227,14 +221,12 @@ export function refreshImportMergeList(this: ImportMergeContext) {
         input.addEventListener('change', (event) => {
             const checkbox = event.target as HTMLInputElement;
             const value = checkbox.value;
-            if (!value) return;
             if (checkbox.checked) {
                 this.importMergeSelection.add(value);
             } else {
                 this.importMergeSelection.delete(value);
             }
-            const card = checkbox.closest('.import-merge-card');
-            if (card) card.classList.toggle('is-selected', checkbox.checked);
+            checkbox.closest('.import-merge-card')?.classList.toggle('is-selected', checkbox.checked);
             this.updateImportMergeButtonState();
         });
     });
@@ -288,11 +280,7 @@ export function updateImportMergeButtonState(this: ImportMergeContext) {
 }
 
 export function resolveMergedExitReason(trades: EnrichedTrade[] = []) {
-    const reasons = Array.isArray(trades)
-        ? trades
-            .map((trade) => (trade?.exitReason || '').toString().trim())
-            .filter(Boolean)
-        : [];
+    const reasons = trades.map((trade) => (trade.exitReason || '').trim()).filter(Boolean);
 
     if (reasons.length === 0) {
         return '';
@@ -313,10 +301,10 @@ export function buildMergedTradeNote(trades: EnrichedTrade[] = [], prefix = '') 
         safePrefix = safePrefix.slice(0, -1);
     }
     const prefixText = safePrefix ? `${safePrefix}. ` : '';
-    const count = Array.isArray(trades) ? trades.length : 0;
+    const count = trades.length;
     const dateLabel = timestamp.toLocaleDateString('en-US', { dateStyle: 'medium' });
     const timeLabel = timestamp.toLocaleTimeString('en-US', { timeStyle: 'short' });
-    const header = `${prefixText}Merged ${count} trade${count === 1 ? '' : 's'} on ${dateLabel} at ${timeLabel}.`;
+    const header = `${prefixText}Merged ${count} trades on ${dateLabel} at ${timeLabel}.`;
     const idLine = `Source trades: ${trades.map((trade) => trade.id).join(', ')}.`;
     const priorNotes = trades
         .map((trade) => (trade.notes || '').trim())
@@ -330,9 +318,7 @@ export function buildMergedTradeNote(trades: EnrichedTrade[] = [], prefix = '') 
 }
 
 export function createMergedTradeFromTrades(this: ImportMergeContext, trades: EnrichedTrade[] = [], options: MergeOptions = {}) {
-    const candidates: EnrichedTrade[] = Array.isArray(trades)
-        ? trades.filter((trade) => trade && Array.isArray(trade.legs) && trade.legs.length > 0)
-        : [];
+    const candidates = trades.filter((trade) => trade.legs.length > 0);
 
     if (candidates.length < 2) {
         throw new Error('At least two trades with legs are required to merge.');
@@ -358,10 +344,7 @@ export function createMergedTradeFromTrades(this: ImportMergeContext, trades: En
         if (!batchId && trade.importBatchId) {
             batchId = trade.importBatchId;
         }
-        (trade.legs || []).forEach((leg) => {
-            if (!leg) {
-                return;
-            }
+        trade.legs.forEach((leg) => {
             const clone = { ...leg };
             if (batchId && !clone.importBatchId) {
                 clone.importBatchId = batchId;
@@ -370,30 +353,26 @@ export function createMergedTradeFromTrades(this: ImportMergeContext, trades: En
         });
     });
 
-    if (!mergedLegs.length) {
-        throw new Error('No legs were found to merge.');
-    }
-
     const sequencedLegs = assignMergedLegIds(mergedLegs, mergedId);
     const baseTrade = (options.baseTrade || orderedCandidates.find((trade) => !isImportedTrade(trade)) || orderedCandidates[0]);
     const ticker = tickerSet.size ? Array.from(tickerSet)[0] : 'UNKNOWN';
 
     const strategyOverride = options.strategyOverride && options.strategyOverride.toString().trim();
     const strategyCandidates = orderedCandidates
-        .map((trade) => (trade.strategy || '').toString().trim())
+        .map((trade) => trade.strategy.trim())
         .filter(Boolean);
     const preferredStrategy = strategyCandidates.find((value) => value && value !== 'Import Review' && value !== 'Imported Multi-Leg');
     const fallbackStrategy = strategyCandidates[0] || 'Imported Multi-Leg';
     const strategy = strategyOverride || preferredStrategy || fallbackStrategy;
 
-    const normalizedUnderlying = this.normalizeUnderlyingType(baseTrade?.underlyingType, { fallback: 'Stock' });
-    const manualStatus = this.normalizeTradeStatusInput(baseTrade?.statusOverride);
+    const normalizedUnderlying = this.normalizeUnderlyingType(baseTrade.underlyingType, { fallback: 'Stock' });
+    const manualStatus = this.normalizeTradeStatusInput(baseTrade.statusOverride);
 
     const mergedTrade = this.enrichTradeData({
         id: mergedId,
         ticker,
         strategy,
-        status: baseTrade?.status || 'Open',
+        status: baseTrade.status,
         statusOverride: manualStatus || null,
         notes: this.buildMergedTradeNote(orderedCandidates, options.notePrefix || ''),
         legs: sequencedLegs,
@@ -441,9 +420,7 @@ export function mergeSelectedImportTrades(this: ImportMergeContext) {
 
     if (this.importSummary) {
         this.importSummary.mergedTrades = (this.importSummary.mergedTrades || 0) + 1;
-        if (Array.isArray(this.importSummary.reviewTradeIds)) {
-            this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((id) => !removalSet.has(id));
-        }
+        this.importSummary.reviewTradeIds = this.importSummary.reviewTradeIds.filter((id) => !removalSet.has(id));
     }
 
     this.importMergeSelection.clear();
@@ -451,9 +428,7 @@ export function mergeSelectedImportTrades(this: ImportMergeContext) {
     this.saveToStorage({ fileName: this.currentFileName });
     this.markUnsavedChanges();
     this.updateDashboard();
-    if (typeof this.updateTradesList === 'function') {
-        this.updateTradesList();
-    }
+    this.updateTradesList();
 
     const ticker = mergedTrade.ticker || 'Trade';
     this.appendImportLog({
@@ -465,7 +440,7 @@ export function mergeSelectedImportTrades(this: ImportMergeContext) {
 
     this.renderImportSummary();
     this.refreshImportMergeList();
-this.refreshTradesMergePanelContents();
+    this.refreshTradesMergePanelContents();
 }
 
 export function mergeSelectedTradesFromList(this: ImportMergeContext) {
@@ -497,13 +472,13 @@ export function mergeSelectedTradesFromList(this: ImportMergeContext) {
     }
 
     const ticker = Array.from(tickerSet)[0];
-    const totalLegs = tradesToMerge.reduce((acc, trade) => acc + ((trade.legs || []).length || 0), 0);
+    const totalLegs = tradesToMerge.reduce((acc, trade) => acc + trade.legs.length, 0);
     const statuses = Array.from(new Set(tradesToMerge.map((trade) => this.getDisplayStatus(trade)))).filter(Boolean);
     const entryDates = tradesToMerge
         .map((trade) => parseCalendarDate(trade.openedDate || trade.entryDate))
         .filter((date: unknown): date is Date => date instanceof Date && !Number.isNaN(date.getTime()))
         .sort((a: Date, b: Date) => a.getTime() - b.getTime());
-const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
+    const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
     const entryRange = entryDates.length
         ? `${dateFormatter.format(entryDates[0])} - ${dateFormatter.format(entryDates[entryDates.length - 1])}`
         : 'N/A';
@@ -582,7 +557,7 @@ export function renderTradeMergeSelectionSummary(this: ImportMergeContext) {
     }
 
     const tickers = Array.from(new Set(selectedTrades.map((trade) => (trade.ticker || '').toUpperCase()).filter(Boolean)));
-    const totalLegs = selectedTrades.reduce((acc, trade) => acc + ((trade.legs || []).length || 0), 0);
+    const totalLegs = selectedTrades.reduce((acc, trade) => acc + trade.legs.length, 0);
     const statuses = Array.from(new Set(selectedTrades.map((trade) => this.getDisplayStatus(trade)))).filter(Boolean);
     const parts = [
         `<strong>${this.escapeHTML(`${selectedTrades.length} trade${selectedTrades.length === 1 ? '' : 's'} selected`)}</strong>`,
@@ -604,8 +579,7 @@ export function renderTradeMergeGroups(this: ImportMergeContext, trades: Enriche
         return;
     }
 
-    const list: EnrichedTrade[] = Array.isArray(trades) ? trades : [];
-    const grouped = list.reduce((acc, trade) => {
+    const grouped = trades.reduce((acc, trade) => {
         const ticker = (trade.ticker || '').toUpperCase();
         if (!ticker) {
             return acc;
@@ -629,7 +603,7 @@ export function renderTradeMergeGroups(this: ImportMergeContext, trades: Enriche
     container.innerHTML = eligible.map(([ticker, tradesForTicker]) => {
         const selectedCount = tradesForTicker.filter((trade) => this.tradeMergeSelection.has(trade.id)).length;
         const statuses = Array.from(new Set(tradesForTicker.map((trade) => this.getDisplayStatus(trade)))).filter(Boolean);
-        const legCount = tradesForTicker.reduce((acc, trade) => acc + ((trade.legs || []).length || 0), 0);
+        const legCount = tradesForTicker.reduce((acc, trade) => acc + trade.legs.length, 0);
         const allSelected = selectedCount === tradesForTicker.length;
         const remaining = tradesForTicker.length - selectedCount;
         const buttonLabel = allSelected
@@ -659,14 +633,8 @@ export function renderTradeMergeGroups(this: ImportMergeContext, trades: Enriche
         button.addEventListener('click', (event) => {
             event.preventDefault();
             const ticker = (button.getAttribute('data-ticker') || '').toUpperCase();
-            if (!ticker) {
-                return;
-            }
-            const tradesForTicker = (Array.isArray(this.currentFilteredTrades) ? this.currentFilteredTrades : [])
+            const tradesForTicker = this.currentFilteredTrades
                 .filter((trade) => (trade.ticker || '').toUpperCase() === ticker);
-            if (!tradesForTicker.length) {
-                return;
-            }
             const allSelected = tradesForTicker.every((trade) => this.tradeMergeSelection.has(trade.id));
             tradesForTicker.forEach((trade) => {
                 if (allSelected) {
@@ -719,7 +687,7 @@ export function updateTradesMergeButtonState(this: ImportMergeContext) {
 }
 
 export function pruneTradeMergeSelection(this: ImportMergeContext) {
-    if (!(this.tradeMergeSelection instanceof Set) || this.tradeMergeSelection.size === 0) {
+    if (this.tradeMergeSelection.size === 0) {
         return;
     }
 

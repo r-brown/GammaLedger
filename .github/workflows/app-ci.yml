@@ -25,6 +25,8 @@ jobs:
             run: npm run typecheck
           - name: Tests and coverage
             run: npm run test:coverage
+          - name: Browser tests
+            run: npm run test:browser
           - name: Checks
             run: npm run check:all
           - name: Build
@@ -40,3 +42,10 @@ jobs:
       - run: npm ci
 
       - run: ${{ matrix.run }}
+
+      # Screens and steps of a failed browser test.
+      - uses: actions/upload-artifact@v7
+        if: failure() && matrix.name == 'Browser tests'
+        with:
+          name: browser-test-report
+          path: playwright-report

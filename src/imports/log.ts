@@ -60,26 +60,12 @@ export function renderImportSummary(this: ImportLogContext) {
     }
 
     const summary = this.importSummary;
-    const stats = summary.stats || {};
-    const fileName = summary.fileName || 'Broker import';
-    const timestamp = summary.timestamp instanceof Date
-        ? summary.timestamp
-        : new Date(summary.timestamp || Date.now());
+    const { stats, fileName, timestamp } = summary;
     const dateFormatter = new Intl.DateTimeFormat('en-US', {
         dateStyle: 'medium',
         timeStyle: 'short'
     });
     const timestampLabel = Number.isNaN(timestamp.getTime()) ? '—' : dateFormatter.format(timestamp);
-    const formatValue = (value: unknown) => {
-        const numeric = Number(value);
-        if (Number.isFinite(numeric)) {
-            return this.formatNumber(numeric, { decimals: 0, useGrouping: true }) ?? '0';
-        }
-        if (value === null || value === undefined) {
-            return '0';
-        }
-        return value.toString();
-    };
 
     const legsImported = (stats.legsAddedToNewTrades || 0) + (stats.legsAddedToUpdates || 0);
     const reviewThisBatch = this.countImportReviewTrades(summary.batchId);
@@ -108,9 +94,9 @@ export function renderImportSummary(this: ImportLogContext) {
             <span title="Imported at">${this.escapeHTML(timestampLabel)}</span>
         </div>
         <div class="import-summary__grid">
-            ${metrics.map((metric: { label: string; value: unknown }) => `
+            ${metrics.map((metric) => `
                 <div class="import-summary__item">
-                    <span class="import-summary__value">${this.escapeHTML(formatValue(metric.value))}</span>
+                    <span class="import-summary__value">${this.escapeHTML(this.formatNumber(metric.value, { decimals: 0, useGrouping: true }))}</span>
                     <span class="import-summary__label">${this.escapeHTML(metric.label)}</span>
                 </div>
             `).join('')}

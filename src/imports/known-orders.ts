@@ -43,7 +43,7 @@ const plainId = (id: string) => id.replace(/^EXT-/, '').replace(/-UNMATCHED$/, '
 
 function readJournal(trades: EnrichedTrade[]): KnownOrder[] {
     const orders = new Map<string, KnownOrder>()
-    trades.forEach((trade) => trade.legs?.forEach((leg) => {
+    trades.forEach((trade) => trade.legs.forEach((leg) => {
         if (!leg.importSource) return
         const order = describeOrder(trade.ticker || '', leg)
         const id = leg.externalId || leg.id
@@ -162,7 +162,7 @@ export function sortKnownOrders(legs: ImportLeg[], trades: EnrichedTrade[]): Sor
 
 /** Gives a new order whose id is already in use, because it was in the same row of another file, an id of its own. */
 export function withUniqueIds(legs: ImportLeg[], trades: EnrichedTrade[]): ImportLeg[] {
-    const used = new Set(trades.flatMap((trade) => (trade.legs || []).flatMap((leg) => [leg.externalId, leg.id])))
+    const used = new Set(trades.flatMap((trade) => trade.legs.flatMap((leg) => [leg.externalId, leg.id])))
     return legs.map((leg) => {
         if (!leg.externalId) return leg
         let externalId = leg.externalId
