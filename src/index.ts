@@ -35,11 +35,15 @@ import { getActiveLLMProvider as resolveActiveLLMProvider } from './integrations
 import type { LLMProvider, LLMProviderId } from './integrations/llm/types.js';
 import type { AIStatusVariant, FinnhubState, GeminiState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
 import * as legsModule from './trades/legs.js';
+import * as legSummaryModule from './trades/leg-summary.js';
+import * as lifecycleModule from './trades/lifecycle.js';
+import * as enrichModule from './trades/enrich.js';
 import * as pnlModule from './calculations/pnl.js';
 import * as legRealizationModule from './calculations/leg-realization.js';
 import * as positionsModule from './trades/positions.js';
 import * as wheelModule from './trades/wheel.js';
 import * as statsModule from './calculations/stats.js';
+import * as assignmentStatsModule from './calculations/assignment-stats.js';
 import * as monteCarloModule from './calculations/monte-carlo.js';
 import * as riskModule from './trades/risk.js';
 import * as spreadsModule from './trades/spreads.js';
@@ -787,9 +791,9 @@ class GammaLedger {
     normalizeLeg(leg: Record<string, unknown>, index = 0) { return legsModule.normalizeLeg.call(this, leg, index); }
     calculateLegCashFlow(leg: Record<string, unknown>) { return legsModule.calculateLegCashFlow.call(this, leg); }
 
-    summarizeLegs(legs: Parameters<typeof legsModule.summarizeLegs>[0] = []) { return legsModule.summarizeLegs.call(this, legs); }
+    summarizeLegs(legs: Parameters<typeof legSummaryModule.summarizeLegs>[0] = []) { return legSummaryModule.summarizeLegs.call(this, legs); }
 
-    hasNetOpenOptionLegs(trade: Record<string, unknown> = {}) { return legsModule.hasNetOpenOptionLegs.call(this, trade); }
+    hasNetOpenOptionLegs(trade: Record<string, unknown> = {}) { return legSummaryModule.hasNetOpenOptionLegs.call(this, trade); }
 
     /**
      * Check whether a trade has any SHORT option legs that are both net-open AND not yet expired.
@@ -798,16 +802,16 @@ class GammaLedger {
      * Used to hide "uncovered" Wheel/PMCC trades from Active Positions when all
      * short options have been closed, expired, or assigned.
      */
-    hasNonExpiredOpenShortOptions(trade: Record<string, unknown> = {}) { return legsModule.hasNonExpiredOpenShortOptions.call(this, trade); }
+    hasNonExpiredOpenShortOptions(trade: Record<string, unknown> = {}) { return legSummaryModule.hasNonExpiredOpenShortOptions.call(this, trade); }
 
-    getNetOpenOptionContracts(legs: Parameters<typeof legsModule.getNetOpenOptionContracts>[0] = []) { return legsModule.getNetOpenOptionContracts.call(this, legs); }
+    getNetOpenOptionContracts(legs: Parameters<typeof legSummaryModule.getNetOpenOptionContracts>[0] = []) { return legSummaryModule.getNetOpenOptionContracts.call(this, legs); }
 
     /**
      * Calculate net open short call contracts for a trade.
      * Returns the number of short call contracts currently open (sold but not yet closed/expired).
      * Used for Wheel/PMCC coverage tracking.
      */
-    getNetOpenShortCalls(legs: Parameters<typeof legsModule.getNetOpenShortCalls>[0] = []) { return legsModule.getNetOpenShortCalls.call(this, legs); }
+    getNetOpenShortCalls(legs: Parameters<typeof legSummaryModule.getNetOpenShortCalls>[0] = []) { return legSummaryModule.getNetOpenShortCalls.call(this, legs); }
 
     computeMaxRiskUsingFormula(trade: Record<string, unknown> = {}, summary: Record<string, unknown> | null = null) { return riskModule.computeMaxRiskUsingFormula.call(this, trade, summary); }
 
@@ -958,9 +962,9 @@ class GammaLedger {
 
     getNormalizedLegOrderType(leg: Record<string, unknown> = {}) { return legsModule.getNormalizedLegOrderType.call(this, leg); }
 
-    determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary) { return legsModule.determineTradeLifecycleStatus.call(this, trade, summary); }
+    determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary) { return lifecycleModule.determineTradeLifecycleStatus.call(this, trade, summary); }
 
-    enrichTradeData(trade: Record<string, unknown>) { return legsModule.enrichTradeData.call(this, trade); }
+    enrichTradeData(trade: Record<string, unknown>) { return enrichModule.enrichTradeData.call(this, trade); }
 
     // Fixed date format conversion for form fields
     formatDateForInput(dateString: string | null | undefined) { return dates.formatDateForInput(dateString); }
@@ -1365,7 +1369,7 @@ class GammaLedger {
 
     calculateAdvancedStats() { return statsModule.calculateAdvancedStats.call(this); }
 
-    calculateAssignmentStats(assignedTrades: Parameters<typeof statsModule.calculateAssignmentStats>[0]) { return statsModule.calculateAssignmentStats.call(this, assignedTrades); }
+    calculateAssignmentStats(assignedTrades: Parameters<typeof assignmentStatsModule.calculateAssignmentStats>[0]) { return assignmentStatsModule.calculateAssignmentStats.call(this, assignedTrades); }
 
     calculateTickerPerformance(trades: Parameters<typeof statsModule.calculateTickerPerformance>[0] = []) { return statsModule.calculateTickerPerformance.call(this, trades); }
 
