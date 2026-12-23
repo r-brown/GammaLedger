@@ -42,372 +42,261 @@ interface CsvOrdersContext {
     showNotification(message: string, type?: ToastVariant): void
 }
 
-export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
-    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
-    const batchId = context.batchId || null;
-    const updates = new Map<string, ImportLeg[]>();
-    const newTrades: ImportedTrade[] = [];
-    const reviewTradeIds: string[] = [];
+/** The result of one import while it is being put together. */
+interface CsvImport {
+    context: ImportContext
+    batchId: string | null
+    updates: Map<string, ImportLeg[]>
+    newTrades: ImportedTrade[]
+    reviewTradeIds: string[]
+    stats: ImportStats
+}
 
-    const stats: ImportStats = {
-        totalTransactions: transactions.length,
-        totalGroups: 0,
-        openingLegs: 0,
-        closingLegs: 0,
-        matchedClosingLegs: 0,
-        unmatchedClosingLegs: 0,
-        duplicateLegs: 0,
-        legsAddedToUpdates: 0,
-        legsAddedToNewTrades: 0,
-        tradesCreated: 0,
-        reviewTradesCreated: 0,
-        totalTradesCreated: 0,
-        tradesUpdated: 0,
-        reviewLegs: 0
-    };
+const tickerOf = (leg: ImportLeg): string => (leg.tickerSymbol || '').toUpperCase();
+const typeOf = (leg: ImportLeg): string => (leg.type || '').toUpperCase();
+const contractsIn = (legs: ImportLeg[]): number => legs.reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
+const isAssignedStock = (leg: ImportLeg): boolean => Boolean(leg.isAssignment) && typeOf(leg) === 'STOCK';
+const newId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 
-    if (!transactions.length) {
-        return { newTrades, updates, stats, batchId, reviewTradeIds };
+function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+        const key = keyOf(item);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(item);
     }
+    return groups;
+}
 
-    // Build position index from existing trades for matching closing legs
-    const positionIndex = this.buildPositionIndex(this.trades);
-
-    // Convert all transactions to legs, without the orders already in the journal
-    const readLegs = transactions
-        .map((tx) => this.buildLegFromRobinhoodTransaction(tx))
-        .filter((leg): leg is ImportLeg => leg !== null)
-        .map((leg) => (batchId ? { ...leg, importBatchId: batchId } : leg));
-    const sorted = sortKnownOrders(readLegs, this.trades);
-    stats.duplicateLegs = sorted.known.length;
-    const newLegs = withUniqueIds([...sorted.fresh, ...sorted.unclear], this.trades);
-    const allLegs = newLegs.slice(0, sorted.fresh.length);
-    const unclearLegs = newLegs.slice(sorted.fresh.length);
-
-    // Separate into opening and closing legs
-    const openingLegs = allLegs.filter((leg) => this.getLegSide(leg) === 'OPEN');
-    // Consolidate closing leg split fills (e.g. BTC 2 + BTC 1 → BTC 3)
-    const rawClosingLegs = allLegs.filter((leg) => this.getLegSide(leg) === 'CLOSE');
-    const closingLegs = this.consolidateImportLegs(rawClosingLegs);
-
-    stats.openingLegs = openingLegs.length;
-    stats.closingLegs = closingLegs.length;
-
-    // Group opening legs by position signature (ticker + optionType + strike + expiration)
-    // This groups split orders into single trades
-    const openingGroups = new Map<string, { ticker: string; legs: ImportLeg[] }>();
-    openingLegs.forEach((leg) => {
-        const ticker = (leg.tickerSymbol || '').toUpperCase();
-        const type = (leg.type || '').toUpperCase();
-        const strike = Number(leg.strike) || 0;
-        const expiration = leg.expirationDate || '';
-        const positionKey = [ticker, type, strike, expiration].join('|');
-
-        if (!openingGroups.has(positionKey)) {
-            openingGroups.set(positionKey, { ticker, legs: [] });
+function startImport(transactions: ImportTransaction[], context: ImportContext): CsvImport {
+    return {
+        context,
+        batchId: context.batchId || null,
+        updates: new Map(),
+        newTrades: [],
+        reviewTradeIds: [],
+        stats: {
+            totalTransactions: transactions.length,
+            totalGroups: 0,
+            openingLegs: 0,
+            closingLegs: 0,
+            matchedClosingLegs: 0,
+            unmatchedClosingLegs: 0,
+            duplicateLegs: 0,
+            legsAddedToUpdates: 0,
+            legsAddedToNewTrades: 0,
+            tradesCreated: 0,
+            reviewTradesCreated: 0,
+            totalTradesCreated: 0,
+            tradesUpdated: 0,
+            reviewLegs: 0
         }
-        openingGroups.get(positionKey)!.legs.push(leg);
-    });
+    };
+}
 
-    // Create trades from opening leg groups and build a new position index for matching closing legs
-    const newPositionIndex = new Map<string, OpenedPosition[]>();
-    const pendingTrades: Array<{ trade: ImportedTrade; consolidatedLegs: ImportLeg[]; ticker: string }> = [];
+/** Transactions as legs, without the orders already in the journal. */
+function readNewLegs(app: CsvOrdersContext, run: CsvImport, transactions: ImportTransaction[]): { legs: ImportLeg[]; unclear: ImportLeg[] } {
+    const legs = transactions
+        .map((transaction) => app.buildLegFromRobinhoodTransaction(transaction))
+        .filter((leg): leg is ImportLeg => leg !== null)
+        .map((leg) => (run.batchId ? { ...leg, importBatchId: run.batchId } : leg));
+    const { fresh, known, unclear } = sortKnownOrders(legs, app.trades);
+    run.stats.duplicateLegs = known.length;
+    const withIds = withUniqueIds([...fresh, ...unclear], app.trades);
+    return { legs: withIds.slice(0, fresh.length), unclear: withIds.slice(fresh.length) };
+}
 
-    openingGroups.forEach((group, positionKey) => {
-        const ticker = group.ticker;
-        const legs = group.legs;
-
-        // Consolidate legs with same properties (split orders from same trade)
-        const consolidatedLegs = this.consolidateImportLegs(legs);
-
-        const tradeId = `TRD-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-        const strategy = this.inferStrategyFromLegs(consolidatedLegs);
-        const sanitizedLegs = consolidatedLegs.map((leg) => this.sanitizeImportedLeg(leg));
-        const note = this.composeImportNotes(context, { legCount: sanitizedLegs.length });
-
-        // Determine status
-        const hasAssignmentLegs = consolidatedLegs.some((leg) => leg.isAssignment);
-        const status = hasAssignmentLegs ? 'Assigned' : 'Open';
-
-        const newTrade: ImportedTrade = {
-            id: tradeId,
+/** One new trade per contract, however many orders opened it. Returns the open positions, oldest first. */
+function openTrades(app: CsvOrdersContext, run: CsvImport, openingLegs: ImportLeg[]): Map<string, OpenedPosition[]> {
+    const positions = new Map<string, OpenedPosition[]>();
+    const contracts = groupBy(openingLegs, (leg) => [tickerOf(leg), typeOf(leg), Number(leg.strike) || 0, leg.expirationDate || ''].join('|'));
+    contracts.forEach((group) => {
+        const ticker = tickerOf(group[0]);
+        const legs = app.consolidateImportLegs(group);
+        const trade: ImportedTrade = {
+            id: newId('TRD'),
             ticker,
-            strategy,
-            status,
-            notes: note,
-            legs: sanitizedLegs,
-            importBatchId: batchId,
-            importReview: consolidatedLegs.length > 4
+            strategy: app.inferStrategyFromLegs(legs),
+            status: legs.some((leg) => leg.isAssignment) ? 'Assigned' : 'Open',
+            notes: app.composeImportNotes(run.context, { legCount: legs.length }),
+            legs: legs.map((leg) => app.sanitizeImportedLeg(leg)),
+            importBatchId: run.batchId,
+            importReview: legs.length > 4
         };
+        run.newTrades.push(trade);
 
-        pendingTrades.push({ trade: newTrade, consolidatedLegs, ticker });
-
-        // Add to new position index for matching closing legs
-        consolidatedLegs.forEach((leg) => {
-            const key = this.buildPositionKey(ticker, leg);
-            if (!key) return;
-            const quantity = Math.abs(Number(leg.quantity) || 0);
-            if (!quantity) return;
-
-            const bucket = newPositionIndex.get(key) || [];
-            bucket.push({ trade: newTrade, remaining: quantity, openedOn: leg.executionDate });
-            newPositionIndex.set(key, bucket);
+        legs.forEach((leg) => {
+            const key = app.buildPositionKey(ticker, leg);
+            const remaining = Math.abs(Number(leg.quantity) || 0);
+            if (!key || !remaining) return;
+            positions.set(key, [...(positions.get(key) || []), { trade, remaining, openedOn: leg.executionDate }]);
         });
     });
+    positions.forEach((entries) => entries.sort((a, b) => a.openedOn.localeCompare(b.openedOn)));
+    return positions;
+}
 
-    newPositionIndex.forEach((entries) => entries.sort((a, b) => a.openedOn.localeCompare(b.openedOn)));
+/**
+ * Matches closing legs, oldest first, to positions in the journal and then to those opened in
+ * this file. Returns what matches neither.
+ */
+function closePositions(app: CsvOrdersContext, run: CsvImport, closingLegs: ImportLeg[], openedHere: Map<string, OpenedPosition[]>): ImportLeg[] {
+    const { stats, updates } = run;
+    const inJournal = app.buildPositionIndex(app.trades);
+    const unmatched: ImportLeg[] = [];
 
-    // Match closing legs, oldest first, to existing trades and then to newly created trades
-    const unmatchedClosingLegs: ImportLeg[] = [];
+    closingLegs.toSorted((a, b) => a.executionDate.localeCompare(b.executionDate)).forEach((leg) => {
+        const key = app.buildPositionKey(tickerOf(leg), leg, { forMatching: true });
+        let remaining = Math.abs(Number(leg.quantity) || 0);
 
-    [...closingLegs].sort((a, b) => a.executionDate.localeCompare(b.executionDate)).forEach((closingLeg) => {
-        const ticker = (closingLeg.tickerSymbol || '').toUpperCase();
-        const key = this.buildPositionKey(ticker, closingLeg, { forMatching: true });
-        let remainingQty = Math.abs(Number(closingLeg.quantity) || 0);
+        const existing = app.consumePositionMatches(inJournal, key, { ...leg, quantity: remaining });
+        existing.matched.forEach(({ trade, quantity }) => {
+            const part = app.sanitizeImportedLeg(takeFromLeg(leg, quantity));
+            updates.set(trade.id, [...(updates.get(trade.id) || []), part]);
+            stats.legsAddedToUpdates += 1;
+            stats.matchedClosingLegs += quantity;
+        });
+        if (existing.matched.length) remaining = existing.unmatched;
 
-        // First try to match against existing trades
-        const existingMatch = this.consumePositionMatches(positionIndex, key, { ...closingLeg, quantity: remainingQty });
+        (openedHere.get(key) || []).forEach((position) => {
+            const quantity = Math.min(position.remaining, remaining);
+            if (quantity <= 0 || isOpenedAfter(position.openedOn, leg)) return;
+            position.trade.legs.push(app.sanitizeImportedLeg(takeFromLeg(leg, quantity)));
+            position.remaining -= quantity;
+            remaining -= quantity;
+            stats.matchedClosingLegs += quantity;
+        });
 
-        if (existingMatch.matched.length) {
-            existingMatch.matched.forEach((entry) => {
-                const targetTrade = entry.trade;
-                if (!targetTrade) return;
-
-                const bucket = updates.get(targetTrade.id) || [];
-                const legClone = takeFromLeg(closingLeg, entry.quantity);
-                if (batchId) legClone.importBatchId = batchId;
-                bucket.push(this.sanitizeImportedLeg(legClone));
-                updates.set(targetTrade.id, bucket);
-                stats.legsAddedToUpdates += 1;
-                stats.matchedClosingLegs += entry.quantity;
-            });
-            remainingQty = existingMatch.unmatched;
-        }
-
-        // Then try to match against newly created trades in this import
-        if (remainingQty > 0 && newPositionIndex.has(key)) {
-            const entries = newPositionIndex.get(key) || [];
-            entries.forEach((entry) => {
-                if (remainingQty <= 0 || entry.remaining <= 0 || isOpenedAfter(entry.openedOn, closingLeg)) return;
-                const matchQty = Math.min(entry.remaining, remainingQty);
-
-                // Add closing leg to the pending trade
-                const legClone = takeFromLeg(closingLeg, matchQty);
-                if (batchId) legClone.importBatchId = batchId;
-                entry.trade.legs.push(this.sanitizeImportedLeg(legClone));
-
-                entry.remaining -= matchQty;
-                remainingQty -= matchQty;
-                stats.matchedClosingLegs += matchQty;
-            });
-
-            // Clean up fully consumed entries
-            const filtered = entries.filter((entry) => entry.remaining > 0);
-            if (filtered.length > 0) {
-                newPositionIndex.set(key, filtered);
-            } else {
-                newPositionIndex.delete(key);
-            }
-        }
-
-        // Any remaining unmatched quantity goes to review
-        if (remainingQty > 0) {
-            const remainder = takeFromLeg(closingLeg, remainingQty);
-            if (batchId) remainder.importBatchId = batchId;
-            unmatchedClosingLegs.push(remainder);
-            stats.unmatchedClosingLegs += remainingQty;
+        if (remaining > 0) {
+            unmatched.push(takeFromLeg(leg, remaining));
+            stats.unmatchedClosingLegs += remaining;
         }
     });
+    return unmatched;
+}
 
-    // Finalize pending trades - update status based on whether they're fully closed
-    pendingTrades.forEach(({ trade, consolidatedLegs }) => {
-        // Calculate net open contracts
-        const openQty = consolidatedLegs.reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-        const closeQty = trade.legs.filter((leg) => this.getLegSide(leg) === 'CLOSE')
-            .reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-
-        // Update status if all positions are closed
-        if (closeQty >= openQty && trade.status !== 'Assigned') {
+/** Marks the new trades that are fully closed, and counts them all. */
+function settleNewTrades(app: CsvOrdersContext, { newTrades, reviewTradeIds, stats }: CsvImport): void {
+    newTrades.forEach((trade) => {
+        const contractsOn = (side: string): number => contractsIn(trade.legs.filter((leg) => app.getLegSide(leg) === side));
+        if (contractsOn('CLOSE') >= contractsOn('OPEN') && trade.status !== 'Assigned') {
             trade.status = 'Closed';
         }
-
         if (trade.importReview) {
             reviewTradeIds.push(trade.id);
             stats.reviewTradesCreated += 1;
         }
-
-        newTrades.push(trade);
         stats.tradesCreated += 1;
         stats.legsAddedToNewTrades += trade.legs.length;
     });
+}
 
-    // --- Post-import merge passes ---
+/** Adds closing legs to the new trade each belongs to, if any. Returns the others. */
+function joinClosingLegs(app: CsvOrdersContext, { newTrades, stats }: CsvImport, legs: ImportLeg[], belongsTo: (trade: ImportedTrade, leg: ImportLeg) => boolean, onJoined?: (trade: ImportedTrade) => void): ImportLeg[] {
+    return legs.filter((leg) => {
+        const trade = newTrades.find((entry) => entry.ticker === tickerOf(leg) && belongsTo(entry, leg));
+        if (!trade) return true;
+        trade.legs.push(app.sanitizeImportedLeg(leg));
+        onJoined?.(trade);
+        const quantity = contractsIn([leg]);
+        stats.matchedClosingLegs += quantity;
+        stats.unmatchedClosingLegs = Math.max(0, stats.unmatchedClosingLegs - quantity);
+        return false;
+    });
+}
 
-    // Pass 1: Absorb unmatched OASGN closing legs into stock assignment
-    // trades for the same ticker so assignment data stays unified.
-    {
-        const absorbed: ImportLeg[] = [];
-        const remaining: ImportLeg[] = [];
-        unmatchedClosingLegs.forEach((leg) => {
-            if (!leg.isAssignment) {
-                remaining.push(leg);
-                return;
-            }
-            const ticker = (leg.tickerSymbol || '').toUpperCase();
-            const target = newTrades.find((t) => {
-                if ((t.ticker || '').toUpperCase() !== ticker) return false;
-                return (t.legs || []).some(
-                    (tl) => tl.isAssignment && (tl.type || '').toUpperCase() === 'STOCK'
-                );
-            });
-            if (target) {
-                target.legs.push(this.sanitizeImportedLeg(leg));
-                absorbed.push(leg);
-            } else {
-                remaining.push(leg);
-            }
+/** An assigned option without its opening leg belongs to the shares it became. */
+const joinAssignedOptions = (app: CsvOrdersContext, run: CsvImport, legs: ImportLeg[]): ImportLeg[] =>
+    joinClosingLegs(app, run, legs, (trade, leg) => Boolean(leg.isAssignment) && trade.legs.some(isAssignedStock));
+
+/**
+ * A buy-back without its opening leg is almost certainly part of a roll when the same ticker
+ * and option type was opened on the same day.
+ */
+const joinRolls = (app: CsvOrdersContext, run: CsvImport, legs: ImportLeg[]): ImportLeg[] =>
+    joinClosingLegs(app, run, legs, (trade, leg) => {
+        const type = typeOf(leg);
+        return Boolean(leg.executionDate && type) && type !== 'STOCK' && trade.legs.some((other) =>
+            app.getLegSide(other) === 'OPEN' && typeOf(other) === type && other.executionDate === leg.executionDate);
+    }, (trade) => {
+        if (trade.status === 'Open') trade.status = 'Rolling';
+    });
+
+/** Merges the other new trades of a ticker, such as covered calls, into the one with its assigned shares. */
+function joinWheelTrades(app: CsvOrdersContext, run: CsvImport): void {
+    const merged = new Set<ImportedTrade>();
+    groupBy(run.newTrades, (trade) => trade.ticker).forEach((trades) => {
+        const wheel = trades.find((trade) => trade.legs.some(isAssignedStock));
+        if (trades.length < 2 || !wheel) return;
+
+        trades.filter((trade) => trade !== wheel && !trade.importReview).forEach((trade) => {
+            wheel.legs.push(...trade.legs);
+            merged.add(trade);
         });
-        if (absorbed.length) {
-            const absorbedQty = absorbed.reduce(
-                (s, l) => s + Math.abs(Number(l.quantity) || 0), 0
-            );
-            stats.matchedClosingLegs += absorbedQty;
-            stats.unmatchedClosingLegs = Math.max(0, stats.unmatchedClosingLegs - absorbedQty);
-            unmatchedClosingLegs.length = 0;
-            unmatchedClosingLegs.push(...remaining);
-        }
-    }
+        const strategy = app.inferStrategyFromLegs(wheel.legs);
+        wheel.strategy = strategy === 'Imported Trade' || strategy === 'Short Call' ? 'Wheel' : strategy;
+    });
+    run.newTrades = run.newTrades.filter((trade) => !merged.has(trade));
+}
 
-    // Pass 2: Roll detection — unmatched BTC legs that share the same
-    // ticker, execution date, and option type as an STO opening leg in
-    // a newly created trade are almost certainly roll transactions.
-    // Merge them into the new trade so the position shows as "Rolling".
-    {
-        const remaining: ImportLeg[] = [];
-        unmatchedClosingLegs.forEach((leg) => {
-            const ticker = (leg.tickerSymbol || '').toUpperCase();
-            const legDate = leg.executionDate || '';
-            const legType = (leg.type || '').toUpperCase();
-            if (!legDate || !legType || legType === 'STOCK') {
-                remaining.push(leg);
-                return;
-            }
-            const target = newTrades.find((t) => {
-                if ((t.ticker || '').toUpperCase() !== ticker) return false;
-                return (t.legs || []).some((tl) => {
-                    const tlType = (tl.type || '').toUpperCase();
-                    const tlDate = tl.executionDate || '';
-                    return this.getLegSide(tl) === 'OPEN'
-                        && tlType === legType
-                        && tlDate === legDate;
-                });
-            });
-            if (target) {
-                target.legs.push(this.sanitizeImportedLeg(leg));
-                if (target.status === 'Open') {
-                    target.status = 'Rolling';
-                }
-                const qty = Math.abs(Number(leg.quantity) || 0);
-                stats.matchedClosingLegs += qty;
-                stats.unmatchedClosingLegs = Math.max(0, stats.unmatchedClosingLegs - qty);
-            } else {
-                remaining.push(leg);
-            }
-        });
-        unmatchedClosingLegs.length = 0;
-        unmatchedClosingLegs.push(...remaining);
-    }
+function addReviewTrade(app: CsvOrdersContext, run: CsvImport, legs: ImportLeg[], note: string, status?: string): void {
+    const id = newId('IMP-REVIEW');
+    run.newTrades.push({
+        id,
+        ticker: tickerOf(legs[0]) || 'UNKNOWN',
+        strategy: 'Import Review',
+        ...(status ? { status } : {}),
+        exitReason: '',
+        notes: app.composeImportNotes(run.context, { legCount: legs.length, note }),
+        legs: legs.map((leg) => app.sanitizeImportedLeg(leg)),
+        importBatchId: run.batchId,
+        importReview: true
+    });
+    run.reviewTradeIds.push(id);
+    run.stats.reviewTradesCreated += 1;
+    run.stats.legsAddedToNewTrades += legs.length;
+}
 
-    // Pass 3: Merge stock assignment trades with other same-ticker trades
-    // created in this import (e.g. covered calls written on assigned stock).
-    {
-        const tickerGroups = new Map<string, Array<{ trade: ImportedTrade; idx: number }>>();
-        newTrades.forEach((trade, idx) => {
-            const tk = (trade.ticker || '').toUpperCase();
-            if (!tickerGroups.has(tk)) tickerGroups.set(tk, []);
-            tickerGroups.get(tk)!.push({ trade, idx });
-        });
-
-        const toRemove = new Set<number>();
-        tickerGroups.forEach((entries) => {
-            if (entries.length < 2) return;
-
-            // Find the anchor: stock assignment trade
-            const anchor = entries.find(({ trade }) =>
-                (trade.legs || []).some(
-                    (l) => l.isAssignment && (l.type || '').toUpperCase() === 'STOCK'
-                )
-            );
-            if (!anchor) return;
-
-            entries.forEach(({ trade, idx }) => {
-                if (trade === anchor.trade) return;
-                if (trade.importReview) return;
-                // Absorb legs into anchor trade
-                (trade.legs || []).forEach((leg) => anchor.trade.legs.push(leg));
-                toRemove.add(idx);
-            });
-
-            // Re-infer strategy on the merged trade
-            const inferred = this.inferStrategyFromLegs(anchor.trade.legs);
-            anchor.trade.strategy = (inferred === 'Imported Trade' || inferred === 'Short Call')
-                ? 'Wheel'
-                : inferred;
-        });
-
-        // Remove absorbed trades in reverse index order
-        [...toRemove].sort((a, b) => b - a).forEach((i) => newTrades.splice(i, 1));
-    }
-
-    const addReviewTrade = (ticker: string, legs: ImportLeg[], note: string, status?: string) => {
-        const id = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-        newTrades.push({
-            id,
-            ticker,
-            strategy: 'Import Review',
-            ...(status ? { status } : {}),
-            exitReason: '',
-            notes: this.composeImportNotes(context, { legCount: legs.length, note }),
-            legs: legs.map((leg) => this.sanitizeImportedLeg(leg)),
-            importBatchId: batchId,
-            importReview: true
-        });
-        reviewTradeIds.push(id);
-        stats.reviewTradesCreated += 1;
-        stats.legsAddedToNewTrades += legs.length;
-    };
-
-    // Handle unmatched closing legs - create one review trade per ticker
-    if (unmatchedClosingLegs.length > 0) {
-        const byTicker = new Map<string, ImportLeg[]>();
-        unmatchedClosingLegs.forEach((leg) => {
-            const tk = (leg.tickerSymbol || '').toUpperCase() || 'UNKNOWN';
-            if (!byTicker.has(tk)) {
-                byTicker.set(tk, []);
-            }
-            byTicker.get(tk)!.push(leg);
-        });
-
-        byTicker.forEach((legs, tk) => addReviewTrade(tk, legs, 'Review required: closing legs have no matching open position.', 'Closed'));
-    }
+/** What the user has to decide: closing legs per ticker, and possible duplicates per contract. */
+function addReviewTrades(app: CsvOrdersContext, run: CsvImport, unmatched: ImportLeg[], unclear: ImportLeg[]): void {
+    groupBy(unmatched, tickerOf).forEach((legs) => addReviewTrade(app, run, legs,
+        'Review required: closing legs have no matching open position.', 'Closed'));
 
     // One review trade per contract, so that each can be approved or discarded on its own
-    const unclearGroups = new Map<string, ImportLeg[]>();
-    unclearLegs.forEach((leg) => {
-        const key = [leg.tickerSymbol, leg.type, leg.type === 'STOCK' ? '' : leg.strike, leg.expirationDate, leg.executionDate, leg.orderType].join('|');
-        unclearGroups.set(key, [...(unclearGroups.get(key) || []), leg]);
-    });
-    unclearGroups.forEach((legs) => addReviewTrade(
-        legs[0].tickerSymbol || 'UNKNOWN', legs,
-        'Review required: this order may already be in your journal with another price, quantity, date or contract. Discard it if so, approve it if it is a separate order.'
-    ));
+    const contractOf = (leg: ImportLeg): string =>
+        [leg.tickerSymbol, leg.type, leg.type === 'STOCK' ? '' : leg.strike, leg.expirationDate, leg.executionDate, leg.orderType].join('|');
+    groupBy(unclear, contractOf).forEach((legs) => addReviewTrade(app, run, legs,
+        'Review required: this order may already be in your journal with another price, quantity, date or contract. Discard it if so, approve it if it is a separate order.'));
+}
 
+export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
+    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+    const run = startImport(transactions, context);
+
+    if (transactions.length) {
+        const { legs, unclear } = readNewLegs(this, run, transactions);
+        const openingLegs = legs.filter((leg) => this.getLegSide(leg) === 'OPEN');
+        // Fills of one closing order become one leg (e.g. BTC 2 + BTC 1 → BTC 3)
+        const closingLegs = this.consolidateImportLegs(legs.filter((leg) => this.getLegSide(leg) === 'CLOSE'));
+        run.stats.openingLegs = openingLegs.length;
+        run.stats.closingLegs = closingLegs.length;
+
+        const openedHere = openTrades(this, run, openingLegs);
+        let unmatched = closePositions(this, run, closingLegs, openedHere);
+        settleNewTrades(this, run);
+
+        unmatched = joinAssignedOptions(this, run, unmatched);
+        unmatched = joinRolls(this, run, unmatched);
+        joinWheelTrades(this, run);
+        addReviewTrades(this, run, unmatched, unclear);
+    }
+
+    const { newTrades, updates, stats, batchId, reviewTradeIds } = run;
     stats.totalTradesCreated = newTrades.length;
     stats.tradesUpdated = updates.size;
     stats.reviewLegs = newTrades
         .filter((trade) => trade.importReview)
-        .reduce((acc, trade) => acc + ((trade.legs || []).length), 0);
-
+        .reduce((count, trade) => count + trade.legs.length, 0);
     return { newTrades, updates, stats, batchId, reviewTradeIds };
 }
 
