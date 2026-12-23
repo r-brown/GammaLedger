@@ -10,7 +10,8 @@ npm run dev          # http://localhost:5173
 npm run build        # typecheck + production bundle
 npm run typecheck    # tsc --noEmit, strict for all of src/
 npm test             # Vitest unit tests (tests/unit)
-npm run test:coverage
+npm run test:coverage    # fails below 90% of lines or branches in any covered file
+npm run test:browser     # Playwright, needs Chrome installed; builds the app itself
 npm run check:all    # script-based checks (scripts/check-*.mjs)
 ```
 File System Access API (save/load `.json` db files) requires Chrome/Edge.
@@ -65,8 +66,12 @@ on external JSON (use `isGeminiApiResponse()`/Zod) · no module-level mutable st
 ## Tests
 Write the failing test first, in `tests/unit/`. Expected values are worked out by hand or by
 `helpers/oracle.ts`, never copied from app output. `helpers/context.ts` wires the calculation
-modules exactly as `src/index.ts` does. The rest of `tests/` is ignored by git: it can hold
-personal trading data, so never commit it.
+modules exactly as `src/index.ts` does; `helpers/app.ts` adds real saving and notes every message.
+Tests that need a page start with `// @vitest-environment jsdom`. The coverage gate covers
+calculations, imports, database, core, utils and the trade math (`vitest.config.ts`).
+`tests/browser/` runs the main flows in Chrome against the production build. A console error or a
+request to another computer on the first visit fails it. The rest of `tests/` is ignored by git:
+it can hold personal trading data, so never commit it. Use made-up data in tests.
 
 ## Workflow
 New feature: extend a module in the right `src/` subdir → export `this`-typed functions →

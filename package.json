@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:browser": "playwright test",
     "check:all": "node scripts/check-all.mjs",
     "check:no-any": "node scripts/check-no-any.mjs",
     "check:file-size": "node scripts/check-file-size.mjs",

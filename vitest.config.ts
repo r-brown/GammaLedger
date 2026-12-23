@@ -22,9 +22,10 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: [
-        'src/calculations/**/*.ts',
+        'src/{calculations,imports,database,core,utils}/**/*.ts',
         'src/trades/{risk,legs,leg-summary,lifecycle,enrich,assignment,positions,wheel}.ts'
       ],
+      exclude: ['src/core/sample-data.ts'],
       thresholds: { lines: 90, branches: 90, perFile: true },
       reporter: ['text', 'html']
     }

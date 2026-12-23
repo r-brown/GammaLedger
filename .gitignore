@@ -7,6 +7,7 @@ dist
 playwright-report
 tests/*
 !tests/unit/
+!tests/browser/
 # the MCP server's own pytest suite and fixture databases are source, not scratch output
 !mcp/tests/
 test-results
