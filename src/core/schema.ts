@@ -89,6 +89,10 @@ function parseIsoDate(value: unknown): string {
     if (!text) {
         return '';
     }
+    // Nearly every stored date: complete, and valid in any month.
+    if (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|1\d|2[0-8])$/.test(text)) {
+        return text;
+    }
 
     const date = new Date(text);
     return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);

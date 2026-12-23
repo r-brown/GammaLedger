@@ -1,12 +1,13 @@
 // Starts the app: loads settings and data, then prepares every part of the page.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js'
 import { watchThemeChanges } from './ui/charts/chart-theme'
 import type { StartupBehavior } from './settings/startup-behavior.js'
 import type { EnrichedTrade } from '@types-gl/trade'
 
 /** What starting the app sets and calls. */
-interface StartupContext {
+interface StartupContext extends ReuseContext {
     bindEvents(): void
     checkBrowserCompatibility(): void
     currentFileHandle: FileSystemFileHandle | null
@@ -90,62 +91,8 @@ export async function init(this: StartupContext): Promise<void> {
             await this.loadDefaultDatabase();
         } else {
             this.updateFileNameDisplay();
-            this.updateDashboard();
         }
-        this.bindEvents();
-        this.initializeGeminiControls();
-        this.initializeOpenRouterControls();
-        this.initializeJevControls();
-        this.initializeAIProviderControls();
-        this.initializeAccountSizeControls();
-        this.initializeAIChat();
-        this.initializeFinnhubControls();
-        this.initializeSchwabControls();
-        this.initMarketStatus();
-        // Fetch earnings calendar once — covers all open position expiration windows
-        if (this.finnhub?.apiKey && Array.isArray(this.trades) && this.trades.length > 0) {
-            const openTrades = this.trades.filter(t =>
-                t.status === 'Open' || t.status === 'Rolling'
-            );
-            const tickers = [
-                ...new Set(
-                    openTrades
-                        .map(t => String(t.ticker || ''))
-                        .filter(Boolean)
-                )
-            ] as string[];
-            const maxExpiration = openTrades
-                .map(t => String(t.expirationDate || ''))
-                .filter(Boolean)
-                .sort()
-                .slice(-1)[0];
-            if (tickers.length && maxExpiration) {
-                this.fetchEarningsCalendar(tickers, maxExpiration).then(() => {
-                    // Refresh the active positions table after earnings data is available
-                    // so that earnings badges appear on the DTE cells.
-                    this.updateActivePositionsTable();
-                }).catch(() => { /* ignore fetch errors — table already rendered without badges */ });
-            }
-        }
-        this.initializeFinnhubRateLimitControls();
-        this.initializeDefaultFeeControls();
-        this.initializeExternalAnalyticsControls();
-        this.initializeStartupBehaviorControls();
-        this.initializeSettingsPage();
-        this.initializeAnnouncementBanner();
-        this.setupSampleDataBannerActions();
-        this.initializeDisclaimerBanner();
-        this.initializeAICoachConsent();
-        this.initializeSidebarToggle();
-        this.initializeShareCard();
-        this.updateFileNameDisplay();
-        this.checkBrowserCompatibility();
-
-        // Wait for DOM to be ready before updating dashboard
-        setTimeout(() => {
-            this.updateDashboard();
-            this.showView('dashboard');
-        }, 100);
+        reusingResults(this, () => preparePage.call(this));
     } catch (error) {
         console.error('Failed to initialize application:', error);
         // Show user-friendly error message
@@ -165,6 +112,60 @@ export async function init(this: StartupContext): Promise<void> {
             notice.classList.remove('hidden');
         }
     }
+}
+
+/** Prepares every control and shows the dashboard, all at once: a click can only come after it. */
+function preparePage(this: StartupContext): void {
+    this.bindEvents();
+    this.initializeGeminiControls();
+    this.initializeOpenRouterControls();
+    this.initializeJevControls();
+    this.initializeAIProviderControls();
+    this.initializeAccountSizeControls();
+    this.initializeAIChat();
+    this.initializeFinnhubControls();
+    this.initializeSchwabControls();
+    this.initMarketStatus();
+    // Fetch earnings calendar once — covers all open position expiration windows
+    if (this.finnhub?.apiKey && Array.isArray(this.trades) && this.trades.length > 0) {
+        const openTrades = this.trades.filter(t =>
+            t.status === 'Open' || t.status === 'Rolling'
+        );
+        const tickers = [
+            ...new Set(
+                openTrades
+                    .map(t => String(t.ticker || ''))
+                    .filter(Boolean)
+            )
+        ] as string[];
+        const maxExpiration = openTrades
+            .map(t => String(t.expirationDate || ''))
+            .filter(Boolean)
+            .sort()
+            .slice(-1)[0];
+        if (tickers.length && maxExpiration) {
+            this.fetchEarningsCalendar(tickers, maxExpiration).then(() => {
+                // Refresh the active positions table after earnings data is available
+                // so that earnings badges appear on the DTE cells.
+                this.updateActivePositionsTable();
+            }).catch(() => { /* ignore fetch errors — table already rendered without badges */ });
+        }
+    }
+    this.initializeFinnhubRateLimitControls();
+    this.initializeDefaultFeeControls();
+    this.initializeExternalAnalyticsControls();
+    this.initializeStartupBehaviorControls();
+    this.initializeSettingsPage();
+    this.initializeAnnouncementBanner();
+    this.setupSampleDataBannerActions();
+    this.initializeDisclaimerBanner();
+    this.initializeAICoachConsent();
+    this.initializeSidebarToggle();
+    this.initializeShareCard();
+    this.updateFileNameDisplay();
+    this.checkBrowserCompatibility();
+
+    this.showView('dashboard');
 }
 
 export function checkBrowserCompatibility(this: StartupContext): void {

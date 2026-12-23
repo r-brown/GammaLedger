@@ -97,17 +97,16 @@ export function isPastExpiryCutoff(expiration: string | Date | null | undefined,
     return cutoff !== null && now.getTime() > cutoff;
 }
 
+// In UTC, so that a computer that changes its time zone does not shift the day.
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
 export function formatDate(dateString: string | null | undefined): string {
     const date = parseCalendarDate(dateString);
     if (!date) {
         return '—';
     }
 
-    return date.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-    });
+    return SHORT_DATE.format(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
 }
 
 export function formatDateForInput(dateString: string | null | undefined): string {

@@ -144,6 +144,10 @@ td {
   --ag-cell-horizontal-padding: 10px;
 }
 
+.trades-grid--scrolls {
+  height: max(480px, calc(100vh - 140px));
+}
+
 .trades-grid .ag-root-wrapper {
   border-color: var(--color-card-border);
   box-shadow: var(--shadow-sm);

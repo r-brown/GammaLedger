@@ -1,5 +1,6 @@
 // What the legs of a trade add up to, and which contracts are still open.
 
+import { reused, type ReuseContext } from '@calculations/reuse'
 import type { OpenLot } from '@calculations/lots'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { LegSummary } from '@types-gl/leg-summary'
@@ -14,7 +15,7 @@ interface VerticalSpreadInfo {
 type AnyLeg = NormalizedLeg | Record<string, unknown>
 
 /** What these functions use from the app. */
-interface LegSummaryContext {
+interface LegSummaryContext extends ReuseContext {
     getLegAction(leg: AnyLeg): string
     getLegSide(leg: AnyLeg): string
     normalizeLegSide(side: unknown): string
@@ -253,10 +254,11 @@ function addPrices(context: LegSummaryContext, summary: LegSummary, primaryLeg: 
     }
 }
 
-export function summarizeLegs(
-    this: LegSummaryContext,
-    legs: unknown[] = []
-): LegSummary {
+export function summarizeLegs(this: LegSummaryContext, legs: unknown[] = []): LegSummary {
+    return reused(this, 'legs', legs, () => computeSummary.call(this, legs));
+}
+
+function computeSummary(this: LegSummaryContext, legs: unknown[]): LegSummary {
     const summary = emptySummary();
     if (!Array.isArray(legs) || legs.length === 0) {
         return summary;

@@ -1,10 +1,11 @@
 // src/ui/dashboard.ts — Wave 10: Main dashboard update orchestration.
 // Uses the .call(this, …) delegation pattern.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import type { Stats } from '@types-gl/stats'
 import type { EnrichedTrade } from '@types-gl/trade'
 
-interface DashboardContext {
+interface DashboardContext extends ReuseContext {
   currentView: string
   latestStats: Stats | null
   assignedPositionsStatusFilter: string
@@ -18,6 +19,7 @@ interface DashboardContext {
   updateCreditPlaybookView(): void
   updateAllCharts(): void
   creditPlaybookNeedsRefresh: boolean
+  chartsTimer?: ReturnType<typeof setTimeout>
   setAssignedPositionsStatusFilter(status: string): void
   syncAssignedPositionsStatusFilter(): void
   calculateAdvancedStats(): Stats
@@ -28,6 +30,14 @@ interface DashboardContext {
 }
 
 export function updateDashboard(this: DashboardContext): void {
+    reusingResults(this, () => drawDashboard.call(this))
+
+    // Several updates in a row draw the charts once.
+    clearTimeout(this.chartsTimer)
+    this.chartsTimer = setTimeout(() => this.updateAllCharts(), 200)
+}
+
+function drawDashboard(this: DashboardContext): void {
     const stats = this.calculateAdvancedStats()
     const { openTradesList, closedTradesList } = stats
 
@@ -38,6 +48,7 @@ export function updateDashboard(this: DashboardContext): void {
     }
 
     this.renderHeadlineStrip(stats)
+    document.querySelector('.dashboard-view')?.classList.remove('is-loading')
     this.renderInventoryStrip(stats)
     this.renderGroupedMetrics(stats)
     this.renderConcentration(stats)
@@ -53,10 +64,6 @@ export function updateDashboard(this: DashboardContext): void {
     if (this.currentView === 'credit-playbook') {
         this.updateCreditPlaybookView()
     }
-
-    setTimeout(() => {
-        this.updateAllCharts()
-    }, 200)
 }
 
 export function initializeAssignedPositionsStatusFilter(this: DashboardContext): void {

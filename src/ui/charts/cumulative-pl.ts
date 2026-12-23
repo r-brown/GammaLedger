@@ -2,10 +2,11 @@
 // updateCumulativePLChart removed — superseded by updatePerformanceTrendChart.
 // Uses the .call(this, …) delegation pattern.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import { defaultGranularityFor, type Granularity } from '@calculations/time-buckets.js'
 import type { Stats } from '@types-gl/stats'
 
-interface CumulativePLContext {
+interface CumulativePLContext extends ReuseContext {
   cumulativePLRange: string
   chartGranularity: Granularity | 'auto'
   normalizeCumulativePLRange(range: string): string
@@ -68,13 +69,15 @@ export function setCumulativePLRange(this: CumulativePLContext, range: string): 
     this.cumulativePLRange = normalized;
     this.syncCumulativePLControls();
     this.syncGranularityControls();
-    this.updatePerformanceTrendChart();
-    this.refreshShareCardChart();
-    this.updateStrategyPerformanceChart();
-    this.updateWinRateByStrategyChart();
-    this.updateCommissionImpactChart();
-    this.renderTickerPLChart();
-    this.renderTickerPLTable();
+    reusingResults(this, () => {
+        this.updatePerformanceTrendChart();
+        this.refreshShareCardChart();
+        this.updateStrategyPerformanceChart();
+        this.updateWinRateByStrategyChart();
+        this.updateCommissionImpactChart();
+        this.renderTickerPLChart();
+        this.renderTickerPLTable();
+    });
 }
 
 export function syncCumulativePLControls(this: CumulativePLContext): void {

@@ -1,6 +1,7 @@
 // src/ui/charts/dashboard-charts.ts — Dashboard chart updates.
 // Uses the .call(this, …) delegation pattern.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import { escapeHTML } from '@utils/dom'
 import { axisTextColor } from './chart-theme'
 import {
@@ -12,7 +13,7 @@ import type { Stats } from '@types-gl/stats'
 
 type TradeRecord = Record<string, unknown>
 
-interface DashboardChartsContext {
+interface DashboardChartsContext extends ReuseContext {
   charts: Record<string, unknown>
   trades: TradeRecord[]
   latestStats: Record<string, unknown> | null
@@ -85,6 +86,10 @@ function toFiniteNumber(value: unknown, fallback = 0): number {
 }
 
 export function updateAllCharts(this: DashboardChartsContext): void {
+    reusingResults(this, () => drawAllCharts.call(this));
+}
+
+function drawAllCharts(this: DashboardChartsContext): void {
     this.updatePerformanceTrendChart();
     this.updateStrategyPerformanceChart();
     this.updateWinRateByStrategyChart();

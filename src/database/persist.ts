@@ -707,7 +707,6 @@ function openStoredDatabase(app: PersistContext, raw: unknown): void {
         );
     }
     app.updateFileNameDisplay();
-    app.updateDashboard();
 }
 
 /** Keeps the unreadable copy: the next save would otherwise overwrite the only copy of it. */
@@ -716,7 +715,6 @@ function keepUnreadableDatabase(app: PersistContext, text: string, error: unknow
     app.trades = [];
     app.currentFileName = 'Unsaved Database';
     app.updateFileNameDisplay();
-    app.updateDashboard();
     const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
     app.showNotification(
         `Your saved database could not be opened${reason}. ${kept ? 'A copy was kept in this browser. ' : ''}Use Load Database to open your database file.`,
@@ -725,7 +723,7 @@ function keepUnreadableDatabase(app: PersistContext, text: string, error: unknow
 }
 
 /**
- * Loads this browser's cached database. Resolves true whenever a stored database exists, even
+ * Loads this browser's cached database; the caller shows it. Resolves true whenever a stored database exists, even
  * with no trades or when it could not be read, so startup never replaces it with sample data.
  */
 export async function loadFromStorage(this: PersistContext): Promise<boolean> {

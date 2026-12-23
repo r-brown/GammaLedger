@@ -1,6 +1,7 @@
 // src/calculations/leg-realization.ts — realized and still open P&L of one trade, per fill.
 // Uses the .call(this, …) delegation pattern.
 
+import { reused, type ReuseContext } from '@calculations/reuse'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { LegSummary } from '@types-gl/leg-summary'
 import type { NormalizedLeg } from '@types-gl/leg'
@@ -44,7 +45,7 @@ export interface LegRealizationSummary {
     closeAfterExpiryLegs: number
 }
 
-export interface LegRealizationContext {
+export interface LegRealizationContext extends ReuseContext {
     readonly currentDate: Date
     isClosedStatus(status: unknown): boolean
     summarizeLegs(legs: unknown[]): LegSummary
@@ -78,6 +79,10 @@ export function summarizeLegRealization(
     this: LegRealizationContext,
     trade: EnrichedTrade | null | undefined
 ): LegRealizationSummary {
+    return reused(this, 'realization', trade, () => computeRealization.call(this, trade))
+}
+
+function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | null | undefined): LegRealizationSummary {
     const result: LegRealizationSummary = {
         realizedCashFlow: 0,
         realizedStock: 0,

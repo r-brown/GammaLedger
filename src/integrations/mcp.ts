@@ -1,6 +1,7 @@
 // src/integrations/mcp.ts — Wave 5: MCP context building functions.
 // Uses the .call(this, …) delegation pattern so all this.* refs work.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import type { AssignmentRecord, Stats } from '@types-gl/stats'
 import type { EnrichedTrade } from '@types-gl/trade'
 import { toFiniteNumber } from '@utils/formatting'
@@ -18,7 +19,7 @@ interface StrategyTotals {
 }
 type Streak = { type: 'win' | 'loss' | null; count: number }
 
-interface MCPContextBuilderContext {
+interface MCPContextBuilderContext extends ReuseContext {
   trades: EnrichedTrade[]
   currentDate: Date
   calculateAdvancedStats(): Stats
@@ -32,6 +33,10 @@ interface MCPContextBuilderContext {
 }
 
 export function buildMCPContext(this: MCPContextBuilderContext) {
+    return reusingResults(this, () => computeMCPContext.call(this));
+}
+
+function computeMCPContext(this: MCPContextBuilderContext) {
     try {
         const stats = this.calculateAdvancedStats();
         const closedTrades = stats.closedTradesList || [];
