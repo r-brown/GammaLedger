@@ -1,0 +1,205 @@
+// Starts the app: loads settings and data, then prepares every part of the page.
+
+import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js'
+import { watchThemeChanges } from './ui/charts/chart-theme'
+import type { StartupBehavior } from './settings/startup-behavior.js'
+import type { EnrichedTrade } from '@types-gl/trade'
+
+/** What starting the app sets and calls. */
+interface StartupContext {
+    bindEvents(): void
+    checkBrowserCompatibility(): void
+    currentFileHandle: FileSystemFileHandle | null
+    currentFileLastModified: number | null
+    currentFileName: string
+    fetchEarningsCalendar(tickers: string[], until: string): Promise<unknown>
+    finnhub: { apiKey: string | null }
+    hasUnsavedChanges: boolean
+    hydrateMarketResearch(): void
+    initMarketStatus(): void
+    initializeAIChat(): void
+    initializeAICoachConsent(): void
+    initializeAIProviderControls(): void
+    initializeAccountSizeControls(): void
+    initializeAnnouncementBanner(): void
+    initializeDefaultFeeControls(): void
+    initializeDisclaimerBanner(): void
+    initializeExternalAnalyticsControls(): void
+    initializeFinnhubControls(): void
+    initializeFinnhubRateLimitControls(): void
+    initializeGeminiControls(): void
+    initializeJevControls(): void
+    initializeOpenRouterControls(): void
+    initializeSchwabControls(): void
+    initializeSettingsPage(): void
+    initializeShareCard(): void
+    initializeSidebarToggle(): void
+    initializeStartupBehaviorControls(): void
+    initializeThemeControls(): void
+    loadAccountSizeFromStorage(): void
+    loadActiveAIProvider(): void
+    loadDefaultDatabase(): Promise<unknown>
+    loadFinnhubConfigFromStorage(): Promise<unknown>
+    loadFromStorage(): Promise<boolean>
+    loadGeminiConfigFromStorage(): Promise<unknown>
+    loadOpenRouterConfigFromStorage(): Promise<unknown>
+    loadSchwabConfigFromStorage(): Promise<unknown>
+    loadStartupBehaviorFromStorage(): void
+    loadWatchlistScanHistory(): void
+    processLoadedData(data: unknown, options: { fileName: string; source: string }): void
+    saveToStorage(options?: { fileName?: string }): void
+    setupSampleDataBannerActions(): void
+    showView(name: string): void
+    startupBehavior: StartupBehavior
+    supportsFileSystemAccess: boolean
+    trades: EnrichedTrade[]
+    updateActivePositionsTable(): void
+    updateAllCharts(): void
+    updateDashboard(): void
+    updateFileNameDisplay(): void
+    updateUnsavedIndicator(): void
+}
+
+export async function init(this: StartupContext): Promise<void> {
+    try {
+        this.initializeThemeControls();
+        watchThemeChanges(() => this.updateAllCharts());
+        this.loadStartupBehaviorFromStorage();
+        await this.loadSchwabConfigFromStorage();
+        if (this.startupBehavior === 'manual') {
+            this.currentFileHandle = null;
+            this.currentFileLastModified = null;
+            this.currentFileName = 'Unsaved Database';
+            this.hasUnsavedChanges = false;
+            this.updateUnsavedIndicator();
+        }
+        // True whenever a database is stored, even an empty or unreadable one.
+        const hadStoredDatabase = this.startupBehavior !== 'manual' && await this.loadFromStorage();
+        await this.loadFinnhubConfigFromStorage();
+        // Saved Finnhub research (metrics, signals, earnings) and the last scan's verdicts.
+        this.hydrateMarketResearch();
+        this.loadWatchlistScanHistory();
+        await this.loadGeminiConfigFromStorage();
+        await this.loadOpenRouterConfigFromStorage();
+        this.loadActiveAIProvider();
+        this.loadAccountSizeFromStorage();
+        if (this.startupBehavior === 'manual') {
+            this.updateFileNameDisplay();
+        } else if (!hadStoredDatabase) {
+            // First run only: the sample would overwrite a stored (even empty "New Database") copy.
+            await this.loadDefaultDatabase();
+        } else {
+            this.updateFileNameDisplay();
+            this.updateDashboard();
+        }
+        this.bindEvents();
+        this.initializeGeminiControls();
+        this.initializeOpenRouterControls();
+        this.initializeJevControls();
+        this.initializeAIProviderControls();
+        this.initializeAccountSizeControls();
+        this.initializeAIChat();
+        this.initializeFinnhubControls();
+        this.initializeSchwabControls();
+        this.initMarketStatus();
+        // Fetch earnings calendar once — covers all open position expiration windows
+        if (this.finnhub?.apiKey && Array.isArray(this.trades) && this.trades.length > 0) {
+            const openTrades = this.trades.filter(t =>
+                t.status === 'Open' || t.status === 'Rolling'
+            );
+            const tickers = [
+                ...new Set(
+                    openTrades
+                        .map(t => String(t.ticker || ''))
+                        .filter(Boolean)
+                )
+            ] as string[];
+            const maxExpiration = openTrades
+                .map(t => String(t.expirationDate || ''))
+                .filter(Boolean)
+                .sort()
+                .slice(-1)[0];
+            if (tickers.length && maxExpiration) {
+                this.fetchEarningsCalendar(tickers, maxExpiration).then(() => {
+                    // Refresh the active positions table after earnings data is available
+                    // so that earnings badges appear on the DTE cells.
+                    this.updateActivePositionsTable();
+                }).catch(() => { /* ignore fetch errors — table already rendered without badges */ });
+            }
+        }
+        this.initializeFinnhubRateLimitControls();
+        this.initializeDefaultFeeControls();
+        this.initializeExternalAnalyticsControls();
+        this.initializeStartupBehaviorControls();
+        this.initializeSettingsPage();
+        this.initializeAnnouncementBanner();
+        this.setupSampleDataBannerActions();
+        this.initializeDisclaimerBanner();
+        this.initializeAICoachConsent();
+        this.initializeSidebarToggle();
+        this.initializeShareCard();
+        this.updateFileNameDisplay();
+        this.checkBrowserCompatibility();
+
+        // Wait for DOM to be ready before updating dashboard
+        setTimeout(() => {
+            this.updateDashboard();
+            this.showView('dashboard');
+        }, 100);
+    } catch (error) {
+        console.error('Failed to initialize application:', error);
+        // Show user-friendly error message
+        const notice = document.getElementById('compatibility-notice');
+        if (notice) {
+            const content = notice.querySelector('.notice-content');
+            if (content) {
+                // Use DOM methods instead of innerHTML
+                content.textContent = '';
+                const heading = document.createElement('h4');
+                heading.textContent = '⚠️ Initialization Error';
+                const paragraph = document.createElement('p');
+                paragraph.textContent = 'Failed to load the application. Please refresh the page or contact support if the issue persists.';
+                content.appendChild(heading);
+                content.appendChild(paragraph);
+            }
+            notice.classList.remove('hidden');
+        }
+    }
+}
+
+export function checkBrowserCompatibility(this: StartupContext): void {
+    if (!this.supportsFileSystemAccess) {
+        const notice = document.getElementById('compatibility-notice');
+        if (notice) {
+            notice.classList.remove('hidden');
+        }
+        console.log('File System Access API not supported, using fallback methods');
+    }
+}
+
+export async function loadDefaultDatabase(this: StartupContext): Promise<void> {
+    try {
+        if (!BUILTIN_SAMPLE_DATA || !Array.isArray(BUILTIN_SAMPLE_DATA.trades)) {
+            throw new Error('Built-in sample data unavailable.');
+        }
+
+        const data = JSON.parse(JSON.stringify(BUILTIN_SAMPLE_DATA));
+        this.processLoadedData(data, {
+            fileName: 'Sample Database (Built-in)',
+            source: 'default-sample'
+        });
+        this.currentFileHandle = null;
+        this.currentFileLastModified = null;
+    } catch (error) {
+        console.warn('Default database not loaded:', error);
+        this.trades = [];
+        this.currentFileName = 'Unsaved Database';
+        this.currentFileHandle = null;
+        this.currentFileLastModified = null;
+        this.hasUnsavedChanges = false;
+        this.updateUnsavedIndicator();
+        this.saveToStorage({ fileName: this.currentFileName });
+        this.updateFileNameDisplay();
+        this.updateDashboard();
+    }
+}

@@ -14,7 +14,6 @@ declare global {
         showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>
     }
 }
-import { watchThemeChanges } from './ui/charts/chart-theme'
 import {
     APP_CONFIG,
     DEFAULT_GEMINI_MODEL,
@@ -22,7 +21,6 @@ import {
     DEFAULT_FINNHUB_RATE_LIMIT,
     DEFAULT_OPENROUTER_MODEL
 } from './core/config.js';
-import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js';
 import * as dates from './utils/dates.js';
 import * as dom from './utils/dom.js';
 import * as fmt from './utils/formatting.js';
@@ -77,6 +75,10 @@ import * as importSchwabModule from './imports/schwab.js';
 import * as csvMapperModule from './imports/csv-mapper.js';
 import * as importOfxModule from './imports/ofx.js';
 import * as ofxOrdersModule from './imports/ofx-orders.js';
+import * as startupModule from './startup.js';
+import * as bindEventsModule from './ui/bind-events.js';
+import * as tickerPLToggleModule from './ui/dashboard/ticker-pl-toggle.js';
+import { CREDIT_PLAYBOOK_STRATEGIES } from './ui/credit-playbook/strategies.js';
 import * as notificationsModule from './ui/notifications.js';
 import * as sidebarModule from './ui/sidebar.js';
 import * as disclaimerModule from './ui/modals/disclaimer.js';
@@ -134,7 +136,6 @@ import * as shortcutsModule from './ui/shortcuts.js';
 import * as themeModule from './ui/theme.js';
 import type { ThemePreference } from './ui/theme.js';
 import * as commandPaletteModule from './ui/command-palette.js';
-import { initDashboardTabs } from './ui/dashboard/tabs.js';
 import * as watchlistModule from './ui/watchlist.js';
 import * as askCoachModule from './ai/ask-coach.js';
 import * as marketResearchModule from './ai/market-research.js';
@@ -443,73 +444,7 @@ class GammaLedger {
         this.creditPlaybookEntries = [];
         this.creditPlaybookNeedsRefresh = true;
         this.creditPlaybookInitialized = false;
-        this.creditPlaybookStrategyOptions = [
-            'Bear Call Ladder',
-            'Bear Call Spread',
-            'Bear Put Ladder',
-            'Bear Put Spread',
-            'Box Spread',
-            'Bull Call Ladder',
-            'Bull Call Spread',
-            'Bull Put Ladder',
-            'Bull Put Spread',
-            'Calendar Call Spread',
-            'Calendar Put Spread',
-            'Calendar Straddle',
-            'Calendar Strangle',
-            'Call Broken Wing',
-            'Call Ratio Backspread',
-            'Call Ratio Spread',
-            'Cash-Secured Put',
-            'Collar',
-            'Covered Call',
-            'Covered Put',
-            'Covered Short Straddle',
-            'Covered Short Strangle',
-            'Diagonal Call Spread',
-            'Diagonal Put Spread',
-            'Double Diagonal',
-            'Guts',
-            'Inverse Call Broken Wing',
-            'Inverse Iron Butterfly',
-            'Inverse Iron Condor',
-            'Inverse Put Broken Wing',
-            'Iron Albatross',
-            'Iron Butterfly',
-            'Iron Condor',
-            'Jade Lizard',
-            'Long Call',
-            'Long Call Butterfly',
-            'Long Call Condor',
-            'Long Put',
-            'Long Put Butterfly',
-            'Long Put Condor',
-            'Long Straddle',
-            'Long Strangle',
-            "Poor Man's Covered Call",
-            'Protective Put',
-            'Put Broken Wing',
-            'Put Ratio Backspread',
-            'Put Ratio Spread',
-            'Reverse Jade Lizard',
-            'Short Call',
-            'Short Call Butterfly',
-            'Short Call Condor',
-            'Short Guts',
-            'Short Put',
-            'Short Put Butterfly',
-            'Short Put Condor',
-            'Short Straddle',
-            'Short Strangle',
-            'Straddle',
-            'Strangle',
-            'Strap',
-            'Strip',
-            'Synthetic Long Stock',
-            'Synthetic Short Stock',
-            'Synthetic Put',
-            'Wheel'
-        ];
+        this.creditPlaybookStrategyOptions = [...CREDIT_PLAYBOOK_STRATEGIES];
 
         this.assignedPositionsStatusFilter = 'open';
 
@@ -638,112 +573,7 @@ class GammaLedger {
         }
     }
 
-    async init() {
-        try {
-            this.initializeThemeControls();
-            watchThemeChanges(() => this.updateAllCharts());
-            this.loadStartupBehaviorFromStorage();
-            await this.loadSchwabConfigFromStorage();
-            if (this.startupBehavior === 'manual') {
-                this.currentFileHandle = null;
-                this.currentFileLastModified = null;
-                this.currentFileName = 'Unsaved Database';
-                this.hasUnsavedChanges = false;
-                this.updateUnsavedIndicator();
-            }
-            // True whenever a database is stored, even an empty or unreadable one.
-            const hadStoredDatabase = this.startupBehavior !== 'manual' && await this.loadFromStorage();
-            await this.loadFinnhubConfigFromStorage();
-            // Saved Finnhub research (metrics, signals, earnings) and the last scan's verdicts.
-            this.hydrateMarketResearch();
-            this.loadWatchlistScanHistory();
-            await this.loadGeminiConfigFromStorage();
-            await this.loadOpenRouterConfigFromStorage();
-            this.loadActiveAIProvider();
-            this.loadAccountSizeFromStorage();
-            if (this.startupBehavior === 'manual') {
-                this.updateFileNameDisplay();
-            } else if (!hadStoredDatabase) {
-                // First run only: the sample would overwrite a stored (even empty "New Database") copy.
-                await this.loadDefaultDatabase();
-            } else {
-                this.updateFileNameDisplay();
-                this.updateDashboard();
-            }
-            this.bindEvents();
-            this.initializeGeminiControls();
-            this.initializeOpenRouterControls();
-            this.initializeJevControls();
-            this.initializeAIProviderControls();
-            this.initializeAccountSizeControls();
-            this.initializeAIChat();
-            this.initializeFinnhubControls();
-            this.initializeSchwabControls();
-            this.initMarketStatus();
-            // Fetch earnings calendar once — covers all open position expiration windows
-            if (this.finnhub?.apiKey && Array.isArray(this.trades) && this.trades.length > 0) {
-                const openTrades = this.trades.filter(t =>
-                    t.status === 'Open' || t.status === 'Rolling'
-                );
-                const tickers = [
-                    ...new Set(
-                        openTrades
-                            .map(t => String(t.ticker || ''))
-                            .filter(Boolean)
-                    )
-                ] as string[];
-                const maxExpiration = openTrades
-                    .map(t => String(t.expirationDate || ''))
-                    .filter(Boolean)
-                    .sort()
-                    .slice(-1)[0];
-                if (tickers.length && maxExpiration) {
-                    this.fetchEarningsCalendar(tickers, maxExpiration).then(() => {
-                        // Refresh the active positions table after earnings data is available
-                        // so that earnings badges appear on the DTE cells.
-                        this.updateActivePositionsTable();
-                    }).catch(() => { /* ignore fetch errors — table already rendered without badges */ });
-                }
-            }
-            this.initializeFinnhubRateLimitControls();
-            this.initializeDefaultFeeControls();
-            this.initializeExternalAnalyticsControls();
-            this.initializeStartupBehaviorControls();
-            this.initializeSettingsPage();
-            this.initializeAnnouncementBanner();
-            this.setupSampleDataBannerActions();
-            this.initializeDisclaimerBanner();
-            this.initializeAICoachConsent();
-            this.initializeSidebarToggle();
-            this.initializeShareCard();
-            this.updateFileNameDisplay();
-            this.checkBrowserCompatibility();
-
-            // Wait for DOM to be ready before updating dashboard
-            setTimeout(() => {
-                this.updateDashboard();
-                this.showView('dashboard');
-            }, 100);
-        } catch (error) {
-            console.error('Failed to initialize application:', error);
-            // Show user-friendly error message
-            const notice = document.getElementById('compatibility-notice');
-            if (notice) {
-                const content = notice.querySelector('.notice-content');
-                if (content) {
-                    // Use DOM methods instead of innerHTML
-                    content.textContent = '';
-                    const heading = document.createElement('h4');
-                    heading.textContent = '⚠️ Initialization Error';
-                    const paragraph = document.createElement('p');
-                    paragraph.textContent = 'Failed to load the application. Please refresh the page or contact support if the issue persists.';
-                    content.appendChild(heading);
-                    content.appendChild(paragraph);
-                }
-                notice.classList.remove('hidden');
-            }
-        }
-    }
+    init() { return startupModule.init.call(this); }
 
     computeAutoRefreshInterval() {
         // Refresh interval derived directly from user's rate limit setting
@@ -752,42 +582,9 @@ class GammaLedger {
         return Math.ceil(60_000 / Math.max(limit, 1));
     }
 
-    checkBrowserCompatibility() {
-        if (!this.supportsFileSystemAccess) {
-            const notice = document.getElementById('compatibility-notice');
-            if (notice) {
-                notice.classList.remove('hidden');
-            }
-            console.log('File System Access API not supported, using fallback methods');
-        }
-    }
+    checkBrowserCompatibility() { return startupModule.checkBrowserCompatibility.call(this); }
 
-    async loadDefaultDatabase() {
-        try {
-            if (!BUILTIN_SAMPLE_DATA || !Array.isArray(BUILTIN_SAMPLE_DATA.trades)) {
-                throw new Error('Built-in sample data unavailable.');
-            }
-
-            const data = JSON.parse(JSON.stringify(BUILTIN_SAMPLE_DATA));
-            this.processLoadedData(data, {
-                fileName: 'Sample Database (Built-in)',
-                source: 'default-sample'
-            });
-            this.currentFileHandle = null;
-            this.currentFileLastModified = null;
-        } catch (error) {
-            console.warn('Default database not loaded:', error);
-            this.trades = [];
-            this.currentFileName = 'Unsaved Database';
-            this.currentFileHandle = null;
-            this.currentFileLastModified = null;
-            this.hasUnsavedChanges = false;
-            this.updateUnsavedIndicator();
-            this.saveToStorage({ fileName: this.currentFileName });
-            this.updateFileNameDisplay();
-            this.updateDashboard();
-        }
-    }
+    loadDefaultDatabase() { return startupModule.loadDefaultDatabase.call(this); }
 
     // --- Leg helpers (delegates to src/trades/legs.js) --------------------
 
@@ -1047,219 +844,7 @@ class GammaLedger {
      */
     computeWheelEffectiveCostBasis(trade: Record<string, unknown> = {}) { return wheelModule.computeWheelEffectiveCostBasis.call(this, trade); }
 
-    bindEvents() {
-        // Navigation
-        document.querySelectorAll('.nav-item').forEach(item => {
-            item.addEventListener('click', () => {
-                const view = item.getAttribute('data-view');
-                if (view) {
-                    this.showView(view);
-                }
-            });
-        });
-
-        // File management
-        const saveButton = document.getElementById('save-database-btn');
-        if (saveButton) {
-            saveButton.addEventListener('click', async (e) => {
-                e.preventDefault();
-                await this.saveDatabase();
-            });
-        }
-
-        const loadButton = document.getElementById('load-database-btn');
-        if (loadButton) {
-            loadButton.addEventListener('click', async (e) => {
-                e.preventDefault();
-                await this.loadDatabase();
-            });
-        }
-
-        const newButton = document.getElementById('new-database-btn');
-        if (newButton) {
-            newButton.addEventListener('click', (e) => {
-                e.preventDefault();
-                this.newDatabase();
-            });
-        }
-
-        this.setupImportControls();
-        this.setupTradesMergeControls();
-
-        // Add trade form
-        const addTradeForm = document.getElementById('add-trade-form');
-        if (addTradeForm) {
-            addTradeForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                this.handleTradeSubmit();
-            });
-        }
-
-        const addLegButton = document.getElementById('add-leg-button');
-        if (addLegButton) {
-            addLegButton.addEventListener('click', () => this.addLegFormRow());
-        }
-
-        this.initializeLegPasteControls();
-
-        const cancelTradeButton = document.getElementById('cancel-trade');
-        if (cancelTradeButton) {
-            cancelTradeButton.addEventListener('click', (event) => {
-                event.preventDefault();
-                this.resetAddTradeForm();
-                this.showView('trades-list');
-            });
-        }
-
-        // Ticker preview
-        const tickerInput = document.getElementById('ticker');
-        if (tickerInput) {
-            tickerInput.addEventListener('input', (e) => {
-                this.updateTickerPreview((e.target as HTMLInputElement).value);
-            });
-
-            tickerInput.addEventListener('change', () => {
-                this.autoFillUnderlyingPricesForLegs();
-            });
-
-            tickerInput.addEventListener('blur', () => {
-                this.autoFillUnderlyingPricesForLegs();
-            });
-        }
-
-        const underlyingTypeSelect = document.getElementById('underlyingType');
-        if (underlyingTypeSelect) {
-            underlyingTypeSelect.addEventListener('change', () => {
-                this.applyUnderlyingTypeToLegMultipliers({ force: false });
-            });
-        }
-
-        // Strategy picker: ⭐ templates + type-ahead filter
-        this.setupStrategyPicker();
-
-        // Global keyboard shortcuts + `?` help dialog
-        this.setupKeyboardShortcuts();
-
-        // ⌘K command palette
-        this.setupCommandPalette();
-
-        // Dashboard tab groups (analytics charts, positions tables)
-        initDashboardTabs();
-        this.initTickerPLToggle();
-
-        // Trades list filters
-        ['filter-strategy', 'filter-status'].forEach(filterId => {
-            const filterElement = document.getElementById(filterId) as HTMLSelectElement | null;
-            if (filterElement) {
-                filterElement.addEventListener('change', () => {
-                    this.normalizeFilterSelect(filterElement);
-                    this.filterTrades();
-                });
-                this.normalizeFilterSelect(filterElement);
-            }
-        });
-
-        const tickerSearch = document.getElementById('search-ticker');
-        if (tickerSearch) {
-            tickerSearch.addEventListener('input', () => this.filterTrades());
-        }
-
-        // Export CSV
-        const exportButton = document.getElementById('export-csv');
-        if (exportButton) {
-            exportButton.addEventListener('click', () => this.exportToCSV());
-        }
-
-        // Sortable columns
-        document.querySelectorAll('.sortable').forEach(header => {
-            header.addEventListener('click', () => {
-                const sortBy = header.getAttribute('data-sort');
-                if (!sortBy) {
-                    return;
-                }
-
-                const context = header.getAttribute('data-sort-context') || 'trades';
-                if (context === 'credit-playbook') {
-                    this.sortCreditPlaybook(sortBy);
-                } else {
-                    this.sortTrades(sortBy);
-                }
-            });
-        });
-
-        const aiChatToggle = document.getElementById('ai-chat-toggle');
-        if (aiChatToggle) {
-            aiChatToggle.addEventListener('click', () => this.toggleAIChat());
-        }
-
-        const aiChatClose = document.getElementById('ai-chat-close');
-        if (aiChatClose) {
-            aiChatClose.addEventListener('click', () => this.toggleAIChat(false));
-        }
-
-        const aiChatForm = document.getElementById('ai-chat-form');
-        if (aiChatForm) {
-            aiChatForm.addEventListener('submit', (event) => {
-                event.preventDefault();
-                this.handleAIChatSubmit();
-            });
-        }
-        document.getElementById('ai-chat-stop')?.addEventListener('click', () => this.stopAIChatRequest());
-
-        document.querySelectorAll('.ai-chat__quick-btn').forEach(button => {
-            button.addEventListener('click', () => {
-                const prompt = button.getAttribute('data-ai-prompt');
-                const promptType = button.getAttribute('data-ai-prompt-type') || null;
-                if (promptType === 'watchlist_scan') {
-                    if (this.aiChatPendingRequest || button.getAttribute('aria-busy') === 'true') return;
-                    // Missing market data is collected first (with progress and a "Scan now" choice), then JEV pre-grades.
-                    button.setAttribute('aria-busy', 'true');
-                    void this.askCoachWatchlistScan().finally(() => button.removeAttribute('aria-busy'));
-                    return;
-                }
-                if (prompt) {
-                    this.handleAIQuickPrompt(prompt, { promptType });
-                }
-            });
-        });
-
-        const aiChatRoot = document.getElementById('ai-chat');
-        if (aiChatRoot) {
-            aiChatRoot.addEventListener('click', (event) => {
-                const target = event.target instanceof Element ? event.target : null;
-                const anchor = target?.closest('a[href="#settings"]');
-                if (!anchor) {
-                    return;
-                }
-
-                event.preventDefault();
-                this.showView('settings');
-                this.openSettingsSection('ai');
-                this.toggleAIChat(false);
-
-                const keyField = document.getElementById(this.aiProvider.active === 'openrouter' ? 'openrouter-api-key' : 'gemini-api-key');
-                if (keyField) {
-                    setTimeout(() => keyField.focus(), 120);
-                }
-            });
-        }
-
-        // Ensure the trade form starts with at least one leg row
-        this.renderLegForms([]);
-
-        this.setupAIChatResizeHandle();
-        this.setupAIChatDraftImport();
-
-        // Set default entry date to today
-        this.setTodayDate();
-
-        // Responsive enhancements for trades filters
-        this.setupResponsiveFilters();
-        this.initializeCumulativePLControls();
-        this.initializeGranularityControls();
-        this.initializeAssignedPositionsStatusFilter();
-        this.initializeCreditPlaybookControls();
-    }
+    bindEvents() { return bindEventsModule.bindEvents.call(this); }
 
     setupResponsiveFilters() { return filtersModule.setupResponsiveFilters.call(this); }
 
@@ -1493,35 +1078,7 @@ class GammaLedger {
     renderTickerPLTable(stats: Stats | null = null) { return renderTickerPLTable.call(this, this.tickerPLStatsForRange(stats)); }
 
     /** Chart/Table switch inside the Ticker P&L analytics panel. Idempotent. */
-    initTickerPLToggle() {
-        const controls = document.getElementById('tickerpl-view-toggle');
-        if (!controls || controls.dataset.initialized === 'true') {
-            return;
-        }
-        controls.addEventListener('click', (event) => {
-            const target = event.target instanceof HTMLElement
-                ? event.target.closest<HTMLElement>('button[data-tickerpl-view]')
-                : null;
-            if (!target) {
-                return;
-            }
-            const view = target.dataset.tickerplView;
-            controls.querySelectorAll<HTMLElement>('button[data-tickerpl-view]').forEach(button => {
-                const active = button.dataset.tickerplView === view;
-                button.classList.toggle('is-active', active);
-                button.setAttribute('aria-pressed', String(active));
-            });
-            document.querySelectorAll<HTMLElement>('[data-tickerpl-panel]').forEach(panel => {
-                panel.hidden = panel.dataset.tickerplPanel !== view;
-            });
-            if (view === 'table') {
-                this.renderTickerPLTable();
-            } else {
-                this.renderTickerPLChart();
-            }
-        });
-        controls.dataset.initialized = 'true';
-    }
+    initTickerPLToggle() { return tickerPLToggleModule.initTickerPLToggle.call(this); }
 
     updateTimeInTradeChart() { return dashboardChartsModule.updateTimeInTradeChart.call(this); }
 
