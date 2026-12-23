@@ -20,6 +20,7 @@
     "test:coverage": "vitest run --coverage",
     "check:all": "node scripts/check-all.mjs",
     "check:no-any": "node scripts/check-no-any.mjs",
+    "check:file-size": "node scripts/check-file-size.mjs",
     "check:quote-priority": "node scripts/check-quote-priority.mjs",
     "check:robinhood-paste": "node --experimental-strip-types scripts/check-robinhood-paste.ts",
     "check:llm-providers": "node scripts/check-llm-providers.mjs",

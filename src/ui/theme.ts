@@ -1,6 +1,6 @@
 // src/ui/theme.ts — Manual theme preference (auto / light / dark).
 // Uses the .call(this, …) delegation pattern. Sets data-color-scheme on <html>;
-// the token blocks in app.css (see the [data-color-scheme] selectors) do the rest.
+// the token blocks in tokens.css (see the [data-color-scheme] selectors) do the rest.
 
 import { APP_CONFIG } from '@core/config'
 import { safeLocalStorage } from '@core/storage'

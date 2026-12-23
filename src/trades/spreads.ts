@@ -212,7 +212,7 @@ export function extractRolledSpread(
     }
 
     const expirationDate = currentExpiration ? this.parseDateValue(currentExpiration) : null;
-    // Still open on expiration day until the close, as in the trade status (legs.ts).
+    // Still open on expiration day until the close, as in the trade status (lifecycle.ts).
     const hasExpired = isPastExpiryCutoff(expirationDate, now);
     const hasCloseLegs = closingLegs.length > 0;
     const isRollingNow = isOpen && hasCloseLegs;
@@ -314,7 +314,7 @@ export function extractSingleSpread(
     const displayQuantity = netOpenQuantity > 0 ? netOpenQuantity : openingQuantity;
 
     const expirationDate = this.parseDateValue(expiration);
-    // Still open on expiration day until the close, as in the trade status (legs.ts).
+    // Still open on expiration day until the close, as in the trade status (lifecycle.ts).
     const hasExpired = isPastExpiryCutoff(expirationDate, now);
     // A partially closed spread is still active while any contracts remain open.
     const isOpen = netOpenQuantity > 0 && !hasExpired && !isTradeClosed;
@@ -506,7 +506,7 @@ export function extractRolledPositionAcrossStrikes(
     const shortLegs = remainingLegs.filter(leg => this.getLegAction(leg as unknown as Record<string, unknown>) === 'SELL');
     const sizingLegs = shortLegs.length ? shortLegs : remainingLegs;
     const expirationDate = currentExpiration ? this.parseDateValue(currentExpiration) : null;
-    // Still open on expiration day until the close, as in the trade status (legs.ts).
+    // Still open on expiration day until the close, as in the trade status (lifecycle.ts).
     const hasExpired = isPastExpiryCutoff(expirationDate, now);
     const hasCloseLegs = allLegs.some(leg => this.getLegSide(leg) === 'CLOSE');
     const isRolling = isOpen && hasCloseLegs;
@@ -603,7 +603,7 @@ export function extractRolledPosition(
     const isOpen = remainingLegs.length > 0;
     if (isOpen) currentExpiration = nearestExpiration(remainingLegs);
     const expirationDate = currentExpiration ? this.parseDateValue(currentExpiration) : null;
-    // Still open on expiration day until the close, as in the trade status (legs.ts).
+    // Still open on expiration day until the close, as in the trade status (lifecycle.ts).
     const hasExpired = isPastExpiryCutoff(expirationDate, now);
     const hasCloseLegs = sortedLegs.some(leg => this.getLegSide(leg) === 'CLOSE');
     const isRolling = isOpen && hasCloseLegs;
@@ -699,7 +699,7 @@ export function extractSingleLegPair(
     });
 
     const expirationDate = this.parseDateValue(expiration);
-    // Still open on expiration day until the close, as in the trade status (legs.ts).
+    // Still open on expiration day until the close, as in the trade status (lifecycle.ts).
     const hasExpired = isPastExpiryCutoff(expirationDate, now);
     // A partially closed single-leg position is still active while contracts remain.
     const isOpen = netQuantity !== 0 && !hasExpired && !isTradeClosed;

@@ -204,7 +204,7 @@ Use this only as weak context, not as proof that trades exist.
 ${metadataJson}`;
 }
 
-// Scalars stay loose (string | number) — sanitizeDraftRow in chat.ts normalises them,
+// Scalars stay loose (string | number) — sanitizeDraftRow in screenshot-import.ts normalises them,
 // and models without structured output often quote numbers or change enum casing.
 const scalar = z.union([z.string(), z.number()]).nullish().transform(value => value ?? null)
 

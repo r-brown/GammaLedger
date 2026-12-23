@@ -45,6 +45,7 @@ Persistence flows through the browser app into the MCP server. The browser app s
 
 ## Key conventions
 
+- One job per file, at most 900 lines; `npm run check:file-size` fails above that.
 - Use the path aliases from `tsconfig.json`/`vite.config.ts`: `@core`, `@trades`, `@calculations`, `@ui`, `@utils`, and `@types-gl`.
 - Do not access `localStorage` directly. Use `safeLocalStorage` from `src/core/storage.ts`.
 - Do not parse imported or persisted database payloads ad hoc. Use `parseStorageSchema()` from `src/core/migration.ts`, and reuse the Zod schemas in `src/core/schema.ts` for form/persistence validation.

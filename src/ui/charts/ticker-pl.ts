@@ -5,7 +5,7 @@
 // its own sign. Realized vs unrealized is carried by row position within the
 // group plus a direct label. Grouped, not stacked: a stacked encoding needs
 // four fills, and two steps of one hue cannot both sit inside the dark
-// lightness band at >=3:1 contrast (see the palette tokens in app.css).
+// lightness band at >=3:1 contrast (see the palette tokens in tokens.css).
 //
 // The signed direct label on every bar is LOAD-BEARING, not decoration: the
 // profit/loss pair sits in the CVD warn band (deutan dE 7.5), which is only
