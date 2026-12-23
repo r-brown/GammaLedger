@@ -19,6 +19,8 @@ import * as assignmentStatsModule from '../../../src/calculations/assignment-sta
 import * as shareCardModule from '../../../src/ui/share-card'
 import * as mcpModule from '../../../src/integrations/mcp'
 import * as importOfxModule from '../../../src/imports/ofx'
+import * as ofxOrdersModule from '../../../src/imports/ofx-orders'
+import * as csvOrdersModule from '../../../src/imports/csv-orders'
 import * as importRobinhoodModule from '../../../src/imports/robinhood'
 import * as importSchwabModule from '../../../src/imports/schwab'
 import * as importPositionKeysModule from '../../../src/imports/position-keys'
@@ -32,7 +34,8 @@ type Fn = (...args: unknown[]) => unknown
 const modules: Record<string, Record<string, unknown>> = {
     legsModule, legSummaryModule, lifecycleModule, enrichModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
     legFormModule, pnlModule, legRealizationModule, statsModule, assignmentStatsModule, dates, dom, fmt,
-    shareCardModule, mcpModule, importOfxModule, importRobinhoodModule, importSchwabModule, importPositionKeysModule, importMergeModule
+    shareCardModule, mcpModule,
+    importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule
 }
 
 const source = readFileSync(new URL('../../../src/index.ts', import.meta.url), 'utf8')
