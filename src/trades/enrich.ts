@@ -10,16 +10,21 @@ import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
 import type { EnrichedTrade } from '@types-gl/trade'
 
+type AnyLeg = NormalizedLeg | Record<string, unknown>
+/** The trade while its fields are being worked out one by one. */
+type Draft = Record<string, unknown>
+
+/** What these functions use from the app. */
 interface EnrichContext {
-    getLegAction(leg: Record<string, unknown>): string
-    getLegSide(leg: Record<string, unknown>): string
-    getLegMultiplier(leg: Record<string, unknown>): number
+    getLegAction(leg: AnyLeg): string
+    getLegSide(leg: AnyLeg): string
+    getLegMultiplier(leg: AnyLeg): number
     normalizeLeg(leg: Record<string, unknown>, index?: number): NormalizedLeg
     summarizeLegs(legs: unknown[]): LegSummary
-    buildLegLifecycleKey(leg: Record<string, unknown>): string
+    buildLegLifecycleKey(leg: AnyLeg): string
     determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary): LegLifecycleResult
-    deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
-    deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
+    deriveTradeTypeFromLeg(leg: AnyLeg | null): string
+    deriveTradeDirectionFromLeg(leg: AnyLeg | null): string
     hasNonExpiredOpenShortOptions(trade: Record<string, unknown>): boolean
     // External helpers
     normalizeUnderlyingType(type: unknown, opts?: { fallback?: string }): string
@@ -58,294 +63,268 @@ interface EnrichContext {
     _wheelPriceFallbackWarned?: boolean
 }
 
-export function enrichTradeData(
-    this: EnrichContext,
-    trade: Record<string, unknown>
-): EnrichedTrade {
-    const enriched: Record<string, unknown> = { ...trade };
-    delete enriched.optionType;
+const round = (value: number, digits = 2): number => Number(value.toFixed(digits));
+const roundIfFinite = (value: number, digits = 2): number => Number.isFinite(value) ? round(value, digits) : value;
+const roundOrNull = (value: number | null, digits: number): number | null =>
+    value !== null && Number.isFinite(value) ? round(value, digits) : null;
+const toDateText = (date: Date | null): string => date ? date.toISOString().slice(0, 10) : '';
+const isPrice = (value: number): boolean => Number.isFinite(value) && value > 0;
 
-    const rawStrategy = ((enriched.strategy as string) || '').toString().trim();
-    enriched.strategy = this.getStrategyDisplayName(rawStrategy);
-
-    enriched.underlyingType = this.normalizeUnderlyingType(trade.underlyingType, { fallback: 'Stock' });
-
-    // Assignment shares saved without a price are bought at the assigned put's
-    // strike; shares nothing explains stay unpriced and are reported, not guessed.
-    const rawLegs = Array.isArray(enriched.legs) ? enriched.legs as Record<string, unknown>[] : [];
-    const normalizedLegs = rawLegs.map((leg, index) => this.normalizeLeg(leg, index));
-    const assignmentPricing = priceAssignmentShares(
-        normalizedLegs, leg => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>));
-    enriched.unpricedShareLegs = assignmentPricing.unpriced;
-    enriched.assumedShareLegs = assignmentPricing.assumed;
+/**
+ * Assignment shares saved without a price are bought at the assigned put's
+ * strike; shares nothing explains stay unpriced and are reported, not guessed.
+ */
+function priceShareLegs(context: EnrichContext, draft: Draft): Record<string, unknown>[] {
+    const rawLegs = Array.isArray(draft.legs) ? draft.legs as Record<string, unknown>[] : [];
+    const normalizedLegs = rawLegs.map((leg, index) => context.normalizeLeg(leg, index));
+    const pricing = priceAssignmentShares(normalizedLegs, leg => context.buildLegLifecycleKey(leg));
+    draft.unpricedShareLegs = pricing.unpriced;
+    draft.assumedShareLegs = pricing.assumed;
     // Only the price fields are carried over, so the other raw fields survive.
-    const pricedLegs = rawLegs.map((raw, index) => {
-        const leg = assignmentPricing.legs[index];
+    return rawLegs.map((raw, index) => {
+        const leg = pricing.legs[index];
         if (leg === normalizedLegs[index]) return raw;
         const { strike, premium, priceInferred, priceAssumed } = leg;
         return { ...raw, strike, premium, priceInferred, priceAssumed };
     });
-    const legSummary = this.summarizeLegs(pricedLegs);
+}
 
-    // A saved 'Expired' that the legs contradict (a contract is still live) is
-    // dropped with its close date and reason, so everything is derived afresh.
-    const now = this.currentDate;
-    if (this.normalizeStatus(enriched.status) === 'expired'
-        && !this.normalizeTradeStatusInput(trade.statusOverride)
-        && legSummary.activeOpenLegs.some(leg => leg.expirationDate && !isPastExpiryCutoff(leg.expirationDate, now))) {
-        delete enriched.status;
-        delete enriched.closedDate;
-        delete enriched.exitDate;
-        if (enriched.exitReason === 'Expired OTM') delete enriched.exitReason;
+/**
+ * A saved 'Expired' that the legs contradict (a contract is still live) is
+ * dropped with its close date and reason, so everything is derived afresh.
+ */
+function dropContradictedExpiry(context: EnrichContext, draft: Draft, summary: LegSummary): void {
+    const now = context.currentDate;
+    if (context.normalizeStatus(draft.status) !== 'expired'
+        || context.normalizeTradeStatusInput(draft.statusOverride)
+        || !summary.activeOpenLegs.some(leg => leg.expirationDate && !isPastExpiryCutoff(leg.expirationDate, now))) return;
+    delete draft.status;
+    delete draft.closedDate;
+    delete draft.exitDate;
+    if (draft.exitReason === 'Expired OTM') delete draft.exitReason;
+}
+
+function addLegTotals(context: EnrichContext, draft: Draft, summary: LegSummary): void {
+    draft.legs = summary.legs;
+    draft.legsCount = summary.legsCount;
+    draft.openContracts = Math.max(0, summary.openContracts - summary.closeContracts);
+    draft.closeContracts = summary.closeContracts;
+    draft.openLegs = Math.max(0, summary.openLegs - summary.closeLegs);
+    draft.rollLegs = summary.rollLegs;
+    draft.totalFees = round(summary.totalFees, 4);
+    draft.fees = draft.totalFees;
+    draft.totalDebit = round(summary.totalDebit);
+    draft.totalCredit = round(summary.totalCredit);
+    draft.cashFlow = round(summary.cashFlow);
+    draft.capitalAtRisk = roundIfFinite(Number(summary.capitalAtRisk));
+    draft.entryPrice = roundOrNull(summary.entryPrice, 4);
+    draft.exitPrice = roundOrNull(summary.exitPrice, 4);
+
+    draft.primaryLeg = summary.primaryLeg;
+    draft.tradeType = context.deriveTradeTypeFromLeg(summary.primaryLeg);
+    draft.tradeDirection = context.deriveTradeDirectionFromLeg(summary.primaryLeg);
+    draft.quantity = positionQuantity(context, summary, draft.tradeDirection === 'short');
+}
+
+/** Shares for a trade that holds stock, else the contracts opened like the main leg. Negative when short. */
+function positionQuantity(context: EnrichContext, summary: LegSummary, isShort: boolean): number {
+    const { primaryLeg } = summary;
+    const openLegs = summary.legs.filter(leg => context.getLegSide(leg) === 'OPEN');
+    const shareLegs = openLegs.filter(leg => leg.type === 'STOCK');
+    const shares = Math.abs(Math.round(shareLegs.reduce((sum, leg) => {
+        const quantity = leg.quantity * context.getLegMultiplier(leg);
+        return sum + (context.getLegAction(leg) === 'BUY' ? quantity : -quantity);
+    }, 0)));
+    if (shares > 0) return shares;
+
+    const likePrimary = shareLegs.length > 0 ? [] : openLegs.filter(leg => leg.type === primaryLeg?.type
+        && (Number(leg.strike) || 0) === (Number(primaryLeg.strike) || 0)
+        && (leg.expirationDate || '') === (primaryLeg.expirationDate || ''));
+    const quantity = likePrimary.length > 0
+        ? likePrimary.reduce((sum, leg) => sum + Math.abs(leg.quantity), 0)
+        : Math.abs(primaryLeg?.quantity ?? 0);
+    return isShort ? -quantity : quantity;
+}
+
+function addStrikes(context: EnrichContext, draft: Draft, summary: LegSummary): void {
+    draft.strikePrice = context.derivePrimaryStrike(summary);
+    draft.multiplier = context.getLegMultiplier(summary.primaryLeg ?? {});
+    draft.displayStrike = context.buildStrikeDisplay(draft, summary);
+    const activeStrike = context.getActiveStrikeForDisplay(summary);
+    draft.activeStrikePrice = Number.isFinite(activeStrike) ? activeStrike : null;
+}
+
+/** The most the trade can lose. An amount the user entered replaces the calculated one. */
+function addRisk(context: EnrichContext, draft: Draft, summary: LegSummary): void {
+    const override = Number(draft.maxRiskOverride);
+    draft.maxRiskOverride = isPrice(override) ? override : null;
+
+    const risk = context.assessRisk(draft, summary);
+    if (draft.maxRiskOverride) {
+        risk.maxRiskValue = override;
+        risk.maxRiskLabel = context.formatCurrency(override);
+        risk.unlimited = false;
+        summary.capitalAtRisk = override;
     }
-
-    enriched.legs = legSummary.legs;
-    enriched.legsCount = legSummary.legsCount;
-    enriched.openContracts = Math.max(0, legSummary.openContracts - legSummary.closeContracts);
-    enriched.closeContracts = legSummary.closeContracts;
-    enriched.openLegs = Math.max(0, legSummary.openLegs - legSummary.closeLegs);
-    enriched.rollLegs = legSummary.rollLegs;
-    enriched.totalFees = Number(legSummary.totalFees.toFixed(4));
-    enriched.totalDebit = Number(legSummary.totalDebit.toFixed(2));
-    enriched.totalCredit = Number(legSummary.totalCredit.toFixed(2));
-    enriched.cashFlow = Number(legSummary.cashFlow.toFixed(2));
-    const initialCapitalAtRisk = Number(legSummary.capitalAtRisk);
-    enriched.capitalAtRisk = Number.isFinite(initialCapitalAtRisk)
-        ? Number(initialCapitalAtRisk.toFixed(2))
-        : initialCapitalAtRisk;
-    enriched.fees = enriched.totalFees;
-    enriched.primaryLeg = legSummary.primaryLeg;
-
-    const userRiskOverride = Number(trade.maxRiskOverride);
-    if (Number.isFinite(userRiskOverride) && userRiskOverride > 0) {
-        enriched.maxRiskOverride = userRiskOverride;
-    } else {
-        enriched.maxRiskOverride = null;
-    }
-
-    const primaryLeg = legSummary.primaryLeg;
-    enriched.tradeType = this.deriveTradeTypeFromLeg(primaryLeg as unknown as Record<string, unknown>);
-    enriched.tradeDirection = this.deriveTradeDirectionFromLeg(primaryLeg as unknown as Record<string, unknown>);
-
-    // For trades with stock assignments, use total stock shares as quantity
-    const openLegsForStock = legSummary.legs.filter(leg => this.getLegSide(leg as unknown as Record<string, unknown>) === 'OPEN');
-    const stockLegs = openLegsForStock.filter(leg => leg.type === 'STOCK');
-
-    if (stockLegs.length > 0) {
-        const totalShares = stockLegs.reduce((sum, leg) => {
-            const quantity = leg.quantity * this.getLegMultiplier(leg as unknown as Record<string, unknown>);
-            return sum + (this.getLegAction(leg as unknown as Record<string, unknown>) === 'BUY' ? quantity : -quantity);
-        }, 0);
-        const absShares = Math.abs(Math.round(totalShares));
-        if (absShares > 0) {
-            enriched.quantity = absShares;
-        } else {
-            const normalizedQuantity = primaryLeg ? Math.abs(Number(primaryLeg.quantity) || 0) : 0;
-            enriched.quantity = enriched.tradeDirection === 'short' ? -normalizedQuantity : normalizedQuantity;
-        }
-    } else {
-        const primaryType = ((primaryLeg?.type as string) || '').toUpperCase();
-        const primaryStrike = Number(primaryLeg?.strike) || 0;
-        const primaryExpiration = (primaryLeg?.expirationDate as string) || '';
-
-        const matchingOpenLegs = openLegsForStock.filter(leg => {
-            const type = (leg.type || '').toUpperCase();
-            const strike = Number(leg.strike) || 0;
-            const expiration = (leg.expirationDate as string) || '';
-            return type === primaryType && strike === primaryStrike && expiration === primaryExpiration;
-        });
-
-        let totalQuantity = 0;
-        if (matchingOpenLegs.length > 0) {
-            totalQuantity = matchingOpenLegs.reduce((sum, leg) => sum + Math.abs(Number(leg.quantity) || 0), 0);
-        } else {
-            totalQuantity = primaryLeg ? Math.abs(Number(primaryLeg.quantity) || 0) : 0;
-        }
-
-        enriched.quantity = enriched.tradeDirection === 'short' ? -totalQuantity : totalQuantity;
-    }
-
-    enriched.strikePrice = this.derivePrimaryStrike(legSummary);
-    enriched.multiplier = this.getLegMultiplier(primaryLeg as unknown as Record<string, unknown>);
-    enriched.displayStrike = this.buildStrikeDisplay(enriched, legSummary);
-
-    const activeStrike = this.getActiveStrikeForDisplay(legSummary);
-    enriched.activeStrikePrice = Number.isFinite(activeStrike as number) ? Number(activeStrike) : null;
-
-    const entryPrice = legSummary.entryPrice;
-    const exitPrice = legSummary.exitPrice;
-    enriched.entryPrice = Number.isFinite(entryPrice as number) ? Number((entryPrice as number).toFixed(4)) : null;
-    enriched.exitPrice = Number.isFinite(exitPrice as number) ? Number((exitPrice as number).toFixed(4)) : null;
-
-    const riskInfo = this.assessRisk(enriched, legSummary);
-    if (enriched.maxRiskOverride) {
-        riskInfo.maxRiskValue = enriched.maxRiskOverride as number;
-        riskInfo.maxRiskLabel = this.formatCurrency(enriched.maxRiskOverride as number);
-        riskInfo.unlimited = false;
-        legSummary.capitalAtRisk = enriched.maxRiskOverride as number;
-    }
-
-    enriched.capitalAtRisk = riskInfo.maxRiskValue;
-    if (Number.isFinite(enriched.capitalAtRisk as number)) {
-        enriched.capitalAtRisk = Number((enriched.capitalAtRisk as number).toFixed(2));
-    }
-    enriched.maxRiskLabel = riskInfo.maxRiskLabel;
-    enriched.riskIsUnlimited = riskInfo.unlimited;
+    draft.capitalAtRisk = roundIfFinite(risk.maxRiskValue);
+    draft.maxRiskLabel = risk.maxRiskLabel;
+    draft.riskIsUnlimited = risk.unlimited;
     // M3 — typed RiskValue alongside the legacy number sentinel
-    enriched.riskValue = toRiskValue(riskInfo.maxRiskValue);
+    draft.riskValue = toRiskValue(risk.maxRiskValue);
+}
 
-    const legacyEntryDate = (enriched as Record<string, unknown>).entryDate as string;
-    const legacyExitDate = (enriched as Record<string, unknown>).exitDate as string;
-    const openedDate = this.parseDateValue((enriched.openedDate as string) || legacyEntryDate || legSummary.openedDate);
-    const closedDate = this.parseDateValue((enriched.closedDate as string) || legacyExitDate || (legSummary.closeLegs > 0 ? legSummary.closedDate : null));
+/** The expiration to show: the short call's for a PMCC or covered wheel, none for a wheel that only holds shares. */
+function shownExpiration(context: EnrichContext, draft: Draft, summary: LegSummary, shortCallExpiration: Date | null): Date | null {
+    const expiration = context.parseDateValue(draft.expirationDate) || summary.latestExpiration;
+    if (context.isPmccTrade(draft)) return shortCallExpiration ?? expiration;
+    if (!context.isWheelOrPmccTrade(draft)) return expiration;
+    // hasNetOpenOptionLegs would count an assignment-closed put as still
+    // open (assignment terminates it via a stock leg, not a BTC leg), which
+    // kept a bought-back covered call's expiration/DTE alive (issue #40).
+    if (context.hasNonExpiredOpenShortOptions({ ...draft, legs: summary.legs })) return shortCallExpiration ?? expiration;
+    return context.getTradeOpenStockShares(draft) > 0 ? null : expiration;
+}
 
-    let expirationDate = this.parseDateValue(enriched.expirationDate as string);
-    if (!expirationDate && legSummary.latestExpiration) {
-        expirationDate = legSummary.latestExpiration;
+function addDates(context: EnrichContext, draft: Draft, summary: LegSummary): void {
+    const opened = context.parseDateValue(draft.openedDate || draft.entryDate || summary.openedDate);
+    const closed = context.parseDateValue(draft.closedDate || draft.exitDate || (summary.closeLegs > 0 ? summary.closedDate : null));
+    const shortCallExpiration = summary.nextShortCallExpiration || summary.nearestShortCallExpiration || null;
+    const expiration = shownExpiration(context, draft, summary, shortCallExpiration);
+
+    draft.pmccShortExpiration = toDateText(shortCallExpiration);
+    draft.longExpirationDate = toDateText(summary.latestExpiration);
+    draft.openedDate = toDateText(opened);
+    draft.closedDate = toDateText(closed);
+    draft.expirationDate = toDateText(expiration);
+    delete draft.entryDate;
+    delete draft.exitDate;
+}
+
+/** The status decides what is realized, so it is settled before anything is valued. */
+function addStatus(context: EnrichContext, draft: Draft, lifecycle: LegLifecycleResult): void {
+    draft.lifecycleMeta = lifecycle.meta;
+    draft.lifecycleStatus = lifecycle.status;
+    draft.wheelCoverage = context.getTradeWheelCoverage(draft);
+    if (draft.wheelCoverage === 'uncovered') {
+        draft.lifecycleStatus = 'awaiting_coverage';
     }
 
-    const pmccShortExpiration = legSummary.nextShortCallExpiration || legSummary.nearestShortCallExpiration || null;
-    if (this.isPmccTrade(enriched) && pmccShortExpiration) {
-        expirationDate = pmccShortExpiration;
-    }
-
-    if (!this.isPmccTrade(enriched) && this.isWheelOrPmccTrade(enriched)) {
-        // hasNetOpenOptionLegs would count an assignment-closed put as still
-        // open (assignment terminates it via a stock leg, not a BTC leg), which
-        // kept a bought-back covered call's expiration/DTE alive (issue #40).
-        const hasActiveOptions = this.hasNonExpiredOpenShortOptions({ ...enriched, legs: legSummary.legs });
-        if (hasActiveOptions && pmccShortExpiration) {
-            expirationDate = pmccShortExpiration;
-        } else if (!hasActiveOptions && this.getTradeOpenStockShares(enriched) > 0) {
-            expirationDate = null;
-        }
-    }
-
-    enriched.pmccShortExpiration = pmccShortExpiration ? pmccShortExpiration.toISOString().slice(0, 10) : '';
-    enriched.longExpirationDate = legSummary.latestExpiration ? legSummary.latestExpiration.toISOString().slice(0, 10) : '';
-
-    enriched.openedDate = openedDate ? openedDate.toISOString().slice(0, 10) : '';
-    enriched.closedDate = closedDate ? closedDate.toISOString().slice(0, 10) : '';
-    delete (enriched as Record<string, unknown>).entryDate;
-    delete (enriched as Record<string, unknown>).exitDate;
-    enriched.expirationDate = expirationDate ? expirationDate.toISOString().slice(0, 10) : '';
-
-    enriched.pl = this.calculatePL(enriched);
-    enriched.roi = this.calculateROI(enriched);
-    enriched.maxRisk = this.calculateMaxRisk(enriched);
-
-    const lifecycle = this.determineTradeLifecycleStatus(enriched, legSummary);
-    enriched.lifecycleMeta = lifecycle.meta;
-    enriched.lifecycleStatus = lifecycle.status;
-
-    enriched.wheelCoverage = this.getTradeWheelCoverage(enriched);
-
-    if (enriched.wheelCoverage === 'uncovered') {
-        enriched.lifecycleStatus = 'awaiting_coverage';
-    }
-
-    // The status decides what is realized, so it is settled before anything is valued.
-    const manualStatus = this.normalizeTradeStatusInput(trade.statusOverride);
+    const manualStatus = context.normalizeTradeStatusInput(draft.statusOverride);
     if (manualStatus) {
-        enriched.statusOverride = manualStatus;
-        enriched.status = manualStatus;
+        draft.statusOverride = manualStatus;
+        draft.status = manualStatus;
     } else {
-        if ('statusOverride' in enriched) {
-            delete enriched.statusOverride;
-        }
-        enriched.status = lifecycle.status;
+        delete draft.statusOverride;
+        draft.status = lifecycle.status;
+    }
+}
+
+/** The share price to value a position with, best source first. The entry price is the last resort. */
+function findSharePrice(context: EnrichContext, draft: Draft, entryPrice: number): { price: number; source: string } | null {
+    const ticker = String(draft.ticker || '').trim().toUpperCase();
+    const sources: Array<[string, number]> = [
+        ['schwab-cache', Number(context.schwab?.quoteCache?.get(ticker)?.price)],
+        ['live', Number(context.getCachedQuote?.(ticker)?.value?.price)],
+        ['snapshot', Number(draft.marketPriceSnapshot)]
+    ];
+    const found = sources.find(([, price]) => isPrice(price));
+    if (found) return { price: found[1], source: found[0] };
+    if (!(entryPrice > 0)) return null;
+    if (!context._wheelPriceFallbackWarned) {
+        console.warn('[GammaLedger] No market price for wheel position(s); falling back to entry strike for unrealized P&L. Set Finnhub API key in Settings for live quotes.');
+        context._wheelPriceFallbackWarned = true;
+    }
+    return { price: entryPrice, source: 'fallback-strike' };
+}
+
+/** Value and unrealized profit of the shares and long calls a trade still holds. */
+function addHeldValue(context: EnrichContext, draft: Draft): void {
+    const isShort = context.getTradeShortShares(draft) > 0;
+    const holds = !context.isClosedStatus(draft.status) && (isShort
+        || context.getTradeOpenStockShares(draft) > 0
+        || (context.isPmccTrade(draft) && context.getNetOpenLongCallContracts(draft) > 0));
+    if (!holds) {
+        draft.shares = null;
+        draft.effectiveCostBasis = null;
+        draft.marketValue = null;
+        draft.unrealizedPL = null;
+        draft.longCallCarryingValue = null;
+        return;
     }
 
-    const heldStockShares = this.getTradeOpenStockShares(enriched);
-    const heldLongCallContracts = this.isPmccTrade(enriched)
-        ? this.getNetOpenLongCallContracts(enriched)
-        : 0;
-    const isShort = this.getTradeShortShares(enriched) > 0;
-    const hasHeldExposure = !this.isClosedStatus(enriched.status)
-        && (heldStockShares > 0 || heldLongCallContracts > 0 || isShort);
+    const basis = context.computeWheelEffectiveCostBasis(draft);
+    // Shares sold short are no inventory: they have a value to buy back, but no cost basis.
+    draft.shares = isShort ? null : basis.shares;
+    draft.effectiveCostBasis = isShort ? null : roundOrNull(basis.effectiveCostBasis, 2);
 
-    if (hasHeldExposure) {
-        const cb = this.computeWheelEffectiveCostBasis(enriched);
-        // Shares sold short are no inventory: they have a value to buy back, but no cost basis.
-        enriched.shares = isShort ? null : cb.shares;
-        enriched.effectiveCostBasis = !isShort && Number.isFinite(cb.effectiveCostBasis)
-            ? Number(cb.effectiveCostBasis.toFixed(2))
-            : null;
+    // Shares at the market price, a PMCC's long calls at cost: the share price says nothing
+    // about what an option is worth. Portfolio totals use the option quote when there is one.
+    draft.longCallCarryingValue = basis.longCallCost > 0 ? round(basis.longCallCost) : null;
+    draft.marketValue = null;
+    draft.marketPriceSource = null;
+    draft.unrealizedPL = null;
+    const market = findSharePrice(context, draft, (basis.assignmentCostBasis - basis.longCallCost) / basis.heldShares);
+    if (!market && basis.heldShares !== 0) return;
 
-        const ticker = ((trade.ticker as string) || '').toString().trim().toUpperCase();
-        const schwabPrice = Number(this.schwab?.quoteCache?.get(ticker)?.price);
-        const cachedQuote = this.getCachedQuote ? this.getCachedQuote(ticker) : null;
-        const finnhubPrice = Number(cachedQuote?.value?.price);
-        const snapshotPrice = Number(trade.marketPriceSnapshot);
-        let resolvedPrice = schwabPrice;
-        let priceSource = 'schwab-cache';
-        if (!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) {
-            resolvedPrice = finnhubPrice;
-            priceSource = 'live';
-        }
-        if (!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) {
-            resolvedPrice = snapshotPrice;
-            priceSource = 'snapshot';
-        }
-        const shareCost = cb.assignmentCostBasis - cb.longCallCost;
-        if ((!Number.isFinite(resolvedPrice) || resolvedPrice <= 0) && shareCost / cb.heldShares > 0) {
-            resolvedPrice = shareCost / cb.heldShares;
-            priceSource = 'fallback-strike';
-            if (!this._wheelPriceFallbackWarned) {
-                console.warn('[GammaLedger] No market price for wheel position(s); falling back to entry strike for unrealized P&L. Set Finnhub API key in Settings for live quotes.');
-                this._wheelPriceFallbackWarned = true;
-            }
-        }
-
-        // Shares at the market price, a PMCC's long calls at cost: the share price says nothing
-        // about what an option is worth. Portfolio totals use the option quote when there is one.
-        const priced = cb.heldShares === 0 || (Number.isFinite(resolvedPrice) && resolvedPrice > 0);
-        enriched.longCallCarryingValue = cb.longCallCost > 0 ? Number(cb.longCallCost.toFixed(2)) : null;
-        enriched.marketValue = null;
-        enriched.marketPriceSource = null;
-        enriched.unrealizedPL = null;
-        if (priced) {
-            const shareValue = cb.heldShares === 0 ? 0 : resolvedPrice * cb.heldShares;
-            const unrealizedPL = shareValue + cb.longCallCost - cb.effectiveCostBasis;
-            if (cb.heldShares !== 0) {
-                enriched.marketValue = Number(shareValue.toFixed(2));
-                enriched.marketPriceSource = priceSource;
-            }
-            enriched.unrealizedPL = Number(unrealizedPL.toFixed(2));
-            enriched.pl = Number((unrealizedPL + this.summarizeLegRealization(enriched).realizedStock).toFixed(2));
-            enriched.roi = calculateBasisROI(enriched.pl as number, isShort ? this.getPeakCapitalAtRisk(enriched) : cb.effectiveCostBasis);
-        }
-    } else {
-        enriched.shares = null;
-        enriched.effectiveCostBasis = null;
-        enriched.marketValue = null;
-        enriched.unrealizedPL = null;
-        enriched.longCallCarryingValue = null;
+    const shareValue = market && basis.heldShares !== 0 ? market.price * basis.heldShares : 0;
+    if (market && basis.heldShares !== 0) {
+        draft.marketValue = round(shareValue);
+        draft.marketPriceSource = market.source;
     }
+    const unrealizedPL = shareValue + basis.longCallCost - basis.effectiveCostBasis;
+    draft.unrealizedPL = round(unrealizedPL);
+    const pl = round(unrealizedPL + context.summarizeLegRealization(draft).realizedStock);
+    draft.pl = pl;
+    draft.roi = calculateBasisROI(pl, isShort ? context.getPeakCapitalAtRisk(draft) : basis.effectiveCostBasis);
+}
 
+function addOutcome(draft: Draft, lifecycle: LegLifecycleResult): void {
     if (typeof lifecycle.openContractsOverride === 'number') {
-        enriched.openContracts = Math.max(0, lifecycle.openContractsOverride);
+        draft.openContracts = Math.max(0, lifecycle.openContractsOverride);
     }
+    if (lifecycle.effectiveClosedDate) draft.closedDate = lifecycle.effectiveClosedDate;
+    if (lifecycle.exitReason && !draft.exitReason) draft.exitReason = lifecycle.exitReason;
 
-    if (lifecycle.effectiveClosedDate) {
-        enriched.closedDate = lifecycle.effectiveClosedDate;
-        delete (enriched as Record<string, unknown>).exitDate;
-    }
+    draft.partialClose = lifecycle.meta.hasCloseActivity && lifecycle.meta.unmatchedExposure > 0;
+    draft.rolledForward = lifecycle.meta.hasRollLegs;
+    draft.autoExpired = lifecycle.status === 'Expired' && lifecycle.meta.expirationPassed;
+}
 
-    if (lifecycle.exitReason && !enriched.exitReason) {
-        enriched.exitReason = lifecycle.exitReason;
-    }
+function addReturns(context: EnrichContext, draft: Draft): void {
+    draft.daysHeld = context.calculateDaysHeld(draft);
+    draft.dte = context.calculateDTE(draft.expirationDate as string, draft);
+    draft.weeklyROI = context.calculateWeeklyROI(draft);
+    draft.monthlyROI = context.calculateMonthlyROI(draft);
+    draft.annualizedROI = context.calculateAnnualizedROI(draft);
+}
 
-    enriched.partialClose = Boolean(lifecycle.meta?.hasCloseActivity && lifecycle.meta?.unmatchedExposure > 0);
-    enriched.rolledForward = Boolean(lifecycle.meta?.hasRollLegs);
-    enriched.autoExpired = lifecycle.status === 'Expired' && Boolean(lifecycle.meta?.expirationPassed);
+/** The order matters: each step uses fields the steps before it have set. */
+export function enrichTradeData(
+    this: EnrichContext,
+    trade: Record<string, unknown>
+): EnrichedTrade {
+    const draft: Draft = { ...trade };
+    delete draft.optionType;
+    draft.strategy = this.getStrategyDisplayName(String(draft.strategy || '').trim());
+    draft.underlyingType = this.normalizeUnderlyingType(trade.underlyingType, { fallback: 'Stock' });
 
-    enriched.daysHeld = this.calculateDaysHeld(enriched);
-    enriched.dte = this.calculateDTE(enriched.expirationDate as string, enriched);
-    enriched.weeklyROI = this.calculateWeeklyROI(enriched);
-    enriched.monthlyROI = this.calculateMonthlyROI(enriched);
-    enriched.annualizedROI = this.calculateAnnualizedROI(enriched);
+    const summary = this.summarizeLegs(priceShareLegs(this, draft));
+    dropContradictedExpiry(this, draft, summary);
+    addLegTotals(this, draft, summary);
+    addStrikes(this, draft, summary);
+    addRisk(this, draft, summary);
+    addDates(this, draft, summary);
+
+    draft.pl = this.calculatePL(draft);
+    draft.roi = this.calculateROI(draft);
+    draft.maxRisk = this.calculateMaxRisk(draft);
+
+    const lifecycle = this.determineTradeLifecycleStatus(draft, summary);
+    addStatus(this, draft, lifecycle);
+    addHeldValue(this, draft);
+    addOutcome(draft, lifecycle);
+    addReturns(this, draft);
 
     // Built up field by field above, so the compiler cannot see that it is complete.
-    return enriched as EnrichedTrade;
+    return draft as EnrichedTrade;
 }
