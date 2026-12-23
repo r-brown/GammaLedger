@@ -26,24 +26,24 @@ async def test_all_tools_registered_with_schemas_on_typed_tools(configure, conne
     async with connect() as s:
         tools = {t.name: t for t in (await s.list_tools()).tools}
     assert len(tools) == 16
-    assert {n for n, t in tools.items() if t.outputSchema} == TYPED_TOOLS
-    assert "pl_min" in tools["gammaledger_search_trades"].inputSchema["properties"]
-    assert "fields" in tools["gammaledger_open_positions"].inputSchema["properties"]
+    assert {n for n, t in tools.items() if t.output_schema} == TYPED_TOOLS
+    assert "pl_min" in tools["gammaledger_search_trades"].input_schema["properties"]
+    assert "fields" in tools["gammaledger_open_positions"].input_schema["properties"]
 
 
 async def test_output_schemas_describe_the_documented_keys(configure, connect, full_db):
     configure(full_db)
     async with connect() as s:
         tools = {t.name: t for t in (await s.list_tools()).tools}
-    info = tools["gammaledger_database_info"].outputSchema
+    info = tools["gammaledger_database_info"].output_schema
     assert {"dataAgeDays", "isStale", "warnings", "tradeCount"} <= set(info["properties"])
     assert "dataAgeDays" not in info["required"]  # null when the export date is unknown
-    search = tools["gammaledger_search_trades"].outputSchema
+    search = tools["gammaledger_search_trades"].output_schema
     assert {"matched", "matchedTotalPL", "trades"} <= set(search["properties"])
 
 
 def test_server_reports_its_own_version():
-    assert create_server()._mcp_server.version == __version__
+    assert create_server().version == __version__
 
 
 # ── database_info / freshness ───────────────────────────────────────────────
@@ -113,7 +113,7 @@ async def test_missing_mcp_context_is_a_clear_error(configure, connect, no_conte
     configure(no_context_db)
     async with connect() as s:
         result = await call(s, "gammaledger_portfolio_summary")
-        assert result.isError is True
+        assert result.is_error is True
         assert "Save Database" in result.content[0].text
         # untyped tools keep their JSON error payload
         legacy = payload(await call(s, "gammaledger_strategy_breakdown"))
@@ -132,7 +132,7 @@ async def test_one_unexpected_app_value_does_not_fail_the_call(configure, connec
     configure(full_db)
     async with connect() as s:
         result = await call(s, "gammaledger_portfolio_summary")
-    assert result.isError is False
+    assert result.is_error is False
     data = payload(result)
     assert "ytd" not in data["portfolio"]["pl"]  # the bad value is left out ...
     assert data["portfolio"]["pl"]["mtd"] == 198.7  # ... its neighbours are intact
@@ -210,11 +210,11 @@ async def test_position_app_vs_derived_vs_unknown(configure, connect, full_db):
         assert no_legs["summary"] is None
 
         missing = await call(s, "gammaledger_position", trade_id="TRD-9999")
-        assert missing.isError is True
+        assert missing.is_error is True
         assert "TRD-9999" in missing.content[0].text
 
         blank = await call(s, "gammaledger_position", trade_id="  ")
-    assert blank.isError is True
+    assert blank.is_error is True
 
 
 async def test_position_derived_roi_uses_max_risk_override(configure, connect, full_db):
@@ -347,7 +347,7 @@ async def test_search_rejects_bad_arguments(configure, connect, full_db, args):
     configure(full_db)
     async with connect() as s:
         result = await call(s, "gammaledger_search_trades", **args)
-    assert result.isError is True
+    assert result.is_error is True
 
 
 async def test_search_limit_is_clamped(configure, connect, full_db):
@@ -364,7 +364,7 @@ async def test_untyped_tools_still_return_json_text(configure, connect, full_db)
     configure(full_db)
     async with connect() as s:
         wheel = await call(s, "gammaledger_wheel_pmcc_positions", position_type="wheel")
-        assert wheel.structuredContent is None  # no duplicate copy of the payload
+        assert wheel.structured_content is None  # no duplicate copy of the payload
         assert payload(wheel)["count"] == 1
         expiring = payload(await call(s, "gammaledger_expiring_positions", within_days=15))
         assert [p["id"] for p in expiring["positions"]] == ["TRD-0005"]

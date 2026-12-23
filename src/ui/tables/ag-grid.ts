@@ -3,7 +3,6 @@
 import {
   CellStyleModule,
   ClientSideRowModelApiModule,
-  ClientSideRowModelModule,
   ColumnApiModule,
   DateFilterModule,
   ModuleRegistry,
@@ -27,7 +26,6 @@ import {
 // Only the features the tables use, to keep the bundle small. A missing one
 // shows up as an AG Grid console error naming the module to add.
 ModuleRegistry.registerModules([
-  ClientSideRowModelModule,
   ClientSideRowModelApiModule,
   ColumnApiModule,
   RenderApiModule,

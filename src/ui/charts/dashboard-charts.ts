@@ -221,7 +221,7 @@ export function updateCommissionImpactChart(this: DashboardChartsContext): void 
 
     renderStoredChart(this.charts, 'commissionImpact', root, {
         aria: { enabled: true },
-        grid: { top: 8, right: 18, bottom: 22, left: 10, containLabel: true },
+        grid: { top: 8, right: 18, bottom: 22, left: 10, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
@@ -281,7 +281,7 @@ export function updateTimeInTradeChart(this: DashboardChartsContext): void {
 
     renderStoredChart(this.charts, 'timeInTrade', root, {
         aria: { enabled: true },
-        grid: { top: 12, right: 14, bottom: 24, left: 12, containLabel: true },
+        grid: { top: 12, right: 14, bottom: 24, left: 12, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
@@ -394,7 +394,7 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
     renderStoredChart(this.charts, 'monteCarlo', root, {
         aria: { enabled: true },
         color: [lossColor, gainColor, NEUTRAL_LINE_COLOR],
-        grid: { top: 16, right: 18, bottom: 42, left: 10, containLabel: true },
+        grid: { top: 16, right: 18, bottom: 42, left: 10, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         legend: { bottom: 0, textStyle: { color: axisTextColor() } },
         tooltip: {
             trigger: 'axis',
@@ -497,7 +497,7 @@ export function updateStrategyPerformanceChart(this: DashboardChartsContext): vo
 
     renderStoredChart(this.charts, 'strategy', root, {
         aria: { enabled: true },
-        grid: { top: 10, right: 18, bottom: 22, left: 10, containLabel: true },
+        grid: { top: 10, right: 18, bottom: 22, left: 10, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },

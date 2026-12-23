@@ -472,7 +472,7 @@ export function refreshShareCardChart(this: ShareCardContext): void {
     this.shareCard.chart = renderEChart(chartRoot, this.shareCard.chart, {
         animation: false,
         aria: { enabled: true },
-        grid: { top: 10, right: 16, bottom: 26, left: 8, containLabel: true },
+        grid: { top: 10, right: 16, bottom: 26, left: 8, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: {
             trigger: 'axis',
             formatter: (params: unknown) => {

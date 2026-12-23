@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -197,7 +197,7 @@ def test_first_load_failure_still_raises(tmp_path: Path) -> None:
 
 
 def _clock(day: str):
-    when = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
+    when = datetime.fromisoformat(day).replace(tzinfo=UTC)
     return lambda: when
 
 

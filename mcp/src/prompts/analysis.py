@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import PromptMessage, TextContent
 
 _DISCLAIMER = (
@@ -15,7 +15,7 @@ def _user_msg(text: str) -> list[PromptMessage]:
     return [PromptMessage(role="user", content=TextContent(type="text", text=text))]
 
 
-def register_analysis_prompts(mcp: FastMCP) -> None:
+def register_analysis_prompts(mcp: MCPServer) -> None:
     """Register all analysis / audit prompt templates on the MCP server."""
 
     # ── 1. Full portfolio analysis ──────────────────────────────────────

@@ -24,7 +24,7 @@ import os
 import sys
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from . import __version__, tools_meta, tools_positions, tools_risk
 from .database import DatabaseError, configure_db
@@ -107,11 +107,10 @@ snapshot as the current book.
 """
 
 
-def create_server() -> FastMCP:
+def create_server() -> MCPServer:
     """Build a fully wired server (tests build their own; the CLI uses the module-level one)."""
-    server = FastMCP("gammaledger-mcp", instructions=INSTRUCTIONS)
-    # Clients show serverInfo.version; without this it reports the MCP SDK's version.
-    server._mcp_server.version = __version__
+    # Clients show the version; without it the SDK reports an empty one.
+    server = MCPServer("gammaledger-mcp", instructions=INSTRUCTIONS, version=__version__)
     tools_meta.register(server)
     tools_positions.register(server)
     tools_risk.register(server)
@@ -286,7 +285,6 @@ def main(argv: list[str] | None = None) -> None:
     app = build_http_app(
         mcp,
         host=args.host,
-        port=args.port,
         path=args.path,
         token=token,
         allowed_hosts=args.allowed_host,

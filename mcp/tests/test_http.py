@@ -13,11 +13,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from gammaledger_mcp.http_app import BearerTokenMiddleware, build_http_app, transport_security
 from gammaledger_mcp.server import create_server, main
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
@@ -37,7 +38,6 @@ def client(configure, full_db: Path) -> Iterator[TestClient]:
     app = build_http_app(
         create_server(),
         host="127.0.0.1",
-        port=8765,
         token=TOKEN,
         allowed_hosts=["mcp.example.com"],
     )
@@ -258,21 +258,16 @@ def running_server(full_db: Path) -> Iterator[str]:
 
 async def test_real_client_over_http(running_server: str) -> None:
     async with (
-        streamablehttp_client(
-            f"{running_server}/mcp", headers={"Authorization": f"Bearer {TOKEN}"}
-        ) as (
-            read,
-            write,
-            _,
-        ),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http,
+        streamable_http_client(f"{running_server}/mcp", http_client=http) as (read, write),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
         names = {t.name for t in (await session.list_tools()).tools}
         assert "gammaledger_open_positions" in names
         result = await session.call_tool("gammaledger_search_trades", {"ticker": "QQQ"})
-        assert result.structuredContent is not None
-        assert result.structuredContent["trades"][0]["pl"] == 238.7
+        assert result.structured_content is not None
+        assert result.structured_content["trades"][0]["pl"] == 238.7
 
 
 def test_real_server_rejects_missing_token(running_server: str) -> None:

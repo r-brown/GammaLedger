@@ -5056,6 +5056,11 @@ td {
   color: var(--color-text-secondary);
 }
 
+/* The legacy theme does not define this variable, which AG Grid 37 reads. */
+.ag-theme-quartz {
+  --ag-auto-height-max-body-height: none;
+}
+
 .trades-grid {
   width: 100%;
   height: auto;

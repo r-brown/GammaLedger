@@ -59,7 +59,7 @@ export function buildChartOption(spec: ChartSpec, colors: ChartColors): Record<s
     return {
         animation: false,
         aria: { enabled: true },
-        grid: { left: 8, right: 8, top: 12, bottom: 8, containLabel: true },
+        grid: { left: 8, right: 8, top: 12, bottom: 8, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: { trigger: 'axis' },
         xAxis: {
             type: 'category',

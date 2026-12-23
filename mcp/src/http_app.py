@@ -12,7 +12,7 @@ import json
 import logging
 from collections.abc import Iterable
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -94,17 +94,16 @@ def transport_security(allowed_hosts: Iterable[str]) -> TransportSecuritySetting
     )
 
 
-def register_health_route(mcp: FastMCP) -> None:
+def register_health_route(mcp: MCPServer) -> None:
     @mcp.custom_route(HEALTH_PATH, methods=["GET"])
     async def healthz(request: Request) -> PlainTextResponse:
         return PlainTextResponse("ok")
 
 
 def build_http_app(
-    mcp: FastMCP,
+    mcp: MCPServer,
     *,
     host: str,
-    port: int,
     path: str = "/mcp",
     token: str | None = None,
     allowed_hosts: Iterable[str] = (),
@@ -114,14 +113,13 @@ def build_http_app(
     Stateless + JSON responses: every request stands alone, so a proxy that load-balances,
     a client that reconnects, or a server restart never leaves a dangling session behind.
     """
-    mcp.settings.host = host
-    mcp.settings.port = port
-    mcp.settings.streamable_http_path = path
-    mcp.settings.stateless_http = True
-    mcp.settings.json_response = True
-    mcp.settings.transport_security = transport_security(allowed_hosts)
-
-    app = mcp.streamable_http_app()
+    app = mcp.streamable_http_app(
+        host=host,
+        streamable_http_path=path,
+        stateless_http=True,
+        json_response=True,
+        transport_security=transport_security(allowed_hosts),
+    )
     if token:
         app.add_middleware(BearerTokenMiddleware, token=token)
     return app

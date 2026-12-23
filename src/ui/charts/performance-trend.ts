@@ -304,7 +304,7 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
 
     this.charts.performanceTrend = renderEChart(root, this.charts.performanceTrend, {
         aria: { enabled: true },
-        grid: { top: isNarrowChart ? 48 : 32, right: isNarrowChart ? 12 : 56, bottom: 56, left: isNarrowChart ? 8 : 56, containLabel: true },
+        grid: { top: isNarrowChart ? 48 : 32, right: isNarrowChart ? 12 : 56, bottom: 56, left: isNarrowChart ? 8 : 56, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
