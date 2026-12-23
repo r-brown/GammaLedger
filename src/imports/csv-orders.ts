@@ -14,6 +14,7 @@ import type {
     PositionMatchResult
 } from '@types-gl'
 import { sortKnownOrders, withUniqueIds } from './known-orders'
+import { joinCoveredCalls } from './covered-calls'
 import { applyImportResult, type ApplyImportContext } from './apply-result'
 import { isOpenedAfter, legFromTransaction, takeFromLeg, type OpenedPosition } from './position-keys'
 
@@ -272,6 +273,7 @@ export function buildRobinhoodImportPayload(this: CsvOrdersContext, parsed: { tr
         unmatched = joinAssignedOptions(this, run, unmatched);
         unmatched = joinRolls(this, run, unmatched);
         joinWheelTrades(this, run);
+        run.newTrades = joinCoveredCalls(run.newTrades, (leg) => this.getLegSide(leg));
         addReviewTrades(this, run, unmatched, unclear);
     }
 
