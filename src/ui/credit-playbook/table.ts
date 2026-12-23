@@ -171,7 +171,7 @@ function legPairRowKey(pair: LegPair): string {
 
 function formatSignedPercent(this: PlaybookTableContext, value: unknown): string {
     const numeric = Number(value);
-    if (!Number.isFinite(numeric)) {
+    if (value === null || value === undefined || !Number.isFinite(numeric)) {
         return '—';
     }
     const magnitude = Math.abs(numeric);

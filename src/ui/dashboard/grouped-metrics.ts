@@ -70,7 +70,7 @@ function buildBridgeColumn(this: GroupedMetricsContext, stats: Stats): string {
         ? 'no wheel/PMCC cycles'
         : `${wheelOpen} open · ${wheelClosed} closed`
 
-    const unrealizedSub = `${unrealizedPositions} ${unrealizedPositions === 1 ? 'position' : 'positions'} MTM`
+    const unrealizedSub = `${unrealizedPositions} ${unrealizedPositions === 1 ? 'open position' : 'open positions'}`
 
     // Quote-coverage chip: how many of the positions behind this number carry
     // a real mark vs. raw cashflow (open short options at full credit).
