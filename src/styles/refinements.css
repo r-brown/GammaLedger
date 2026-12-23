@@ -1,0 +1,228 @@
+/* Later adjustments. They override the files above, so they stay last. */
+
+/* ==========================================================================
+   Dashboard critique pass: headline strip, expiry ladder, a11y, mobile
+   ========================================================================== */
+
+/* Tabular figures for every number-bearing surface */
+.metric-col, .headline-strip, .expiry-strip, .ag-cell, .bridge-val, .chart-metric {
+  font-variant-numeric: tabular-nums;
+}
+
+.skip-link {
+  position: absolute; left: 8px; top: -48px; z-index: 1000;
+  background: var(--color-surface); color: var(--color-text);
+  border: 2px solid var(--color-accent-text); border-radius: var(--radius-sm);
+  padding: 8px 14px; font-weight: var(--font-weight-semibold);
+}
+.skip-link:focus { top: 8px; }
+
+/* Headline strip */
+.headline-strip {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-16); margin: 0 0 var(--space-16);
+}
+.headline-cell {
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--color-surface); border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg); padding: var(--space-16) var(--space-20);
+  min-width: 0;
+}
+.headline-label { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.headline-value { font-size: var(--font-size-4xl); font-weight: 600; line-height: 1.15; }
+.headline-value.rv-pos { color: var(--color-gain); }
+.headline-value.rv-neg { color: var(--color-loss); }
+.headline-value.rv { color: var(--color-neutral-val); }
+.headline-note { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+@media (max-width: 1100px) { .headline-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Inventory strip */
+.expiry-strip { padding: var(--space-16) var(--space-20); margin: 0 0 var(--space-16); }
+.expiry-strip h3 { font-size: var(--font-size-lg); margin: 0 0 var(--space-12); }
+.expiry-caption { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.expiry-caption { margin: var(--space-8) 0 0; }
+
+/* Metric panel: equal heights, no clipped micro-text, labelled bars */
+.metric-grid { align-items: stretch; }
+.metric-col .row { font-size: 13px; }
+.bridge-label { font-size: 13px; }
+.bridge-label small, .win-bar-foot, .chip { font-size: 12px; }
+.bridge-val, .bridge-val-large { font-size: 13px; }
+.bridge-bar-area { min-width: 0; }
+.bridge-bar { max-width: 40px; }
+.bridge-val { min-width: 84px; }
+
+/* Quotes-off strip */
+.quotes-off-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-12);
+  flex-wrap: wrap; margin: 0 0 var(--space-12); padding: var(--space-8) var(--space-12);
+  background: var(--color-bg-2); border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-md, 8px); font-size: var(--font-size-sm);
+}
+.quotes-off-strip[hidden] { display: none; }
+.quotes-off-strip__actions { display: inline-flex; gap: var(--space-8); }
+
+/* Contrast fixes (worst first) */
+.earnings-badge { font-size: 11px; background: #fef3c7; border-color: #b45309; color: #78350f; }
+.ticker-pill { color: var(--color-accent-text); font-size: 12px; }
+.info-icon { color: var(--color-accent-text); font-size: 12px; }
+.pdp-industry-badge { font-size: 12px; color: var(--color-text); }
+
+/* Touch targets: at least 44px on coarse pointers, 32px otherwise */
+.chart-range__button, .gl-tabs__tab, .btn--sm, .icon-button, .nav-item { min-height: 32px; }
+@media (pointer: coarse) {
+  .chart-range__button, .gl-tabs__tab, .btn--sm, .icon-button, .nav-item, .ai-chat__toggle { min-height: 44px; min-width: 44px; }
+  .info-icon { width: 24px; height: 24px; line-height: 24px; }
+}
+
+/* Chart table alternatives */
+.chart-data-table { margin-top: var(--space-8); font-size: var(--font-size-sm); }
+.chart-data-table summary { cursor: pointer; color: var(--color-accent-text); }
+.chart-data-table table { border-collapse: collapse; margin-top: var(--space-8); width: 100%; }
+.chart-data-table th, .chart-data-table td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--color-card-border-inner); }
+.chart-data-table th:first-child, .chart-data-table td:first-child { text-align: left; }
+
+/* Range select replaces chips on narrow screens */
+.chart-range-select { display: none; }
+
+/* Mobile */
+@media (max-width: 640px) {
+  .headline-value { font-size: var(--font-size-3xl); }
+  .ai-chat__toggle { padding: var(--space-8) var(--space-12); }
+  .ai-chat { right: var(--space-8); bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); }
+  .dashboard-view { padding-bottom: 72px; }
+  #cumulative-pl-controls { display: none; }
+  .chart-range-select { display: block; margin-bottom: var(--space-12); min-height: 44px; }
+  .dashboard-performance-trend .chart-responsive-wrapper { min-height: 280px; }
+}
+
+/* Bridge: the per-row bars were unlabelled, collided with labels, and repeat the value. */
+.bridge-bar { display: none; }
+.bridge-label > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.metric-col .row .rv, .metric-col .row [class^="rv"] { text-align: right; }
+
+/* Assigned inventory */
+.inventory-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.inventory-table th, .inventory-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--color-card-border-inner); font-weight: 400; }
+.inventory-table th:first-child, .inventory-table td:first-child { text-align: left; }
+.inventory-table thead th { color: var(--color-text-secondary); font-size: 12px; }
+.inventory-table tbody th { font-weight: 600; }
+.expiry-strip[hidden] { display: none; }
+.skip-link + * { scroll-margin-top: 0; }
+
+/* Polish: breathing room and no split values */
+.bridge-row { column-gap: 12px; }
+.bridge-val { margin-left: 8px; }
+.metric-col .row .rv > span { white-space: nowrap; }
+.metric-col .row > span:last-child { text-align: right; }
+.dashboard-view { padding-bottom: 88px; }
+
+/* ---- Critique 2: estimate state, contrast, non-colour urgency, touch, mobile ---- */
+.estimate-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
+  border: 1px dashed currentColor; font-size: 12px; font-weight: 600; color: var(--color-text);
+}
+.headline-cell.is-estimate { border-style: dashed; }
+.headline-cell.is-estimate .headline-value { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+
+/* Contrast: sublabels were dimmed with opacity */
+.bridge-label small { opacity: 1; color: var(--color-text-secondary); }
+.conc-rule { opacity: 1; }
+.conc-pct, .conc-amount, .conc-legend, .conc-footer { font-size: 12px; }
+.info-pop { color: var(--color-accent-text); font-size: 11px; position: relative; }
+.info-pop::after { content: ''; position: absolute; inset: -5px; } /* 25px hit area */
+
+/* DTE urgency: darker text on light, and a glyph so it never relies on colour */
+td.position-expiring-warning, .ag-cell.position-expiring-warning { color: #A04A00; }
+td.position-expiring-critical, .ag-cell.position-expiring-critical { color: #B91C1C; }
+td.position-expiring-warning::before, .ag-cell.position-expiring-warning::before { content: '\25B2\00a0'; font-size: 0.8em; }
+td.position-expiring-critical::before, .ag-cell.position-expiring-critical::before { content: '\26A0\00a0'; font-size: 0.85em; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) td.position-expiring-warning,
+  :root:not([data-color-scheme="light"]) .ag-cell.position-expiring-warning { color: #FB923C; }
+  :root:not([data-color-scheme="light"]) td.position-expiring-critical,
+  :root:not([data-color-scheme="light"]) .ag-cell.position-expiring-critical { color: #F87171; }
+}
+[data-color-scheme="dark"] td.position-expiring-warning, [data-color-scheme="dark"] .ag-cell.position-expiring-warning { color: #FB923C; }
+[data-color-scheme="dark"] td.position-expiring-critical, [data-color-scheme="dark"] .ag-cell.position-expiring-critical { color: #F87171; }
+
+/* Touch targets */
+.sidebar-link, .link-button--inline { min-height: 32px; display: inline-flex; align-items: center; }
+@media (pointer: coarse) {
+  .sidebar-link, .link-button--inline { min-height: 44px; }
+  .info-pop::after { inset: -14px; }
+}
+
+/* Mobile: compact round coach button, clear of content */
+@media (max-width: 640px) {
+  .ai-chat__toggle { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 13px; opacity: 0.94; }
+  .ai-chat__toggle .ai-chat__toggle-text { display: none; }
+  .dashboard-view { padding-bottom: 96px; }
+}
+
+/* Dark theme: concentration band text needs the brighter reds/ambers */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) .conc-pct--critical { color: #F87171; }
+  :root:not([data-color-scheme="light"]) .conc-pct--high { color: #FBBF24; }
+}
+[data-color-scheme="dark"] .conc-pct--critical { color: #F87171; }
+[data-color-scheme="dark"] .conc-pct--high { color: #FBBF24; }
+
+/* Mobile navigation */
+.mobile-nav-toggle { display: none; }
+.mobile-nav-scrim { display: none; }
+@media (max-width: 768px) {
+  .mobile-nav-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; margin-right: var(--space-8);
+    background: transparent; border: 1px solid var(--color-card-border);
+    border-radius: var(--radius-md, 8px); color: var(--color-text); cursor: pointer;
+  }
+  .header-left { display: flex; align-items: center; }
+  .mobile-nav-open .mobile-nav-scrim {
+    display: block; position: fixed; inset: 0; z-index: 999; background: rgba(0, 0, 0, 0.45);
+  }
+}
+.compact-position-cell { display: flex; flex-direction: column; justify-content: center; line-height: 1.2; height: 100%; }
+.compact-position-cell__sub { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Max-risk / P&L calculation trigger is a button */
+button.formula-info-icon { position: relative; padding: 0; border-width: 1px; border-style: solid; font-family: var(--font-family-base); cursor: pointer; }
+button.formula-info-icon::after { content: ''; position: absolute; inset: -5px; }
+button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+@media (pointer: coarse) { button.formula-info-icon::after { inset: -14px; } }
+
+/* Share price in the leg form: estimated, and missing */
+.form-control.form-control--estimated { border-style: dashed; border-color: var(--color-text-secondary); }
+.form-control[aria-invalid="true"] { border-color: var(--color-loss); }
+.form-error { display: block; margin-top: var(--space-4); font-size: var(--font-size-xs); color: var(--color-loss); }
+.leg-price-confirm { display: flex; margin-top: var(--space-8); }
+
+/* Tickers named by a dashboard warning row */
+.metric-col button.metric-ticker { position: relative; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.metric-col button.metric-ticker::after { content: ''; position: absolute; inset: -4px -1px; } /* 25px hit area, rows keep their height */
+@media (pointer: coarse) { .metric-col button.metric-ticker::after { inset: -10px -2px; } }
+.metric-col button.metric-ticker:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+
+/* Phone chrome: keep the first figures on the first screen. */
+@media (max-width: 768px) {
+  .announcement-banner { gap: var(--space-8); padding: var(--space-6) var(--space-12); font-size: var(--font-size-xs); line-height: 1.4; }
+  .announcement-banner__dot { display: none; }
+  .app-header { padding: var(--space-10) var(--space-12); gap: var(--space-8); }
+  .header-left h1 { font-size: var(--font-size-xl); }
+  .header-left .market-status { margin-top: 0; }
+  .share-action__label, .file-management__sep { display: none; }
+  .file-management { flex-wrap: nowrap; gap: var(--space-4); max-width: 100%; }
+  .file-management .btn { padding: var(--space-6) var(--space-8); font-size: var(--font-size-xs); white-space: nowrap; }
+  .file-info { margin-top: 0; }
+  .sample-data-banner { margin: var(--space-12) var(--space-16) 0; padding: var(--space-10) var(--space-12); gap: var(--space-8); }
+  .watchlist-add-form { flex-wrap: wrap; }
+  .watchlist-add-input { flex: 1 1 180px; width: auto; min-width: 0; }
+}
+
+@media (max-width: 360px) {
+  .file-management { flex-wrap: wrap; justify-content: center; }
+}
+
+/* 24px hit area around the 14px glyph without moving the layout. */
+.external-analytics-icon { box-sizing: content-box; padding: 5px; margin: -5px; }
