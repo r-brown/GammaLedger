@@ -299,10 +299,16 @@ export interface EnrichedTrade extends Trade {
    */
   assumedShareLegs?: number
 
-  /** Mark-to-market value of held shares. STRIPPED ON SAVE. */
+  /** Market value of held shares; null for a PMCC, whose long calls are options. STRIPPED ON SAVE. */
   marketValue?: DollarAmount
 
-  /** Unrealized P&L on held position. STRIPPED ON SAVE. */
+  /** What a PMCC's long calls still held cost: their value until an option quote is known. STRIPPED ON SAVE. */
+  longCallCarryingValue?: DollarAmount | null
+
+  /**
+   * P&L of the position still held: value (shares at market, a PMCC's long calls at cost) less
+   * effectiveCostBasis. Gains on shares already sold are not in it; `pl` adds them. STRIPPED ON SAVE.
+   */
   unrealizedPL?: DollarAmount
 
   /** Where the current market price came from. STRIPPED ON SAVE. */

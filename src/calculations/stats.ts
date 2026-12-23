@@ -44,6 +44,7 @@ interface StatsContext {
 
     // P&L helpers — implemented in pnl.ts, also present on this
     getCapitalAtRisk(trade: EnrichedTrade): DollarAmount
+    computeWheelEffectiveCostBasis(trade: EnrichedTrade): { shares: number; assignmentCostBasis: number; effectiveCostBasis: number }
 
     // Self-references (class methods delegate to these module functions)
     calculateAssignmentStats(trades: EnrichedTrade[]): ReturnType<typeof calculateAssignmentStats>
@@ -91,7 +92,6 @@ function assertPositiveMultiplier(value: unknown, context: string): number {
 // the actual return shape:
 //   - sharpeRatio / sortinoRatio may be null (typed as number in Stats)
 //   - feeShareOfGross / grossExposure are returned but not in Stats
-//   - assignedTradesList is AssignmentRecord[], not EnrichedTrade[]
 // These are acceptable in permissive mode (strictNullChecks: false).
 // TODO Phase 5 strict: align Stats type with actual return.
 // ---------------------------------------------------------------------------
@@ -179,35 +179,30 @@ export function calculateAdvancedStats(this: StatsContext) {
         profitFactor = Number.POSITIVE_INFINITY;
     }
 
-    // Max drawdown of the trade-ordered cumulative realized P&L curve.
+    // Largest fall of the running total of realized P&L, day by day, over all trades — the
+    // same dated amounts the performance chart draws, so a loss on part of an open trade counts.
     // Dollars are the primary metric: without an account-capital base,
     // percent-of-peak-P&L is not an equity drawdown and can read absurdly
     // large early in a track record. The percent is kept for existing
     // consumers (MCP context, AI agents) and shown as "% of peak" in the UI.
+    const realizations = new Map(this.trades.map(trade => [trade, this.summarizeLegRealization(trade)]));
+    const realizedByDate = new Map<string, number>();
+    for (const realization of realizations.values()) {
+        for (const [date, amount] of realization.realizedByDate) {
+            realizedByDate.set(date, (realizedByDate.get(date) ?? 0) + amount);
+        }
+    }
     let maxDrawdown = 0;
     let maxDrawdownDollars = 0;
     let peak = 0;
     let cumulativePL = 0;
-
-    const sortedTrades = [...closedTrades].sort((a, b) => {
-        const aTime = new Date((a.closedDate || a.openedDate) as string).getTime();
-        const bTime = new Date((b.closedDate || b.openedDate) as string).getTime();
-        return (Number.isFinite(aTime) ? aTime : 0) - (Number.isFinite(bTime) ? bTime : 0);
-    });
-    sortedTrades.forEach(trade => {
-        cumulativePL += realizedPLOf(trade);
-        if (cumulativePL > peak) {
-            peak = cumulativePL;
-        }
-        const drawdownDollars = peak - cumulativePL;
-        if (drawdownDollars > maxDrawdownDollars) {
-            maxDrawdownDollars = drawdownDollars;
-        }
-        const drawdown = peak > 0 ? (drawdownDollars / peak) * 100 : 0;
-        if (drawdown > maxDrawdown) {
-            maxDrawdown = drawdown;
-        }
-    });
+    for (const date of [...realizedByDate.keys()].sort()) {
+        cumulativePL += realizedByDate.get(date) ?? 0;
+        peak = Math.max(peak, cumulativePL);
+        const drawdownDollars = Number((peak - cumulativePL).toFixed(2));
+        maxDrawdownDollars = Math.max(maxDrawdownDollars, drawdownDollars);
+        maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (drawdownDollars / peak) * 100 : 0);
+    }
 
     // Calculate Total ROI (Annualized) using capital-days weighted average
     // This is the financially correct aggregation across trades of varying size and duration
@@ -388,7 +383,7 @@ export function calculateAdvancedStats(this: StatsContext) {
     }
     for (const trade of this.trades) {
         if (this.isClosedStatus(trade.status)) continue;
-        const realization = this.summarizeLegRealization(trade);
+        const realization = realizations.get(trade)!;
         pendingPremium += realization.openCashFlow;
         if (realization.orphanCloseGroups > 0 || realization.closeAfterExpiryLegs > 0) {
             anomalyOrphanGroups += realization.orphanCloseGroups;
@@ -408,13 +403,13 @@ export function calculateAdvancedStats(this: StatsContext) {
     // wheelAssignedPremium stays scoped to in-flight assigned wheel/PMCC
     // positions (see types/stats.ts) — the dashboard renders it as
     // "Wheel premium", so the broader open-trade realized total must not
-    // leak into it.
+    // leak into it, and neither must the gains on sold shares.
     const wheelAssignedPremiumTotal = assignedWithActiveOptions.reduce(
-        (sum, trade) => sum + (openTradeRealizedPL.get(trade) ?? 0), 0);
+        (sum, trade) => sum + realizations.get(trade)!.realizedCashFlow, 0);
 
     // Realized P&L inside open positions that is NOT wheel-assigned premium
     // (PMCC short-call cycles, rolling CSP cycles, expired legs of open
-    // trades). Third term of the dashboard bridge:
+    // trades, partial closes, sold shares). Third term of the dashboard bridge:
     // realizedPL = closedTradesPL + wheelAssignedPremium + openTradeRealizedPL.
     const openTradeRealizedPLResidual = openTradeRealizedPLTotal - wheelAssignedPremiumTotal;
 
@@ -422,28 +417,20 @@ export function calculateAdvancedStats(this: StatsContext) {
     // terminated contract groups inside non-closed trades.
     const realizedPL = totalPL + openTradeRealizedPLTotal;
 
-    const schwabMarketValueOf = (trade: EnrichedTrade): number => {
-        const marketValue = this.schwab?.tradeQuoteCache.get(this.getSchwabTradeQuoteKey(trade))?.marketValue;
-        return typeof marketValue === 'number' && Number.isFinite(marketValue) ? marketValue : 0;
-    };
-
-    // Unrealized P&L: estimated current P&L on open positions plus mark-to-market
-    // on awaiting-coverage wheel/PMCC stock holdings, minus the realized portion
-    // moved to realizedPL above.
-    const unrealizedPL = openTrades.reduce((sum, trade) => {
+    // Unrealized P&L of one open position: its whole P&L (trade.pl) less what is already realized,
+    // plus the market value of its open options (long positive, short negative). trade.pl holds
+    // the cash of those options, so without a quote a short option counts at full credit. A PMCC's
+    // long calls are carried at cost in trade.pl until the quote, which covers them, replaces it.
+    const unrealizedPLOf = (trade: EnrichedTrade): number => {
         const pl = Number(trade.pl);
-        if (!Number.isFinite(pl)) return sum;
-        const adjustment = openTradeRealizedPL.get(trade) ?? 0;
-        // trade.pl already contains the active option group's opening cash
-        // flow. Add its signed current market value to turn that amount into
-        // true mark-to-market P&L (short negative, long positive).
-        return sum + pl - adjustment + schwabMarketValueOf(trade);
-    }, 0) + awaitingCoverageTrades.reduce((sum, trade) => {
-        const pl = Number(trade.unrealizedPL);
-        if (!Number.isFinite(pl)) return sum;
-        const adjustment = openTradeRealizedPL.get(trade) ?? 0;
-        return sum + pl - adjustment + schwabMarketValueOf(trade);
-    }, 0);
+        if (!Number.isFinite(pl)) return 0;
+        const base = pl - realizations.get(trade)!.realizedTotal;
+        const marketValue = this.schwab?.tradeQuoteCache.get(this.getSchwabTradeQuoteKey(trade))?.marketValue;
+        if (typeof marketValue !== 'number' || !Number.isFinite(marketValue)) return base;
+        return base - (Number(trade.longCallCarryingValue) || 0) + marketValue;
+    };
+    const unrealizedPL = [...openTrades, ...awaitingCoverageTrades]
+        .reduce((sum, trade) => sum + unrealizedPLOf(trade), 0);
 
     // Quote coverage over the positions feeding unrealizedPL. A position is
     // "marked" when its value uses a real price (live quote or user snapshot);
@@ -499,13 +486,12 @@ export function calculateAdvancedStats(this: StatsContext) {
 
     for (const trade of openTrades) {
         const adjustment = openTradeRealizedPL.get(trade) ?? 0
-        const pl = Number(trade.pl)
         const capital = finiteCapital(trade)
         tickerPLInputs.push({
             ticker: normalizeTickerKey(trade.ticker),
             closedPL: 0,
             openRealizedPL: adjustment,
-            unrealizedPL: (Number.isFinite(pl) ? pl : 0) - adjustment + schwabMarketValueOf(trade),
+            unrealizedPL: unrealizedPLOf(trade),
             capitalAtRisk: capital,
             capitalDeployed: capital,
             isWin: false,
@@ -518,14 +504,13 @@ export function calculateAdvancedStats(this: StatsContext) {
 
     for (const trade of awaitingCoverageTrades) {
         const adjustment = openTradeRealizedPL.get(trade) ?? 0
-        const pl = Number(trade.unrealizedPL)
         tickerPLInputs.push({
             ticker: normalizeTickerKey(trade.ticker),
             closedPL: 0,
             // Fully-realized awaiting-coverage trades already contributed their
             // realized leg P&L via closedTrades above — do not double count.
             openRealizedPL: this.isFullyRealizedTrade(trade) ? 0 : adjustment,
-            unrealizedPL: (Number.isFinite(pl) ? pl : 0) - adjustment + schwabMarketValueOf(trade),
+            unrealizedPL: unrealizedPLOf(trade),
             capitalAtRisk: 0,                 // not in stats.collateralAtRisk
             capitalDeployed: 0,
             isWin: false,
@@ -573,7 +558,7 @@ export function calculateAdvancedStats(this: StatsContext) {
         totalMaxRisk,
         closedTradesList: closedTrades,
         openTradesList: openTrades,
-        assignedTradesList: assignmentStats.assignments,
+        assignedTradesList: assignmentStats.assignments.map(entry => entry!.trade),
         totalFees,
         feeShareOfGross,
         dailyReturns,
@@ -931,6 +916,15 @@ export function calculateAssignmentStats(this: StatsContext, assignedTrades: Enr
 
         if (positionType === 'other') {
             return null;
+        }
+
+        // While the position is open, the table shows what is left of it at its remaining cost.
+        const held = this.isClosedStatus(trade.status) ? null : this.computeWheelEffectiveCostBasis(trade);
+        if (held && held.shares > 0) {
+            shares = held.shares;
+            assignmentCostBasis = held.assignmentCostBasis;
+            effectiveCostBasis = held.effectiveCostBasis;
+            costBasisPerShare = effectiveCostBasis / shares;
         }
 
         // Calculate coverage: how many shares are covered by active short calls

@@ -73,7 +73,7 @@ interface CreditPlaybookDataContext {
   }
   summarizeLegRealization(trade: Record<string, unknown>): {
     realizedCashFlow: number
-    realizedByDate: Map<string, number>
+    hasRealizedOptions: boolean
     hasOpenGroups: boolean
     openGroupKeys: Set<string>
   }
@@ -287,7 +287,7 @@ function buildCreditStrategyAggregate(
         premium,
         optionPL: realizedOptionPL,
         realizedOptionPL,
-        hasRealizedOptionActivity: realization.realizedByDate.size > 0
+        hasRealizedOptionActivity: realization.hasRealizedOptions
             || (normalizedChildPairs.length > 0 && !realization.hasOpenGroups),
         stockPL,
         realizedStockPL,
@@ -381,7 +381,7 @@ export function extractCreditPlaybookLegPairs(
             const realizedPair = addedPairs.find(pair => pair.isOpen) || addedPairs[addedPairs.length - 1];
             realizedPair.realizedOptionPL = realizedOptionPL;
             realizedPair.optionPL = realizedOptionPL;
-            realizedPair.hasRealizedOptionActivity = realization.realizedByDate.size > 0;
+            realizedPair.hasRealizedOptionActivity = realization.hasRealizedOptions;
             realizedPair.allInPL = (getFiniteNumber(realizedPair.allInPL) ?? 0) + realizedOptionPL;
             realizedPair.pl = realizedPair.allInPL;
         }
