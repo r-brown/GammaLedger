@@ -65,6 +65,50 @@ describe('Robinhood file', () => {
         ).map((tx: TestContext) => [tx.ticker, tx.orderType, tx.isAssignment])).toEqual([['XYZ', 'STC', true], ['XYZ', 'STC', undefined]])
     })
 
+    describe('bought shares with a CUSIP', () => {
+        const PLAIN = 'XYZ Inc\nCUSIP: 000000000'
+        const buy = (date: string, quantity = '100', price = '$50.00', amount = '($5,000.00)', text = PLAIN) => rh(date, 'XYZ', text, 'Buy', quantity, price, amount)
+        const assigned = (date: string, contracts = '1') => rh(date, 'XYZ', `XYZ ${date} Put $50.00`, 'OASGN', contracts, '', '')
+        const flags = (...rows: string[]) => readRh(...rows).filter((tx: TestContext) => tx.category === 'STOCK').map((tx: TestContext) => Boolean(tx.isAssignment))
+
+        it('are an ordinary purchase when the file names no assignment', () => {
+            const app = createApp()
+            const [tx] = app.parseRobinhoodCsv([RH, buy('11/20/2026')].join('\n')).transactions
+            expect(tx).toMatchObject({ orderType: 'BTO', quantity: 100, price: 50, memo: '' })
+            expect(tx.isAssignment).toBeUndefined()
+            // Repeat imports are recognized by this id, so it must match files imported before.
+            expect(tx.externalId).toBe('RH-2026-11-20-XYZ-STOCK-ASSIGNED-1')
+            expect(app.buildRobinhoodImportPayload({ transactions: [tx] }, {}).newTrades).toMatchObject([{ strategy: 'Stock Purchase', status: 'Open' }])
+        })
+
+        it('come from an assignment when another row names it', () => {
+            expect(flags(buy('11/20/2026'), assigned('11/20/2026'))).toEqual([true])
+            expect(flags(buy('11/23/2026'), assigned('11/20/2026'))).toEqual([true])
+            expect(readRh(buy('11/20/2026'), assigned('11/20/2026'))[0].memo).toBe('Shares from put assignment')
+        })
+
+        it('may arrive in parts, or together for several assignments', () => {
+            expect(flags(buy('11/20/2026'), buy('11/20/2026'), assigned('11/20/2026', '2'))).toEqual([true, true])
+            expect(flags(buy('11/20/2026', '200', '$50.00', '($10,000.00)'), assigned('11/20/2026'), assigned('11/20/2026'))).toEqual([true])
+        })
+
+        it('are ordinary at another price, quantity or time than the assignment', () => {
+            expect(flags(buy('11/20/2026', '100', '$49.00', '($4,900.00)'), assigned('11/20/2026'))).toEqual([false])
+            expect(flags(buy('11/20/2026', '30', '$50.00', '($1,500.00)'), assigned('11/20/2026'))).toEqual([false])
+            expect(flags(buy('9/1/2026'), assigned('11/20/2026'))).toEqual([false])
+        })
+
+        it('are ordinary when the assignment already has its shares', () => {
+            expect(flags(buy('11/20/2026'), buy('11/20/2026', '100', '$50.00', '($5,000.00)', `${PLAIN}\n1 XYZ Option Assigned`), assigned('11/20/2026'))).toEqual([false, true])
+        })
+    })
+
+    it('counts the fee of a share sale: 5 x 50 = 250, received 249.95', () => {
+        expect(readRh(rh('11/20/2026', 'XYZ', 'XYZ CUSIP: 000000000', 'Sell', '5', '$50.00', '$249.95'))[0].fees).toBeCloseTo(0.05)
+        expect(readRh(rh('11/20/2026', 'XYZ', 'XYZ CUSIP: 000000000', 'Sell', '5', '$50.00', ''))[0].fees).toBe(0)
+        expect(readRh(rh('11/20/2026', 'XYZ', 'XYZ Inc', 'Sell', '5', '$50.00', ''))[0].fees).toBe(0)
+    })
+
     it('leaves out rows that are no trades', () => {
         expect(readRh('', rh('11/2/2026', '', 'ACH Deposit', 'ACH', '', '', '$100.00'), rh('11/2/2026', 'XYZ', 'XYZ 2/19/2027 Put $50.00', 'OEXP', '1', '', ''), rh('', '', 'Disclaimer', '', '', '', ''))).toEqual([])
     })
@@ -107,6 +151,10 @@ describe('Schwab file', () => {
             { tradeDate: '2026-11-03', orderType: 'STO', optionType: 'PUT', strike: 1050, expiration: '2027-02-19', quantity: 2, price: 1.5, fees: 1.32, total: 298.68 },
             { ticker: 'XYZ', category: 'STOCK', orderType: 'BTO', quantity: 10, price: 20, fees: 0 }
         ] })
+    })
+
+    it.each([['Sell to Open', 'STO'], ['Buy to Open', 'BTO'], ['Buy to Close', 'BTC'], ['sell to close', 'STC']])('reads %s', (action, orderType) => {
+        expect(readSchwab(`"11/03/2026","${action}","XYZ 02/19/2027 50.00 C","","1","$1.00","",""`).transactions).toMatchObject([{ orderType, optionType: 'CALL' }])
     })
 
     it('names the rows it leaves out', () => {

@@ -5,6 +5,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { ImportContext, ImportLogEntry, ImportResult, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { markAssignedShares } from './assigned-shares'
 import { splitCsvRows } from '@utils/import-csv'
 
 /** One CSV row, as text. */
@@ -188,28 +189,7 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
         }
     }
 
-    // Flag stock buys that settle an assignment: an Assigned PUT row pairs
-    // with a stock Buy of contracts×multiplier shares at the strike price.
-    // (Mirrors Robinhood's CUSIP-description detection so the wheel-merge
-    // passes in the shared payload builder fire.)
-    transactions
-        .filter(tx => tx.isAssignment && tx.category === 'OPTION' && tx.optionType === 'PUT')
-        .forEach(assignment => {
-            const shares = Math.abs(assignment.quantity) * assignment.multiplier;
-            const stockBuy = transactions.find(tx =>
-                tx.category === 'STOCK'
-                && tx.orderType === 'BTO'
-                && !tx.isAssignment
-                && tx.ticker === assignment.ticker
-                && Math.abs(tx.quantity) === shares
-                && (!tx.price || !assignment.strike || Math.abs(tx.price - assignment.strike) < 0.01)
-            );
-            if (stockBuy) {
-                stockBuy.isAssignment = true;
-                stockBuy.memo = stockBuy.memo || 'Shares from put assignment';
-            }
-        });
-
+    markAssignedShares(transactions);
     return { transactions, skipped };
 }
 

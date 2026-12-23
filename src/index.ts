@@ -1602,8 +1602,6 @@ class GammaLedger {
 
     parseRobinhoodStockTransaction(data: Parameters<typeof importRobinhoodModule.parseRobinhoodStockTransaction>[0]) { return importRobinhoodModule.parseRobinhoodStockTransaction.call(this, data); }
 
-    parseRobinhoodAssignedStockTransaction(row: Parameters<typeof importRobinhoodModule.parseRobinhoodAssignedStockTransaction>[0]) { return importRobinhoodModule.parseRobinhoodAssignedStockTransaction.call(this, row); }
-
     /**
      * Parse an OASGN row from a Robinhood CSV into an implicit closing leg.
      * A put assignment creates a BTC (Buy to Close) leg; a call assignment

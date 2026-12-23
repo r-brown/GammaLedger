@@ -1,6 +1,7 @@
 // Reading a Robinhood CSV file.
 
 import type { ImportContext, ImportLogEntry, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { markAssignedShares } from './assigned-shares'
 import { splitCsvRows } from '@utils/import-csv'
 
 interface RobinhoodContext {
@@ -9,7 +10,6 @@ interface RobinhoodContext {
     parseRobinhoodTransaction(row: RobinhoodRow): ImportTransaction | null
     parseRobinhoodOptionTransaction(data: RobinhoodOptionRow): ImportTransaction | null
     parseRobinhoodStockTransaction(data: RobinhoodRow): ImportTransaction
-    parseRobinhoodAssignedStockTransaction(row: RobinhoodRow): ImportTransaction
     parseRobinhoodAssignmentClosingLeg(row: RobinhoodRow): ImportTransaction | null
     mapRobinhoodTransCode(transCode: unknown): OrderType | null
     mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
@@ -127,6 +127,7 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
         }
     }
 
+    markAssignedShares(transactions);
     return { transactions };
 }
 
@@ -140,11 +141,6 @@ export function parseRobinhoodTransaction(this: RobinhoodContext, row: Robinhood
     // short-option trade is marked as closed.
     if (normalizedTransCode === 'OASGN') {
         return this.parseRobinhoodAssignmentClosingLeg(row);
-    }
-
-    // Handle stock purchase from assignment (Buy with CUSIP in description)
-    if ((normalizedTransCode === 'BUY' || normalizedTransCode === 'SELL') && description.includes('CUSIP:')) {
-        return this.parseRobinhoodAssignedStockTransaction({ ...row, processDate });
     }
 
     const optionMatch = description.match(/^([A-Z]+)\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(Put|Call)\s+\$?([\d,.]+)$/i);
@@ -270,13 +266,18 @@ export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: Rob
     const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
     const total = this.parseRobinhoodNumber(amount);
 
-    const fees = Math.abs(Math.abs(total) - (qty * unitPrice));
-    const tickerSymbol = instrument.toUpperCase();
+    const fees = total ? Math.abs(Math.abs(total) - (qty * unitPrice)) : 0;
+    // Some rows name the assignment themselves: "2 CRWV Options Assigned".
+    // Bounds: ≤10 digits (contract qty), ≤20 letters (ticker), ≤10 whitespace chars each.
+    const assignment = description.match(/(\d{1,10})\s{1,10}([A-Z]{1,20})\s{1,10}Options?\s{1,10}Assigned/i);
+    const tickerSymbol = (instrument || assignment?.[2] || '').toUpperCase();
 
     const actionSide = this.mapOrderTypeToActionSide(orderType);
     const timeKey = tradeDateIso.replace(/-/g, '');
     const groupKey = [timeKey, tickerSymbol, actionSide.side, 'STOCK'].filter(Boolean).join('|');
-    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-${orderType}-${rowIndex}`;
+    // The id of rows with a CUSIP says ASSIGNED whatever they are: files imported before have it.
+    const idOrder = description.includes('CUSIP:') ? 'ASSIGNED' : orderType;
+    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-${idOrder}-${rowIndex}`;
 
     return {
         externalId,
@@ -297,56 +298,9 @@ export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: Rob
         fees: fees > 0.01 ? fees : 0,
         category: 'STOCK',
         securityId: null,
-        memo: '',
-        currency: 'USD'
-    };
-}
-
-export function parseRobinhoodAssignedStockTransaction(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction {
-    const { activityDate, processDate, description, instrument, quantity, price, amount, transCode, rowIndex } = row;
-
-    // Extract number of contracts from description like "2 CRWV Options Assigned".
-    // Bounds: ≤10 digits (contract qty), ≤20 letters (ticker), ≤10 whitespace chars each.
-    const contractMatch = description.match(/(\d{1,10})\s{1,10}([A-Z]{1,20})\s{1,10}Options?\s{1,10}Assigned/i);
-    const tickerSymbol = (instrument || (contractMatch ? contractMatch[2] : '')).toUpperCase();
-
-    // Use Process Date as entry date (string-safe, no timezone shift)
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
-
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
-    const total = this.parseRobinhoodNumber(amount);
-
-    // A put assignment delivers shares; a sale is a market sale unless its row names the assignment.
-    const isSale = transCode.toString().trim().toUpperCase() === 'SELL';
-    const isAssignment = !isSale || Boolean(contractMatch);
-    const orderType = isSale ? 'STC' : 'BTO';
-    const timeKey = tradeDateIso.replace(/-/g, '');
-    const groupKey = [timeKey, tickerSymbol, isSale ? 'CLOSE' : 'OPEN', 'STOCK'].filter(Boolean).join('|');
-    const externalId = `RH-${tradeDateIso}-${tickerSymbol}-STOCK-ASSIGNED-${rowIndex}`;
-
-    return {
-        externalId,
-        groupKey,
-        tag: isSale ? 'SELLSTOCK' : 'BUYSTOCK',
-        orderType,
-        tradeDate: tradeDateIso,
-        tradeTimeKey: timeKey,
-        ticker: tickerSymbol,
-        underlying: tickerSymbol,
-        optionType: '',
-        strike: unitPrice || null,
-        expiration: '',
-        multiplier: 1,
-        quantity: qty,
-        price: unitPrice,
-        total,
-        fees: 0,
-        category: 'STOCK',
-        securityId: null,
-        memo: isSale ? '' : 'Shares from put assignment',
+        memo: assignment && orderType === 'BTO' ? 'Shares from put assignment' : '',
         currency: 'USD',
-        ...(isAssignment ? { isAssignment: true } : {})
+        ...(assignment ? { isAssignment: true } : {})
     };
 }
 
