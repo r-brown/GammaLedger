@@ -1418,7 +1418,6 @@ class GammaLedger {
     inferOptionFlavor(trade: Parameters<typeof dashboardChartsModule.inferOptionFlavor>[0] = {}) { return dashboardChartsModule.inferOptionFlavor.call(this, trade); }
 
     renderHeadlineStrip(stats: Parameters<typeof headlineStripModule.renderHeadlineStrip>[0]) { return headlineStripModule.renderHeadlineStrip.call(this, stats); }
-    renderInventoryStrip(stats: Parameters<typeof headlineStripModule.renderInventoryStrip>[0]) { return headlineStripModule.renderInventoryStrip.call(this, stats); }
     renderGroupedMetrics(stats: Parameters<typeof groupedMetricsModule.renderGroupedMetrics>[0]) { return groupedMetricsModule.renderGroupedMetrics.call(this, stats); }
 
     renderConcentration(stats: Parameters<typeof concentrationModule.renderConcentration>[0]) { return concentrationModule.renderConcentration.call(this, stats); }

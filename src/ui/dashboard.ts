@@ -24,7 +24,6 @@ interface DashboardContext extends ReuseContext {
   syncAssignedPositionsStatusFilter(): void
   calculateAdvancedStats(): Stats
   renderHeadlineStrip(stats: Stats): void
-  renderInventoryStrip(stats: Stats): void
   renderGroupedMetrics(stats: Stats): void
   renderConcentration(stats: Stats): void
 }
@@ -49,7 +48,6 @@ function drawDashboard(this: DashboardContext): void {
 
     this.renderHeadlineStrip(stats)
     document.querySelector('.dashboard-view')?.classList.remove('is-loading')
-    this.renderInventoryStrip(stats)
     this.renderGroupedMetrics(stats)
     this.renderConcentration(stats)
 

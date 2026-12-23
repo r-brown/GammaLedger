@@ -100,13 +100,6 @@
 .bridge-bar { display: none; }
 .bridge-label > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .metric-col .row .rv, .metric-col .row [class^="rv"] { text-align: right; }
-
-/* Assigned inventory */
-.inventory-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.inventory-table th, .inventory-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--color-card-border-inner); font-weight: 400; }
-.inventory-table th:first-child, .inventory-table td:first-child { text-align: left; }
-.inventory-table thead th { color: var(--color-text-secondary); font-size: 12px; }
-.inventory-table tbody th { font-weight: 600; }
 .expiry-strip[hidden] { display: none; }
 .skip-link + * { scroll-margin-top: 0; }
 
