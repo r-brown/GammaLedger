@@ -1,5 +1,6 @@
 // The Credit Playbook table: columns, prices and the detail row.
 
+import { noRowsMessage } from '../tables/no-rows'
 import {
     createGrid,
     type ColumnState,
@@ -289,6 +290,7 @@ function createCreditStrategyDetailRenderer(context: PlaybookTableContext) {
             const pair = params.node.data._parentPair;
             this.container = document.createElement('div');
             this.container.className = 'credit-playbook-trade-detail';
+            this.container.setAttribute('role', 'gridcell');
             if (!pair) return;
 
             this.container.appendChild(renderCreditStrategyBreakdown(context, pair));
@@ -629,7 +631,7 @@ function createCreditPlaybookGridOptions(
                 direction: sortedColumn.sort === 'desc' ? 'desc' : 'asc'
             };
         },
-        overlayNoRowsTemplate: '<span class="ag-overlay-no-rows-center">No positions match the current filters.</span>'
+        overlayNoRowsTemplate: noRowsMessage(this.trades.length > 0, 'No positions match the current filters.')
     };
 }
 

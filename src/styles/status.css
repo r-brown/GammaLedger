@@ -17,7 +17,7 @@
 
 .status-badge.open {
   background-color: rgba(17, 177, 103, 0.2);
-  color: #2ccf83;
+  color: var(--color-badge-green);
   border: 1px solid rgba(41, 168, 109, 0.481);
 }
 
@@ -29,19 +29,19 @@
 
 .status-badge.assigned {
   background-color: rgba(244, 196, 45, 0.22);
-  color: #d39c00;
+  color: var(--color-badge-amber);
   border: 1px solid rgba(211, 156, 0, 0.45);
 }
 
 .status-badge.expired {
   background-color: rgba(208, 48, 78, 0.18);
-  color: #f87171;
+  color: var(--color-badge-red);
   border: 1px solid rgba(208, 48, 78, 0.45);
 }
 
 .status-badge.rolling {
   background-color: rgba(52, 120, 246, 0.16);
-  color: #3b82f6;
+  color: var(--color-badge-blue);
   border: 1px solid rgba(52, 120, 246, 0.45);
 }
 
@@ -62,19 +62,19 @@
 
 .option-type-badge.type-call {
   background-color: rgba(34, 197, 94, 0.15);
-  color: #16a34a;
+  color: var(--color-badge-green);
   border: 1px solid rgba(34, 197, 94, 0.3);
 }
 
 .option-type-badge.type-put {
   background-color: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
+  color: var(--color-badge-red);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 .option-type-badge.type-multi {
   background-color: rgba(139, 92, 246, 0.15);
-  color: #7c3aed;
+  color: var(--color-badge-violet);
   border: 1px solid rgba(139, 92, 246, 0.3);
 }
 
@@ -289,7 +289,7 @@ tr.position-itm.position-expiring-critical td,
 
 .action-btn--delete {
   background-color: var(--color-bg-4);
-  color: var(--color-error);
+  color: var(--color-badge-red);
 }
 
 .action-btn--delete:hover {

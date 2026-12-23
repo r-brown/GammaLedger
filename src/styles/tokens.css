@@ -202,6 +202,12 @@
   --color-risk-caution: #FAC775;
   --color-risk-ok: #5DCAA5;
   --color-gain: #0F6E56;
+  /* Badge text: readable (4.5:1) on its own tint. */
+  --color-badge-green: #0B6640;
+  --color-badge-amber: #7A5200;
+  --color-badge-red: #A61B2B;
+  --color-badge-blue: #1D4ED8;
+  --color-badge-violet: #6D28D9;
   --color-accent-text: #1A6873;
   --color-loss: #A32D2D;
   --color-neutral-val: var(--color-text);
@@ -303,6 +309,12 @@
     --color-risk-caution: #FBBF24;
     --color-risk-ok: #34D399;
     --color-gain: #34D399;
+    /* Badge text: readable (4.5:1) on its own tint. */
+    --color-badge-green: #4ADE80;
+    --color-badge-amber: #F4C94B;
+    --color-badge-red: #FCA5A5;
+    --color-badge-blue: #93C5FD;
+    --color-badge-violet: #C4B5FD;
     --color-accent-text: #7FD1DA;
     --color-loss: #F87171;
     --color-bridge-closed-bg: rgba(52, 211, 153, 0.18);
@@ -404,6 +416,12 @@
   --color-risk-caution: #FBBF24;
   --color-risk-ok: #34D399;
   --color-gain: #34D399;
+  /* Badge text: readable (4.5:1) on its own tint. */
+  --color-badge-green: #4ADE80;
+  --color-badge-amber: #F4C94B;
+  --color-badge-red: #FCA5A5;
+  --color-badge-blue: #93C5FD;
+  --color-badge-violet: #C4B5FD;
   --color-accent-text: #7FD1DA;
   --color-loss: #F87171;
   --color-bridge-closed-bg: rgba(52, 211, 153, 0.18);

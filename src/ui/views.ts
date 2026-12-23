@@ -67,10 +67,12 @@ export function showView(this: ViewsContext, viewName: string): void {
     // Update navigation
     document.querySelectorAll('.nav-item').forEach(item => {
         item.classList.remove('active');
+        item.removeAttribute('aria-current');
     });
     const navItem = document.querySelector(`[data-view="${viewName}"]`);
     if (navItem) {
         navItem.classList.add('active');
+        navItem.setAttribute('aria-current', 'page');
     }
 
     // Update views

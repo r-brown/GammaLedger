@@ -453,7 +453,8 @@ function buildActivePositionsBaseColumnDefs(
     return [
         {
             colId: 'attention',
-            headerName: '',
+            headerName: 'Needs attention',
+            headerClass: 'header-for-screen-readers',
             headerTooltip: 'Needs attention: hover a dot for the findings and suggested next steps',
             width: 25,
             // The grid's defaultColDef sets minWidth: 90 for every column;

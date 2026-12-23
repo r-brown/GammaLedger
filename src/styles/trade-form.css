@@ -17,7 +17,7 @@
   margin-bottom: var(--space-32);
 }
 
-.form-section h3 {
+.form-section h2 {
   margin-bottom: var(--space-16);
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--color-border);

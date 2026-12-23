@@ -30,7 +30,7 @@ export function renderConcentration(this: ConcentrationContext, stats: Stats): v
     const fmt$ = (v: number) => escapeHtml(this.formatCurrency(v, { decimals: 0 }))
 
     if (!stats.collateralByTicker.length) {
-        root.innerHTML = `<h3>Collateral Concentration</h3><div class="concentration-empty">No open positions.</div>`
+        root.innerHTML = `<h2>Collateral Concentration</h2><div class="concentration-empty">No open positions.</div>`
         return
     }
 
@@ -51,7 +51,7 @@ export function renderConcentration(this: ConcentrationContext, stats: Stats): v
     }).join('')
 
     root.innerHTML = `
-      <h3>Collateral Concentration</h3>
+      <h2>Collateral Concentration</h2>
       ${rows}
       <div class="conc-legend">
         <span><span class="conc-swatch conc-swatch--critical"></span>Critical (&gt;${rules.CRITICAL_SHARE_PCT}%)</span>

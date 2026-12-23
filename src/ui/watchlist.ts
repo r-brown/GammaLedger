@@ -199,7 +199,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
         empty.className = 'watchlist-empty-state'
         empty.innerHTML = `
             <div class="empty-icon">👀</div>
-            <h3>Your Watchlist is empty</h3>
+            <h2>Your Watchlist is empty</h2>
             <p class="chart-subtext">Add a ticker above to start tracking it.</p>
         `
         root.appendChild(empty)
