@@ -339,13 +339,6 @@ export function buildExistingExternalIdSet(this: PositionKeysContext) {
     return ids;
 }
 
-export function tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null) {
-    if (!externalId || !trade || !Array.isArray(trade.legs)) {
-        return false;
-    }
-    return trade.legs.some((leg) => leg?.externalId && leg.externalId === externalId);
-}
-
 export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg[] = []) {
     if (!Array.isArray(legs) || legs.length === 0) {
         return 'Imported Trade';

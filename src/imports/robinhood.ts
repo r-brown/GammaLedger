@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, OrderType, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
+import { sortKnownOrders, withUniqueIds } from './known-orders'
 import { isOpenedAfter, takeFromLeg, type OpenedPosition } from './position-keys'
 
 /** One CSV row, as text. */
@@ -49,8 +50,6 @@ interface RobinhoodContext {
     buildPositionIndex(trades: EnrichedTrade[]): Map<string, PositionMatchEntry[]>
     buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
     consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
-    buildExistingExternalIdSet(): Set<string>
-    tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null): boolean
     enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
     saveToStorage(): void
     markUnsavedChanges(): void
@@ -551,28 +550,17 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
 
     // Build position index from existing trades for matching closing legs
     const positionIndex = this.buildPositionIndex(this.trades);
-    const existingExternalIds = this.buildExistingExternalIdSet();
-    const seenExternalIds = new Set<string>();
 
-    // Convert all transactions to legs first
-    const allLegs: ImportLeg[] = [];
-    transactions.forEach((tx) => {
-        const leg = this.buildLegFromRobinhoodTransaction(tx);
-        if (!leg) {
-            return;
-        }
-        if (leg.externalId && (existingExternalIds.has(leg.externalId) || seenExternalIds.has(leg.externalId))) {
-            stats.duplicateLegs += 1;
-            return;
-        }
-        if (batchId) {
-            leg.importBatchId = batchId;
-        }
-        if (leg.externalId) {
-            seenExternalIds.add(leg.externalId);
-        }
-        allLegs.push(leg);
-    });
+    // Convert all transactions to legs, without the orders already in the journal
+    const readLegs = transactions
+        .map((tx) => this.buildLegFromRobinhoodTransaction(tx))
+        .filter((leg): leg is ImportLeg => leg !== null)
+        .map((leg) => (batchId ? { ...leg, importBatchId: batchId } : leg));
+    const sorted = sortKnownOrders(readLegs, this.trades);
+    stats.duplicateLegs = sorted.known.length;
+    const newLegs = withUniqueIds([...sorted.fresh, ...sorted.unclear], this.trades);
+    const allLegs = newLegs.slice(0, sorted.fresh.length);
+    const unclearLegs = newLegs.slice(sorted.fresh.length);
 
     // Separate into opening and closing legs
     const openingLegs = allLegs.filter((leg) => this.getLegSide(leg) === 'OPEN');
@@ -662,7 +650,6 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
             existingMatch.matched.forEach((entry) => {
                 const targetTrade = entry.trade;
                 if (!targetTrade) return;
-                if (this.tradeContainsExternalId(targetTrade, closingLeg.externalId)) return;
 
                 const bucket = updates.get(targetTrade.id) || [];
                 const legClone = takeFromLeg(closingLeg, entry.quantity);
@@ -850,6 +837,24 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
         [...toRemove].sort((a, b) => b - a).forEach((i) => newTrades.splice(i, 1));
     }
 
+    const addReviewTrade = (ticker: string, legs: ImportLeg[], note: string, status?: string) => {
+        const id = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+        newTrades.push({
+            id,
+            ticker,
+            strategy: 'Import Review',
+            ...(status ? { status } : {}),
+            exitReason: '',
+            notes: this.composeImportNotes(context, { legCount: legs.length, note }),
+            legs: legs.map((leg) => this.sanitizeImportedLeg(leg)),
+            importBatchId: batchId,
+            importReview: true
+        });
+        reviewTradeIds.push(id);
+        stats.reviewTradesCreated += 1;
+        stats.legsAddedToNewTrades += legs.length;
+    };
+
     // Handle unmatched closing legs - create one review trade per ticker
     if (unmatchedClosingLegs.length > 0) {
         const byTicker = new Map<string, ImportLeg[]>();
@@ -861,32 +866,19 @@ export function buildRobinhoodImportPayload(this: RobinhoodContext, parsed: { tr
             byTicker.get(tk)!.push(leg);
         });
 
-        byTicker.forEach((legs, tk) => {
-            const note = this.composeImportNotes(context, {
-                legCount: legs.length,
-                note: 'Review required: closing legs have no matching open position.'
-            });
-
-            const sanitizedLegs = legs.map((leg) => this.sanitizeImportedLeg(leg));
-            const reviewId = `IMP-REVIEW-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-
-            newTrades.push({
-                id: reviewId,
-                ticker: tk,
-                strategy: 'Import Review',
-                status: 'Closed',
-                exitReason: '',
-                notes: note,
-                legs: sanitizedLegs,
-                importBatchId: batchId,
-                importReview: true
-            });
-
-            reviewTradeIds.push(reviewId);
-            stats.reviewTradesCreated += 1;
-            stats.legsAddedToNewTrades += sanitizedLegs.length;
-        });
+        byTicker.forEach((legs, tk) => addReviewTrade(tk, legs, 'Review required: closing legs have no matching open position.', 'Closed'));
     }
+
+    // One review trade per contract, so that each can be approved or discarded on its own
+    const unclearGroups = new Map<string, ImportLeg[]>();
+    unclearLegs.forEach((leg) => {
+        const key = [leg.tickerSymbol, leg.type, leg.type === 'STOCK' ? '' : leg.strike, leg.expirationDate, leg.executionDate, leg.orderType].join('|');
+        unclearGroups.set(key, [...(unclearGroups.get(key) || []), leg]);
+    });
+    unclearGroups.forEach((legs) => addReviewTrade(
+        legs[0].tickerSymbol || 'UNKNOWN', legs,
+        'Review required: this order may already be in your journal with another price, quantity, date or contract. Discard it if so, approve it if it is a separate order.'
+    ));
 
     stats.totalTradesCreated = newTrades.length;
     stats.tradesUpdated = updates.size;

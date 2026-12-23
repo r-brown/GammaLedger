@@ -2088,8 +2088,6 @@ class GammaLedger {
 
     buildExistingExternalIdSet() { return importPositionKeysModule.buildExistingExternalIdSet.call(this); }
 
-    tradeContainsExternalId(trade: Parameters<typeof importPositionKeysModule.tradeContainsExternalId>[0], externalId: string) { return importPositionKeysModule.tradeContainsExternalId.call(this, trade, externalId); }
-
     inferStrategyFromLegs(legs: Parameters<typeof importPositionKeysModule.inferStrategyFromLegs>[0] = []) { return importPositionKeysModule.inferStrategyFromLegs.call(this, legs); }
 
     composeImportNotes(context: Parameters<typeof importPositionKeysModule.composeImportNotes>[0] = {}, options: Parameters<typeof importPositionKeysModule.composeImportNotes>[1] = {}) { return importPositionKeysModule.composeImportNotes.call(this, context, options); }
