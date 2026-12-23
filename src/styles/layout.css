@@ -203,7 +203,6 @@
   border-color: var(--color-brand-purple-fg);
   color: var(--color-brand-purple-fg);
   background-color: rgba(var(--color-brand-purple-rgb), 0.12);
-  outline: none;
 }
 
 .sidebar-nav {
@@ -266,7 +265,6 @@
 .sidebar-link:focus-visible {
   color: var(--color-brand-purple-fg);
   text-decoration: underline;
-  outline: none;
 }
 
 .nav-item {

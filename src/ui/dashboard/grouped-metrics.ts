@@ -70,7 +70,7 @@ function buildBridgeColumn(this: GroupedMetricsContext, stats: Stats): string {
         ? 'no wheel/PMCC cycles'
         : `${wheelOpen} open · ${wheelClosed} closed`
 
-    const unrealizedSub = `${unrealizedPositions} ${unrealizedPositions === 1 ? 'position' : 'positions'} MTM`
+    const unrealizedSub = `${unrealizedPositions} ${unrealizedPositions === 1 ? 'open position' : 'open positions'}`
 
     // Quote-coverage chip: how many of the positions behind this number carry
     // a real mark vs. raw cashflow (open short options at full credit).
@@ -106,7 +106,7 @@ function buildBridgeColumn(this: GroupedMetricsContext, stats: Stats): string {
       </div>`
 
     return `
-      <h3>P&amp;L Performance</h3>
+      <h2>P&amp;L Performance</h2>
       ${row(
         'Closed trades',
         closedSub,
@@ -227,7 +227,7 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         ${buildBridgeColumn.call(this, stats)}
       </div>
       <div class="metric-col">
-        <h3>Risk &amp; Exposure</h3>
+        <h2>Risk &amp; Exposure</h2>
         ${buildGreeksRows.call(this, stats)}
         <div class="row"><span class="rl">Open premium pending&nbsp;${infoPopoverIcon('Net cash already booked on open option contracts (credits minus debits, net of fees), grouped by expiration.\nCollected but NOT yet earned: it becomes Realized only when each contract expires worthless or is closed — buybacks and rolls will reduce it. This is the premium a CSP/wheel seller is still working for.')}</span><span class="${valClass(stats.pendingPremium)}">${fmtSigned$(stats.pendingPremium)}</span></div>
         ${anomalies > 0 ? `<div class="row"><span class="rl">&#x26A0; Leg data anomalies&nbsp;${infoPopoverIcon(`The leg-realization engine found ${String(stats.realizationAnomalies.orphanCloseGroups)} option group(s) with more closing than opening contracts and ${String(stats.realizationAnomalies.closeAfterExpiryLegs)} closing leg(s) executed after their recorded expiration date.\nThis usually means a buyback leg carries the wrong expiration — its debit is realized immediately while the matching credit stays pending, understating realized P&L.\nFix: edit the trade and correct the closing leg's expiration date.`)}</span><span class="rv-neg">${escapeHtml(stats.realizationAnomalies.tickers.join(', '))}</span></div>` : ''}
@@ -241,7 +241,7 @@ export function renderGroupedMetrics(this: GroupedMetricsContext, stats: Stats):
         <div class="row"><span class="rl">Max drawdown&nbsp;${infoPopoverIcon('Largest peak-to-trough dip of the cumulative realized P&L curve, day by day. Partial closes count on the day they happen.\nThe percentage is relative to the P&L peak — not to account equity, since GammaLedger does not track account size.')}</span><span class="${stats.maxDrawdown > 20 ? 'rv-neg' : 'rv-warn'}">${fmtSigned$(-Math.abs(stats.maxDrawdownDollars))} (${stats.maxDrawdown.toFixed(1)}% of peak)</span></div>
       </div>
       <div class="metric-col">
-        <h3>Trade Quality</h3>
+        <h2>Trade Quality</h2>
         <div class="row"><span class="rl">Total ROI&nbsp;${infoPopoverIcon(roiHelp)}</span><span class="${plClass(stats.totalROI)}">${signPct(fmtPct(stats.totalROI), stats.totalROI)}</span></div>
         <div class="row"><span class="rl">Win rate</span><span class="rv">${stats.winRate.toFixed(1)}%</span></div>
         <div class="win-bar-wrap"><div class="win-bar" style="width:${Math.max(0, Math.min(100, stats.winRate))}%"></div></div>

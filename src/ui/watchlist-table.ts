@@ -226,6 +226,7 @@ function createWatchlistDetailRenderer(context: WatchlistContext) {
 
             this.container = document.createElement('div')
             this.container.className = 'watchlist-detail'
+            this.container.setAttribute('role', 'gridcell')
 
             // ── My notes & rating ────────────────────────────────
             const card = document.createElement('div')

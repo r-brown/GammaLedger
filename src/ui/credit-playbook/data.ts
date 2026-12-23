@@ -32,6 +32,8 @@ interface CreditPlaybookDataContext {
     hasOpenGroups: boolean
     openGroupKeys: Set<string>
   }
+  /** Infinity when the loss has no limit. */
+  getPeakCapitalAtRisk(trade: TradeRecord): number
   summarizeLegs(legs: unknown[]): { activeOpenLegs: NormalizedLeg[] }
   buildLegLifecycleKey(leg: Record<string, unknown>): string
   getLegAction(leg: Record<string, unknown>): string
@@ -62,7 +64,8 @@ function getPairSortTimestamp(pair: LegPair): number {
     return Number.NEGATIVE_INFINITY;
 }
 
-function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldStock: boolean): void {
+/** `optionCash` is the option profit of a trade with nothing open, null while something is. */
+function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldStock: boolean, optionCash: number | null): void {
     if (!pairs.length) {
         return;
     }
@@ -93,9 +96,11 @@ function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldSto
         return;
     }
 
-    const optionPL = pairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.premium) ?? 0), 0);
-    const stockAdjustment = Number((tradePL - optionPL).toFixed(2));
-    if (Math.abs(stockAdjustment) < 0.005) {
+    const premium = pairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.premium) ?? 0), 0);
+    // An option settled in cash: that money is option profit, not stock profit.
+    const settlement = optionCash === null ? 0 : Number((optionCash - premium).toFixed(2));
+    const stockAdjustment = Number((tradePL - premium - settlement).toFixed(2));
+    if (settlement === 0 && Math.abs(stockAdjustment) < 0.005) {
         return;
     }
 
@@ -110,7 +115,8 @@ function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldSto
     });
 
     const targetPair = pairs[targetIndex];
-    const nextPL = (getFiniteNumber(targetPair.pl) ?? getFiniteNumber(targetPair.premium) ?? 0) + stockAdjustment;
+    const nextPL = (getFiniteNumber(targetPair.pl) ?? getFiniteNumber(targetPair.premium) ?? 0) + settlement + stockAdjustment;
+    targetPair.optionPL = (targetPair.optionPL ?? 0) + settlement;
     targetPair.stockPL = stockAdjustment;
     if (hasHeldStock) {
         targetPair.unrealizedStockPL = stockAdjustment;
@@ -119,11 +125,6 @@ function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldSto
     }
     targetPair.allInPL = Number(nextPL.toFixed(2));
     targetPair.pl = Number(nextPL.toFixed(2));
-
-    const capital = getFiniteNumber(targetPair.capital);
-    targetPair.roi = capital && capital > 0
-        ? Number((((targetPair.pl as number) / capital) * 100).toFixed(2))
-        : null;
 }
 
 function getPairDate(value: unknown): Date | null {
@@ -226,7 +227,6 @@ function buildCreditStrategyAggregate(
     const unrealizedStockPL = normalizedChildPairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.unrealizedStockPL) ?? 0), 0);
     const stockPL = realizedStockPL + unrealizedStockPL;
     const allInPL = realizedOptionPL + stockPL;
-    const capital = openPairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.capital) ?? 0), 0);
 
     return {
         tradeId: trade.id as string,
@@ -249,8 +249,6 @@ function buildCreditStrategyAggregate(
         unrealizedStockPL,
         allInPL,
         pl: allInPL,
-        roi: capital > 0 ? (allInPL / capital) * 100 : null,
-        capital,
         entryDate,
         expirationDate: currentExpiration,
         exitDate,
@@ -308,7 +306,10 @@ export function extractCreditPlaybookLegPairs(
             this.extractIndividualLegPairs(trade, legs, now, tradePairs);
         }
 
-        reconcileClosedTradePL(trade, tradePairs, this.getTradeOpenStockShares(trade) > 0);
+        const realization = this.summarizeLegRealization(trade);
+        const hasHeldStock = this.getTradeOpenStockShares(trade) > 0;
+        reconcileClosedTradePL(trade, tradePairs, hasHeldStock,
+            hasHeldStock || realization.hasOpenGroups ? null : realization.realizedCashFlow);
         let addedPairs: LegPair[];
         if (this.isWheelTrade(trade)) {
             addedPairs = [buildCreditStrategyAggregate(this, trade, tradePairs, now, 'wheel')];
@@ -324,7 +325,6 @@ export function extractCreditPlaybookLegPairs(
             // Non-aggregate rows historically treated every opening credit or
             // debit as option P&L. Reclassify that amount: terminated groups
             // are realized; the still-open group is valued by Schwab below.
-            const realization = this.summarizeLegRealization(trade);
             const realizedOptionPL = getFiniteNumber(realization.realizedCashFlow) ?? 0;
             for (const pair of addedPairs) {
                 pair.realizedOptionPL = 0;
@@ -349,15 +349,20 @@ export function extractCreditPlaybookLegPairs(
             markedPair.unrealizedOptionPL = Number(currentOptionPL);
             markedPair.allInPL = (Number(markedPair.allInPL ?? markedPair.pl) || 0) + Number(currentOptionPL);
             markedPair.pl = markedPair.allInPL;
-            const capital = Number(markedPair.capital);
-            markedPair.roi = Number.isFinite(capital) && capital > 0
-                ? (Number(markedPair.allInPL) / capital) * 100
-                : null;
+        } else if (realization.hasOpenGroups) {
+            // Without a price nobody knows what the open options are worth: no result, not $0.
+            for (const pair of addedPairs.filter(pair => pair.isOpen)) {
+                pair.allInPL = null;
+                pair.pl = null;
+                pair.isUnpriced = true;
+            }
         }
+        // The trade's own risk, so that a row's return is its share of the trade's return.
+        const capital = this.getPeakCapitalAtRisk(trade);
         for (const pair of addedPairs) {
-            const capital = Number(pair.capital);
-            pair.roi = Number.isFinite(capital) && capital > 0
-                ? ((Number(pair.allInPL ?? pair.pl) || 0) / capital) * 100
+            pair.capital = realization.hasOpenGroups ? entry.capitalAtRisk : 0;
+            pair.roi = Number.isFinite(capital) && capital > 0 && typeof pair.allInPL === 'number'
+                ? (pair.allInPL / capital) * 100
                 : null;
         }
         pairs.push(...addedPairs);

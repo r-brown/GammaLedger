@@ -179,7 +179,7 @@
 .settings-badge[hidden] { display: none; }
 .settings-view [role="status"]:empty { display: none; }
 .settings-view .ai-provider-switch { align-self: flex-start; }
-.settings-badge--ok { color: var(--color-success); background: rgba(var(--color-success-rgb), 0.12); }
+.settings-badge--ok { color: var(--color-badge-green); background: rgba(var(--color-success-rgb), 0.12); }
 .settings-badge--warn { color: var(--color-warning); background: rgba(var(--color-warning-rgb), 0.14); }
 
 .settings-field {
@@ -528,3 +528,6 @@
   background: var(--color-border);
   margin: var(--space-16) 0;
 }
+
+/* A link inside a sentence is not told apart by color alone. */
+.settings-help-text a { text-decoration: underline; }

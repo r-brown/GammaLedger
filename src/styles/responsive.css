@@ -339,7 +339,12 @@
 /* Focus states for accessibility */
 .nav-item:focus-visible,
 .action-btn:focus-visible,
-.ticker-link:focus-visible {
+.ticker-link:focus-visible,
+.btn:focus-visible,
+.icon-button:focus-visible,
+.sidebar-toggle:focus-visible,
+.sidebar-link:focus-visible,
+.ai-consent-modal__close:focus-visible {
   outline: var(--focus-outline);
   outline-offset: 2px;
 }

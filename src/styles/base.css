@@ -23,6 +23,14 @@ body {
 }
 
 /* Typography */
+/* Browsers give these their own font. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 h1,
 h2,
 h3,

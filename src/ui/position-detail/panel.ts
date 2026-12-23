@@ -253,6 +253,7 @@ export function createPositionDetailPanelRenderer(
       const trade = params.node.data._parentTrade as Record<string, unknown>
       const ticker = String(trade.ticker ?? '').toUpperCase()
       this.container = buildPanelSkeleton(ticker, { threeCol, tradeBreakdown })
+      this.container.setAttribute('role', 'gridcell')
       const activeStrike = typeof trade.activeStrikePrice === 'number'
         ? trade.activeStrikePrice
         : (typeof trade.strikePrice === 'number' ? trade.strikePrice : null)

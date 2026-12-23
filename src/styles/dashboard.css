@@ -516,7 +516,6 @@
   background: rgba(var(--color-brand-purple-rgb), 0.18);
   color: var(--color-brand-purple-fg-hover);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-  outline: none;
 }
 
 .ai-consent-modal__header {

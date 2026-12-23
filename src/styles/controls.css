@@ -68,7 +68,6 @@
   border-color: var(--color-brand-purple-fg);
   color: var(--color-brand-purple-fg);
   background-color: rgba(var(--color-brand-purple-rgb), 0.12);
-  outline: none;
 }
 
 .import-view {

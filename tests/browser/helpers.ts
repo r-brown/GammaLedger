@@ -40,7 +40,7 @@ export async function openApp(page: Page, stored?: string) {
         if (sessionStorage.getItem('prepared')) return
         sessionStorage.setItem('prepared', 'yes')
         localStorage.setItem('GammaLedgerDisclaimerAcceptedAt', '2026-12-01T00:00:00.000Z')
-        if (text !== undefined) localStorage.setItem(key!, text)
+        if (text) localStorage.setItem(key!, text)
     }, [DATABASE, stored] as const)
     await page.goto('./')
     await ready(page)

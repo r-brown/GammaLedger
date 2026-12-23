@@ -209,11 +209,12 @@ button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-
   .announcement-banner { gap: var(--space-8); padding: var(--space-6) var(--space-12); font-size: var(--font-size-xs); line-height: 1.4; }
   .announcement-banner__dot { display: none; }
   .app-header { padding: var(--space-10) var(--space-12); gap: var(--space-8); }
-  .header-left h1 { font-size: var(--font-size-xl); }
+  .header-left h1 { font-size: var(--font-size-xl); text-align: left; }
+  .header-left { gap: var(--space-4) var(--space-12); }
   .header-left .market-status { margin-top: 0; }
   .share-action__label, .file-management__sep { display: none; }
   .file-management { flex-wrap: nowrap; gap: var(--space-4); max-width: 100%; }
-  .file-management .btn { padding: var(--space-6) var(--space-8); font-size: var(--font-size-xs); white-space: nowrap; }
+  .file-management .btn { padding: var(--space-6) var(--space-8); font-size: var(--font-size-xs); line-height: 1.25; white-space: normal; }
   .file-info { margin-top: 0; }
   .sample-data-banner { margin: var(--space-12) var(--space-16) 0; padding: var(--space-10) var(--space-12); gap: var(--space-8); }
   .watchlist-add-form { flex-wrap: wrap; }
@@ -226,3 +227,11 @@ button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-
 
 /* 24px hit area around the 14px glyph without moving the layout. */
 .external-analytics-icon { box-sizing: content-box; padding: 5px; margin: -5px; }
+
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .trades-grid__actions .action-btn,
+  .filter-chip { min-height: 32px; }
+  .announcement-banner__cta { padding-block: 5px; }
+  .announcement-banner__dismiss { min-width: 32px; min-height: 32px; }
+}

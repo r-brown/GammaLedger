@@ -19,6 +19,10 @@ import * as statsModule from '../../../src/calculations/stats'
 import * as assignmentStatsModule from '../../../src/calculations/assignment-stats'
 import * as shareCardModule from '../../../src/ui/share-card'
 import * as profitRangesModule from '../../../src/ui/profit-ranges'
+import * as creditPlaybookDataModule from '../../../src/ui/credit-playbook/data'
+import * as creditPlaybookEntriesModule from '../../../src/ui/credit-playbook/entries'
+import * as creditPlaybookMetricsModule from '../../../src/ui/credit-playbook/metrics'
+import * as creditPlaybookModule from '../../../src/ui/credit-playbook/index'
 import * as mcpModule from '../../../src/integrations/mcp'
 import * as importOfxModule from '../../../src/imports/ofx'
 import * as ofxOrdersModule from '../../../src/imports/ofx-orders'
@@ -41,6 +45,7 @@ const modules: Record<string, Record<string, unknown>> = {
     legsModule, legSummaryModule, lifecycleModule, enrichModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
     legFormModule, pnlModule, legRealizationModule, statsModule, assignmentStatsModule, dates, dom, fmt,
     shareCardModule, profitRangesModule, mcpModule,
+    creditPlaybookDataModule, creditPlaybookEntriesModule, creditPlaybookMetricsModule, creditPlaybookModule,
     importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule,
     importControlsModule, importLogModule, csvMapperModule, persistModule
 }

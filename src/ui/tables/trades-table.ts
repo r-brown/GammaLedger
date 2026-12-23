@@ -1,6 +1,7 @@
 // src/ui/tables/trades-table.ts — Wave 9: Trades table rendering and actions.
 // Uses the .call(this, …) delegation pattern.
 
+import { noRowsMessage } from './no-rows'
 import {
   createGrid,
   type ColDef,
@@ -576,9 +577,11 @@ function createTradesGridOptions(this: TradesTableContext, trades: TradeRecord[]
         suppressCellFocus: false,
         maintainColumnOrder: true,
         onSortChanged: (event: SortChangedEvent<TradeRecord>) => syncSortFromGrid.call(this, event),
-        overlayNoRowsTemplate: '<span class="ag-overlay-no-rows-center">No trades match the current filters.</span>'
+        overlayNoRowsTemplate: noRowsMessage(this.trades.length > 0, NONE_MATCH)
     };
 }
+
+const NONE_MATCH = 'No trades match the current filters.';
 
 /** A long list scrolls inside the table, which then draws only the visible rows. */
 const layoutFor = (rows: number): 'normal' | 'autoHeight' => (rows > MAX_ROWS_AT_FULL_HEIGHT ? 'normal' : 'autoHeight');
@@ -612,6 +615,7 @@ export function renderTradesTable(this: TradesTableContext, trades: TradeRecord[
     } else {
         this.tradesGridApi.updateGridOptions({
             domLayout: layoutFor(tradesToRender.length),
+            overlayNoRowsTemplate: noRowsMessage(this.trades.length > 0, NONE_MATCH),
             rowData: buildRowsWithDetail(tradesToRender, this.expandedTradeId)
         });
         this.tradesGridApi.setColumnsVisible(['askCoach'], Boolean(this.isAIConfigured?.()));

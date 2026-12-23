@@ -22,7 +22,11 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
     const closedCount = closedPairs.length;
 
     const totalPremium = legPairs.reduce((sum, pair) => sum + (Number(pair.premium) || 0), 0);
-    const totalCapital = activePairs.reduce((sum, pair) => sum + (Number(pair.capital) || 0), 0);
+    // Every row of a trade carries the risk of the whole trade: count it once.
+    const risks = [...new Map(activePairs.map(pair => [pair.tradeId, pair.capital])).values()];
+    const totalCapital = risks.reduce<number>((sum, risk) => sum + (Number(risk) || 0), 0);
+    const unlimitedCount = risks.filter(risk => risk === null).length;
+    const unpricedCount = new Set(legPairs.filter(pair => pair.isUnpriced).map(pair => pair.tradeId)).size;
 
     const realizedOptionPL = legPairs.reduce((sum, pair) => {
         const optionPL = Number(pair.realizedOptionPL);
@@ -45,6 +49,9 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
     }, 0);
     const markedOptionCount = legPairs.filter(pair => Number.isFinite(Number(pair.unrealizedOptionPL))).length;
     const allInMarkedPL = realizedOptionPL + unrealizedOptionPL + realizedStockPL + unrealizedStockPL;
+
+    const hasKnownResult = hasRealizedOptions || markedOptionCount > 0 || realizedStockPL !== 0 || unrealizedStockPL !== 0;
+    const unpricedLabel = `${unpricedCount} open position${unpricedCount === 1 ? '' : 's'}`;
 
     const winners = closedPairs.filter((p) => (Number(p.allInPL ?? p.pl) || 0) > 0).length;
     const winRate = closedCount > 0 ? (winners / closedCount) * 100 : null;
@@ -72,8 +79,12 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
         {
             group: 'accounting',
             label: 'All-in marked P&L',
-            value: this.formatCurrency(allInMarkedPL),
-            sublabel: 'Realized + unrealized options + stock P&L',
+            value: unpricedCount > 0 && !hasKnownResult ? '—' : this.formatCurrency(allInMarkedPL),
+            sublabel: unpricedCount === 0
+                ? 'Realized + unrealized options + stock P&L'
+                : hasKnownResult
+                    ? `Without ${unpricedLabel} that ${unpricedCount === 1 ? 'has' : 'have'} no price`
+                    : `${unpricedLabel} ${unpricedCount === 1 ? 'has' : 'have'} no price`,
             valueClass: allInMarkedPL > 0 ? 'pl-positive' : (allInMarkedPL < 0 ? 'pl-negative' : undefined)
         },
         {
@@ -123,7 +134,9 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             group: 'overview',
             label: 'Active Risk',
             value: this.formatCurrency(totalCapital),
-            sublabel: openCount > 0 ? `Across ${openCount} open position${openCount === 1 ? '' : 's'}` : 'No open positions',
+            sublabel: openCount > 0
+                ? `${openCount} open position${openCount === 1 ? '' : 's'}${unlimitedCount > 0 ? `, ${unlimitedCount} without a risk limit not counted` : ''}`
+                : 'No open positions',
             valueClass: undefined
         },
         {

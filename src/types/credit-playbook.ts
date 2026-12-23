@@ -30,8 +30,10 @@ export interface LegPair {
   stockPL?: number
   realizedStockPL?: number
   unrealizedStockPL?: number
-  allInPL?: number
-  pl?: number
+  /** Null for an open position without a price. */
+  allInPL?: number | null
+  pl?: number | null
+  isUnpriced?: boolean
   roi?: number | null
   dte?: number | null
   entryDate?: Date | null
@@ -39,7 +41,8 @@ export interface LegPair {
   exitDate?: Date | null
   daysHeld?: number | null
   currentPrice?: number
-  capital?: number
+  /** Capital at risk of the whole trade, repeated on each of its rows; null when the loss has no limit. */
+  capital?: number | null
   [key: string]: unknown
 }
 
