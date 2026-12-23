@@ -6,10 +6,13 @@ import {
   ColumnApiModule,
   DateFilterModule,
   ModuleRegistry,
+  NumberEditorModule,
   NumberFilterModule,
   PinnedRowModule,
   RenderApiModule,
+  RowApiModule,
   RowStyleModule,
+  TextEditorModule,
   TextFilterModule,
   TooltipModule,
   createGrid as createAgGrid,
@@ -25,18 +28,22 @@ import {
 
 // Only the features the tables use, to keep the bundle small. A missing one
 // shows up as an AG Grid console error naming the module to add.
-ModuleRegistry.registerModules([
+export const GRID_MODULES = [
   ClientSideRowModelApiModule,
   ColumnApiModule,
   RenderApiModule,
+  RowApiModule,
   PinnedRowModule,
   CellStyleModule,
   RowStyleModule,
   TooltipModule,
   TextFilterModule,
   NumberFilterModule,
-  DateFilterModule
-]);
+  DateFilterModule,
+  TextEditorModule,
+  NumberEditorModule
+];
+ModuleRegistry.registerModules(GRID_MODULES);
 
 /** Enter or Space on a focused cell does what clicking the row does. */
 function rowKeyboardActivation<TData>(options: GridOptions<TData>): GridOptions<TData>['onCellKeyDown'] {
