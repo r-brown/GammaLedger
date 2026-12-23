@@ -58,7 +58,7 @@ describe('values without enriched fields', () => {
         expect(context.calculateDTE('2026-12-18', { status: 'Open' })).toBe(0)
         expect(context.calculateDTE('2026-12-24', { status: 'Closed' })).toBe(0)
         expect(context.calculateDTE('', { status: 'Open', strategy: 'PMCC', pmccShortExpiration: '2026-12-31' })).toBe(9)
-        expect(context.calculateDTE('', { status: 'Open', strategy: 'PMCC' })).toBe(0)
+        expect(context.calculateDTE('', { status: 'Open', strategy: 'PMCC' })).toBeNull()
     })
 
     test('no trade, no figures', () => {

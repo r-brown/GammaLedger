@@ -1790,9 +1790,9 @@ class GammaLedger {
 
     renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.renderQuoteValue>[2], quote: Parameters<typeof finnhubModule.renderQuoteValue>[3]) { return finnhubModule.renderQuoteValue.call(this, cell, row, trade, quote); }
 
-    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent.call(this, quote); }
+    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent(quote); }
 
-    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue.call(this, quote); }
+    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue(quote); }
 
     setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.setQuoteCellError>[2], message: string) { return finnhubModule.setQuoteCellError.call(this, cell, row, trade, message); }
 
@@ -2068,7 +2068,7 @@ class GammaLedger {
 
     parseOfxDate(value: unknown) { return importOfxModule.parseOfxDate.call(this, value); }
 
-    mapOfxOrderType(tag: string, rawType: unknown, units = 0) { return importOfxModule.mapOfxOrderType.call(this, tag, rawType, units); }
+    mapOfxOrderType(tag: string, rawType: unknown) { return importOfxModule.mapOfxOrderType(tag, rawType); }
 
     extractOfxTransactions(doc: Parameters<typeof importOfxModule.extractOfxTransactions>[0], securities: Parameters<typeof importOfxModule.extractOfxTransactions>[1]) { return importOfxModule.extractOfxTransactions.call(this, doc, securities); }
 
@@ -2087,8 +2087,6 @@ class GammaLedger {
     consumePositionMatches(index: Parameters<typeof importPositionKeysModule.consumePositionMatches>[0], key: string, leg: Parameters<typeof importPositionKeysModule.consumePositionMatches>[2]) { return importPositionKeysModule.consumePositionMatches.call(this, index, key, leg); }
 
     buildExistingExternalIdSet() { return importPositionKeysModule.buildExistingExternalIdSet.call(this); }
-
-    tradeContainsExternalId(trade: Parameters<typeof importPositionKeysModule.tradeContainsExternalId>[0], externalId: string) { return importPositionKeysModule.tradeContainsExternalId.call(this, trade, externalId); }
 
     inferStrategyFromLegs(legs: Parameters<typeof importPositionKeysModule.inferStrategyFromLegs>[0] = []) { return importPositionKeysModule.inferStrategyFromLegs.call(this, legs); }
 

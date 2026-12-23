@@ -9,6 +9,7 @@ import { evaluateAttention, type AttentionInput, type AttentionItem } from '@cal
 import { computeNetOpenLegs, filterUnexpired } from '@calculations/net-open-legs.js'
 import { daysBetweenIso, tradeQuoteFacts, type TradeQuoteLike } from '@calculations/market-facts.js'
 import { resolveSpotForTrade, tradeToNetLegInputs, todayISO, type PortfolioGreeksContext } from './dashboard/portfolio-greeks.js'
+import { toFiniteNumber } from '@utils/formatting'
 
 export type { AttentionFinding, AttentionItem } from '@calculations/attention.js'
 
@@ -28,7 +29,6 @@ function buildAttentionInputs(this: AttentionMapContext, trades: TradeRecord[]):
     return trades.map((trade) => {
         const netLegs = filterUnexpired(computeNetOpenLegs(tradeToNetLegInputs.call(this, trade)), iso)
         const hasShortOptions = netLegs.some(leg => leg.type !== 'STOCK' && leg.netQuantity < 0)
-        const dteRaw = Number(trade.dte)
         const strike = this.parseDecimal(trade.activeStrikePrice ?? trade.strikePrice, null, { allowNegative: false })
         const cashFlow = Number(trade.cashFlow)
         const unrealized = Number(trade.unrealizedPL)
@@ -40,7 +40,7 @@ function buildAttentionInputs(this: AttentionMapContext, trades: TradeRecord[]):
             tradeId: String(trade.id ?? ''),
             ticker: String(trade.ticker ?? ''),
             strategy: String(trade.strategy ?? ''),
-            dte: Number.isFinite(dteRaw) ? dteRaw : null,
+            dte: toFiniteNumber(trade.dte),
             shortStrike: hasShortOptions && Number.isFinite(strike as number) ? (strike as number) : null,
             flavor: this.inferOptionFlavor(trade),
             spot: resolveSpotForTrade.call(this, trade),

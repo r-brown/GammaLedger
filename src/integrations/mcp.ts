@@ -3,6 +3,7 @@
 
 import type { AssignmentRecord, Stats } from '@types-gl/stats'
 import type { EnrichedTrade } from '@types-gl/trade'
+import { toFiniteNumber } from '@utils/formatting'
 
 type Compact = Record<string, unknown>
 interface StrategyTotals {
@@ -54,7 +55,7 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         );
 
         // Time-windowed realized P&L using existing getClosedTradesInRange logic
-        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + (Number(t.pl) || 0), 0);
+        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + realizedOf(t), 0);
         const plByRange: Record<string, number | null> = {};
         ['7D', 'MTD', '1M', '3M', 'YTD', '1Y'].forEach((range: string) => {
             plByRange[range] = r2(sumPL(this.getClosedTradesInRange(range)));
@@ -169,8 +170,9 @@ export function buildMCPContext(this: MCPContextBuilderContext) {
         // DTE buckets for active positions (technical risk indicator)
         const dteDistribution = { expired: 0, '0-7d': 0, '8-30d': 0, '31-60d': 0, '61-90d': 0, '90d+': 0 };
         openTrades.forEach(t => {
-            const dte = Number(t.dte);
-            if (!Number.isFinite(dte) || dte < 0) dteDistribution.expired++;
+            const dte = toFiniteNumber(t.dte);
+            if (dte === null) return;
+            if (dte < 0) dteDistribution.expired++;
             else if (dte <= 7) dteDistribution['0-7d']++;
             else if (dte <= 30) dteDistribution['8-30d']++;
             else if (dte <= 60) dteDistribution['31-60d']++;

@@ -278,8 +278,8 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
   /** Days between openedDate and (closedDate or today). */
   daysHeld: number
 
-  /** Days to nearest expiration. Negative if already past. */
-  dte: number
+  /** Days to the nearest expiration, 0 once past. Null without one, as for shares. */
+  dte: number | null
 
   /** ROI annualized to a 7-day basis. */
   weeklyROI: number
