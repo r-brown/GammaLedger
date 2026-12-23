@@ -1,6 +1,4 @@
-import type { ISODate, DollarAmount, SortDirection, CumulativePLRange, LifecycleStatus, QuoteState } from './common'
-import type { EnrichedTrade } from './trade'
-import type { NormalizedLeg } from './leg'
+import type { ISODate, DollarAmount, CumulativePLRange, LifecycleStatus } from './common'
 
 // ---------------------------------------------------------------------------
 // §13 — FilterState (trades list)
@@ -26,41 +24,6 @@ export interface FilterState {
 
   /** Inclusive upper bound for trade date. null = no upper bound. */
   dateTo: ISODate | null
-}
-
-// ---------------------------------------------------------------------------
-// §14 — QuoteEntry
-// Runtime Finnhub quote cache entry.
-// ---------------------------------------------------------------------------
-
-/**
- * Cache entry for a single trade's live market quote.
- * Lives in-memory in this.activeQuoteEntries (Map<string, QuoteEntry>).
- */
-export interface QuoteEntry {
-  /** Trade identifier — the Map key. */
-  tradeId: string
-
-  /** Underlying ticker symbol. */
-  ticker: string
-
-  /** Current fetch lifecycle state. */
-  state: QuoteState
-
-  /** Epoch ms of the last successful fetch; null before first fetch. */
-  lastUpdated: number | null
-
-  /** Latest mid price; null until a successful quote arrives. */
-  price: DollarAmount | null
-
-  /** Day change in dollars; null until a successful quote arrives. */
-  change: DollarAmount | null
-
-  /** Day change as a percent; null until a successful quote arrives. */
-  changePercent: number | null
-
-  /** Error message when state === 'error'. */
-  error: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -115,40 +78,6 @@ export interface ShareCardState {
   timestamp: string | null
   /** Pixel size of the exported image (square). */
   exportSize: number
-}
-
-// ---------------------------------------------------------------------------
-// §19 — CreditPlaybookEntry (partial; verify during conversion)
-// ---------------------------------------------------------------------------
-
-/**
- * One row in the credit-playbook table.
- * Shape approximate — verify against getCreditPlaybookEntries / mapCreditTradeToEntry
- * during the src/ui/credit-playbook/ conversion.
- */
-export interface CreditPlaybookEntry {
-  /** Leg-pair or trade identifier. */
-  id: string
-
-  /** Source trade identifier. */
-  tradeId: string
-
-  ticker: string
-  strategy: string
-
-  /** Resolved entry date from resolveCreditPlaybookOpenedAt. */
-  openedAt: ISODate
-
-  dte: number
-  credit: DollarAmount
-  width: number
-  maxRisk: DollarAmount
-  currentPrice: DollarAmount | null
-  roi: number
-  status: 'active' | 'closed'
-
-  /** The leg pair driving this playbook entry. */
-  legs: NormalizedLeg[]
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import type { WatchlistEntry } from '../types/watchlist.js'
 import type { DriftView } from '../types/ai.js'
 import type { EarningsCalendarEntry, NormalizedQuote, StockMetrics } from '../types/integrations.js'
 
-type WatchlistRow = Record<string, unknown>
+export type WatchlistRow = Record<string, unknown>
 
 export interface WatchlistContext extends PositionDetailPanelContext {
   watchlist: WatchlistEntry[]
@@ -264,7 +264,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
                 // Pre-fill missing ones with a dummy to prevent endless fetching
                 for (const ticker of tickers) {
                     if (!this.dividendMap.has(ticker)) {
-                        this.dividendMap.set(ticker, { symbol: ticker, date: '9999-12-31' } as any)
+                        this.dividendMap.set(ticker, { symbol: ticker, date: '9999-12-31' })
                     }
                 }
                 if (updated && this.currentView === 'watchlist') {
@@ -275,7 +275,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
     }
 }
 
-export function renderStars(this: WatchlistContext, ticker: string, rating: number | null): HTMLElement {
+function renderStars(this: WatchlistContext, ticker: string, rating: number | null): HTMLElement {
     const wrap = document.createElement('div')
     wrap.className = 'watchlist-stars'
     wrap.setAttribute('role', 'radiogroup')

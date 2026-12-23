@@ -44,7 +44,7 @@ const ErrorBodySchema = z.object({
     detail: z.string().nullish()
 })
 
-export function jevErrorKind(status: number): LLMErrorKind {
+function jevErrorKind(status: number): LLMErrorKind {
     if (status === 401 || status === 403) return 'auth'
     if (status === 402) return 'insufficient_credits'
     if (status === 404) return 'model_unavailable'
@@ -60,12 +60,12 @@ function errorMessage(body: unknown, status: number): string {
     return (typeof e === 'string' ? e : e?.message) || parsed.data.message || parsed.data.detail || `HTTP ${status}`
 }
 
-export function buildJevBody<K extends string>(request: DecisionRequest<K>, model: string = JEV_DEFAULT_MODEL): Record<string, unknown> {
+function buildJevBody<K extends string>(request: DecisionRequest<K>, model: string = JEV_DEFAULT_MODEL): Record<string, unknown> {
     return { model, state: request.state, questions: request.questions }
 }
 
 /** Every question must come back, in the shape of the type it was asked as. */
-export function toDecisionAnswers<K extends string>(
+function toDecisionAnswers<K extends string>(
     questions: Record<K, DecisionQuestion>,
     answers: Record<string, unknown>
 ): Record<K, DecisionAnswer> {

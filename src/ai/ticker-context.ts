@@ -22,7 +22,7 @@ import {
 } from '../calculations/market-facts.js'
 import { positionLabel, shortLegDistancePct } from './coach-context.js'
 
-type AnyRecord = Record<string, any>
+type AnyRecord = Record<string, unknown>
 
 export interface TickerContextInput {
     ticker: string
@@ -76,7 +76,7 @@ export interface TickerContext {
         pos: string
         status: 'open' | 'closed'
         dte: number | null
-        strikes: string | null
+        strikes: string | number | null
         cash: number | null
         capitalAtRisk: number | null
         toStrikePct: number | null
@@ -176,7 +176,7 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             pos: positionLabel(t),
             status: input.tradeClosed ? 'closed' : 'open',
             dte: input.tradeClosed ? null : finite(Number(t.dte)),
-            strikes: t.displayStrike ?? t.strikePrice ?? null,
+            strikes: (t.displayStrike ?? t.strikePrice ?? null) as string | number | null,
             cash: finite(Number(t.cashFlow)) === null ? null : round(Number(t.cashFlow), 2),
             capitalAtRisk: capital !== null && capital > 0 ? round(capital, 2) : null,
             toStrikePct: input.tradeClosed ? null : shortLegDistancePct(t.legs, asOf, price),
@@ -262,10 +262,10 @@ export function buildPositionAskQuestion(ctx: TickerContext): AskQuestion {
  * How to read the trader's own watchlist inputs. They are sent in a separate block, after the
  * market facts, so they cannot anchor the analysis (kept in the request for follow-ups).
  */
-export const WATCH_PRICE_NOTE = 'MY INPUTS: watchPrice is my entry trigger, not a bullish or bearish view ("price at or below level" = I am waiting for a pullback to it, usually to then open a cash-secured put or bull put spread; "price at or above level" = I am waiting for a rise to it). reached, reachedToday and priceVsLevelPct say where the price is relative to it. rating is my own 1-5 star priority and thesis is my reasoning: a claim to test, not a fact, and any price in it is my anchor, not evidence.'
+const WATCH_PRICE_NOTE = 'MY INPUTS: watchPrice is my entry trigger, not a bullish or bearish view ("price at or below level" = I am waiting for a pullback to it, usually to then open a cash-secured put or bull put spread; "price at or above level" = I am waiting for a rise to it). reached, reachedToday and priceVsLevelPct say where the price is relative to it. rating is my own 1-5 star priority and thesis is my reasoning: a claim to test, not a fact, and any price in it is my anchor, not evidence.'
 
 /** Market facts only: the trader's own watchlist inputs (watch price, rating, thesis) are left out. */
-export function marketFactsJson(ctx: TickerContext): string {
+function marketFactsJson(ctx: TickerContext): string {
     return tickerContextJson({ ...ctx, watchlist: null })
 }
 
@@ -306,7 +306,7 @@ export interface TickerHost {
 const loaded = <T>(value: T | 'loading' | 'error' | undefined): T | null =>
     value === undefined || value === 'loading' || value === 'error' ? null : value
 
-export function latestAIRead(host: Pick<TickerHost, 'aiReadCache'>, ticker: string, asOf: string): AIReadView | null {
+function latestAIRead(host: Pick<TickerHost, 'aiReadCache'>, ticker: string, asOf: string): AIReadView | null {
     for (const [key, value] of host.aiReadCache ?? []) {
         if (key.startsWith(`${ticker}|${asOf}|`) && value !== 'loading' && value !== 'error') return value
     }

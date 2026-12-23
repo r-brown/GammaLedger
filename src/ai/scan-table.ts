@@ -12,7 +12,7 @@ const lower = (value: unknown) => (typeof value === 'string' ? value.trim().toLo
 const Quality = z.preprocess(lower, z.enum(SCAN_QUALITIES))
 const Ticker = z.string().trim().min(1).max(12).transform(t => t.toUpperCase())
 
-export const ScanRowSchema = z.object({
+const ScanRowSchema = z.object({
     ticker: Ticker,
     quality: Quality,
     stars: z.coerce.number().int().min(1).max(5),
@@ -31,7 +31,7 @@ export const ScanRowSchema = z.object({
     was: z.object({ stars: z.number().int(), quality: z.enum(SCAN_QUALITIES), asOf: z.string() }).optional()
 })
 
-export const ScanTableSchema = z.object({
+const ScanTableSchema = z.object({
     rows: z.array(ScanRowSchema).max(80),
     unscored: z.array(z.object({ ticker: Ticker, missing: z.array(z.string().max(40)).max(8) })).max(80).optional(),
     asOf: z.string().optional(),
@@ -41,7 +41,7 @@ export const ScanTableSchema = z.object({
 export type ScanRow = z.infer<typeof ScanRowSchema>
 export type ScanTable = z.infer<typeof ScanTableSchema>
 
-export const SCAN_FENCE_LANG = 'watchlist'
+const SCAN_FENCE_LANG = 'watchlist'
 const SCAN_FENCE = /```watchlist[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```/
 
 export function parseScanTable(body: string): ScanTable | null {
@@ -142,9 +142,9 @@ const QUALITY_LABEL: Record<ScanQuality, string> = { strong: 'Strong', decent: '
 const TREND_LABEL = { up: '↗ up', down: '↘ down', mixed: '→ mixed' } as const
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-export const starString = (stars: number): string => '★'.repeat(stars) + '☆'.repeat(Math.max(0, 5 - stars))
+const starString = (stars: number): string => '★'.repeat(stars) + '☆'.repeat(Math.max(0, 5 - stars))
 
-export function shortDate(iso: string): string {
+function shortDate(iso: string): string {
     const [, m, d] = iso.split('-').map(Number)
     return m >= 1 && m <= 12 && d ? `${MONTHS[m - 1]} ${d}` : iso
 }

@@ -12,19 +12,9 @@ npm run build
 npm run preview
 ```
 
-Focused TypeScript checks exist for the strict subprojects:
+All of `src/` is checked with `strict: true` from the single root `tsconfig.json`. The `any` type is not allowed there; `npm run check:no-any` fails on it.
 
-```bash
-npm run typecheck:strict:calculations
-npm run typecheck:strict:core
-npm run typecheck:strict:trades
-npm run typecheck:strict:utils
-npm run typecheck:strict:ui
-npm run typecheck:strict:imports
-npm run typecheck:strict:integrations
-```
-
-The browser app currently has no dedicated JS/TS unit-test or lint script in `package.json`; use `npm run typecheck` for automated validation and the JSON/OFX fixtures under `tests/` for manual smoke testing.
+Unit tests live in `tests/unit` (`npm test`); script-based checks run with `npm run check:all`. There is no lint script.
 
 ### Relevant MCP servers
 
@@ -42,7 +32,7 @@ uv run python -m pytest tests/test_database.py::test_loads_basic_db -v
 uv run python -m ruff check src tests
 uv run python -m ruff format --check src tests
 uv run python -m mypy src
-uv run mcp dev src/gammaledger_mcp/server.py
+uv run --with "mcp[cli]" mcp dev src/gammaledger_mcp/server.py
 ```
 
 ## High-level architecture

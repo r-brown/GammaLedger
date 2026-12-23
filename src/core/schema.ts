@@ -2,21 +2,20 @@
 
 import { z } from 'zod'
 import { AI_PROVIDER_IDS, CURRENT_STORAGE_VERSION, OPENROUTER_MAX_FALLBACK_MODELS } from './config.js'
-import type { CompanyProfile, EarningsSurprise, SignalsData, StockMetrics } from '../types/integrations.js'
 
 export const UNDERLYING_TYPES = ['Stock', 'ETF', 'Index', 'Future'] as const;
-export const ORDER_TYPES = ['BTO', 'STO', 'BTC', 'STC'] as const;
-export const LEG_TYPES = ['CALL', 'PUT', 'STOCK', 'CASH', 'FUTURE', 'ETF'] as const;
-export const LEG_ACTIONS = ['BUY', 'SELL'] as const;
-export const LEG_SIDES = ['OPEN', 'CLOSE', 'ROLL'] as const;
-export const TRADE_STATUSES = ['Open', 'Closed', 'Assigned', 'Expired', 'Rolling', 'awaiting_coverage'] as const;
+const ORDER_TYPES = ['BTO', 'STO', 'BTC', 'STC'] as const;
+const LEG_TYPES = ['CALL', 'PUT', 'STOCK', 'CASH', 'FUTURE', 'ETF'] as const;
+const LEG_ACTIONS = ['BUY', 'SELL'] as const;
+const LEG_SIDES = ['OPEN', 'CLOSE', 'ROLL'] as const;
+const TRADE_STATUSES = ['Open', 'Closed', 'Assigned', 'Expired', 'Rolling', 'awaiting_coverage'] as const;
 
-export const UnderlyingTypeSchema = z.enum(UNDERLYING_TYPES);
-export const OrderTypeSchema = z.enum(ORDER_TYPES);
-export const LegTypeSchema = z.enum(LEG_TYPES);
-export const LegActionSchema = z.enum(LEG_ACTIONS);
-export const LegSideSchema = z.enum(LEG_SIDES);
-export const TradeStatusSchema = z.enum(TRADE_STATUSES);
+const UnderlyingTypeSchema = z.enum(UNDERLYING_TYPES);
+const OrderTypeSchema = z.enum(ORDER_TYPES);
+const LegTypeSchema = z.enum(LEG_TYPES);
+const LegActionSchema = z.enum(LEG_ACTIONS);
+const LegSideSchema = z.enum(LEG_SIDES);
+const TradeStatusSchema = z.enum(TRADE_STATUSES);
 
 const UnknownRecordSchema = z.record(z.string(), z.unknown());
 
@@ -134,7 +133,7 @@ export const ImportableStorageShapeSchema = z.preprocess(
     }).passthrough()
 );
 
-export const PersistedLegSchema = z.object({
+const PersistedLegSchema = z.object({
     id: RequiredTextSchema,
     orderType: OrderTypeSchema.nullish(),
     type: LegTypeSchema.nullish(),
@@ -161,7 +160,7 @@ export const PersistedLegSchema = z.object({
     notes: OptionalTextSchema
 }).passthrough();
 
-export const PersistedTradeSchema = z.object({
+const PersistedTradeSchema = z.object({
     id: RequiredTextSchema,
     ticker: OptionalTextSchema,
     strategy: OptionalTextSchema,
@@ -180,7 +179,7 @@ export const PersistedTradeSchema = z.object({
     marketPriceSnapshotAt: OptionalTextSchema
 }).passthrough();
 
-export const WatchlistEntrySchema = z.object({
+const WatchlistEntrySchema = z.object({
     ticker: z.string().min(1),
     rating: z.number().int().min(1).max(5).nullable().catch(null).default(null),
     notes: z.string().catch('').default(''),
@@ -228,7 +227,7 @@ export const AICoachConsentSchema = z.object({
 
 export type AICoachConsentRecord = z.infer<typeof AICoachConsentSchema>;
 
-export const EncryptedSecretSchema = z.object({
+const EncryptedSecretSchema = z.object({
     iv: z.string().min(1),
     ct: z.string().min(1)
 }).strict();
@@ -251,7 +250,7 @@ export const AccountSizeSchema = z.number().finite().positive().max(1e10);
 
 const NullableFiniteNumberSchema = z.number().finite().nullable();
 
-export const SchwabOptionQuoteSchema = z.object({
+const SchwabOptionQuoteSchema = z.object({
     symbol: z.string().min(1),
     bid: NullableFiniteNumberSchema,
     ask: NullableFiniteNumberSchema,
@@ -263,7 +262,7 @@ export const SchwabOptionQuoteSchema = z.object({
     capturedAt: z.string().datetime()
 }).strict();
 
-export const SchwabTradeQuoteSchema = z.object({
+const SchwabTradeQuoteSchema = z.object({
     tradeId: z.string(),
     ticker: z.string(),
     netMark: NullableFiniteNumberSchema,
@@ -302,7 +301,7 @@ const METRIC_NUMBER_KEYS = [
     'debtToEquity', 'interestCoverage'
 ] as const;
 
-const StockMetricsShape = z.object({
+const StockMetricsSchema = z.object({
     ...Object.fromEntries(METRIC_NUMBER_KEYS.map(key => [key, NullableNumber])) as Record<typeof METRIC_NUMBER_KEYS[number], typeof NullableNumber>,
     week52HighDate: z.string().nullable(),
     week52LowDate: z.string().nullable(),
@@ -312,7 +311,7 @@ const StockMetricsShape = z.object({
     fcfPerShareSeries: SeriesSchema
 }).strict();
 
-const SignalsDataShape = z.object({
+const SignalsDataSchema = z.object({
     recommendation: z.object({
         period: z.string(), strongBuy: z.number(), buy: z.number(), hold: z.number(), sell: z.number(), strongSell: z.number()
     }).strict().nullable(),
@@ -325,24 +324,17 @@ const SignalsDataShape = z.object({
     }).strict())
 }).strict();
 
-const EarningsSurpriseListShape = z.array(z.object({
+const EarningsSurpriseListSchema = z.array(z.object({
     period: z.string(), quarter: z.number(), year: z.number(),
     actual: NullableNumber, estimate: NullableNumber, surprisePercent: NullableNumber
 }).strict());
 
-const CompanyProfileShape = z.object({
+const CompanyProfileSchema = z.object({
     name: z.string(), industry: z.string(), logo: z.string(), exchange: z.string()
 }).strict();
 
-// The shapes validate; z.custom keeps the app's own interfaces as the output type (outside the strict
-// subprojects Zod infers every nullable field as optional, which those interfaces don't allow).
-export const StockMetricsSchema = z.custom<StockMetrics>(value => StockMetricsShape.safeParse(value).success);
-export const SignalsDataSchema = z.custom<SignalsData>(value => SignalsDataShape.safeParse(value).success);
-export const EarningsSurpriseListSchema = z.custom<EarningsSurprise[]>(value => EarningsSurpriseListShape.safeParse(value).success);
-export const CompanyProfileSchema = z.custom<CompanyProfile>(value => CompanyProfileShape.safeParse(value).success);
-
 /** Next earnings date as last checked; date null = none found in the look-ahead window. */
-export const EarningsDateRecordSchema = z.object({
+const EarningsDateRecordSchema = z.object({
     date: z.string().nullable(),
     hour: z.string(),
     quarter: NullableNumber,
@@ -352,7 +344,7 @@ export const EarningsDateRecordSchema = z.object({
 
 const stamped = <T extends z.ZodTypeAny>(data: T) => z.object({ at: z.number().int().positive(), data }).strict();
 
-export const MarketResearchEntrySchema = z.object({
+const MarketResearchEntrySchema = z.object({
     metrics: stamped(StockMetricsSchema).optional(),
     signals: stamped(SignalsDataSchema).optional(),
     surprises: stamped(EarningsSurpriseListSchema).optional(),

@@ -11,6 +11,7 @@ import { toRiskValue } from './risk'
 import { matchAssignedPuts, matchCalledAwayCalls, priceAssignmentShares } from './assignment'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
+import type { EnrichedTrade } from '@types-gl/trade'
 
 interface VerticalSpreadInfo {
     width: number
@@ -55,7 +56,7 @@ interface LegsContext {
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     getNormalizedLegOrderType(leg: Record<string, unknown>): string
     determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary): LegLifecycleResult
-    enrichTradeData(trade: Record<string, unknown>): Record<string, unknown>
+    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
     getPrimaryLeg(trade: Record<string, unknown>): Record<string, unknown> | null
     deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
     deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
@@ -81,21 +82,21 @@ interface LegsContext {
     getPeakCapitalAtRisk(trade: Record<string, unknown>): number
     getNetOpenLongCallContracts(trade: Record<string, unknown>): number
     computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
-    summarizeLegRealization(trade: Record<string, unknown>): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
+    summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
     assessRisk(trade: Record<string, unknown>, summary: LegSummary): { maxRiskValue: number; maxRiskLabel: string; unlimited: boolean }
     getStrategyDisplayName(name: string): string
     derivePrimaryStrike(summary: LegSummary): number | null
     buildStrikeDisplay(trade: Record<string, unknown>, summary?: LegSummary | null): string
     getActiveStrikeForDisplay(summary: LegSummary): number | null
     formatCurrency(value: number): string
-    calculatePL(trade: Record<string, unknown>): number
+    calculatePL(trade: Record<string, unknown> | null | undefined): number
     calculateROI(trade: Record<string, unknown>): number
-    calculateMaxRisk(trade: Record<string, unknown>): number
-    calculateDaysHeld(trade: Record<string, unknown>): number
-    calculateDTE(expirationDate: string, trade: Record<string, unknown>): number
-    calculateWeeklyROI(trade: Record<string, unknown>): number
-    calculateMonthlyROI(trade: Record<string, unknown>): number
-    calculateAnnualizedROI(trade: Record<string, unknown>): number
+    calculateMaxRisk(trade: Record<string, unknown> | null | undefined): number
+    calculateDaysHeld(trade: Record<string, unknown> | null | undefined): number
+    calculateDTE(expirationDate: string | null | undefined, trade: Record<string, unknown>): number
+    calculateWeeklyROI(trade: Record<string, unknown> | null | undefined): number
+    calculateMonthlyROI(trade: Record<string, unknown> | null | undefined): number
+    calculateAnnualizedROI(trade: Record<string, unknown> | null | undefined): number
     // Optional external helpers
     getCachedQuote?: (ticker: string) => { value?: { price?: number } } | null
     schwab?: { quoteCache?: Map<string, { price?: number }> }
@@ -917,7 +918,7 @@ export function determineTradeLifecycleStatus(
 export function enrichTradeData(
     this: LegsContext,
     trade: Record<string, unknown>
-): Record<string, unknown> {
+): EnrichedTrade {
     const enriched: Record<string, unknown> = { ...trade };
     delete enriched.optionType;
 
@@ -1202,7 +1203,8 @@ export function enrichTradeData(
     enriched.monthlyROI = this.calculateMonthlyROI(enriched);
     enriched.annualizedROI = this.calculateAnnualizedROI(enriched);
 
-    return enriched;
+    // Built up field by field above, so the compiler cannot see that it is complete.
+    return enriched as EnrichedTrade;
 }
 
 export function getPrimaryLeg(

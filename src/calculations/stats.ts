@@ -4,7 +4,7 @@
 import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
-import type { TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
+import type { AssignmentRecord, AssignmentStats, Stats, TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
 import type { LegRealizationSummary } from './leg-realization.js'
 import { APP_CONFIG } from '@core/config.js'
 import { summarizeTradeReturns } from './trade-returns.js'
@@ -31,8 +31,8 @@ interface StatsContext {
     isAssignedStatus(status: string | null | undefined): boolean
     isActiveStatus(status: string | null | undefined): boolean
     isFullyRealizedTrade(trade: EnrichedTrade): boolean
-    calculateRealizedPL(trade: EnrichedTrade): DollarAmount
-    summarizeLegRealization(trade: EnrichedTrade): LegRealizationSummary
+    calculateRealizedPL(trade: EnrichedTrade | null | undefined): DollarAmount
+    summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
 
     // Trade-shape predicates
     isWheelOrPmccTrade(trade: EnrichedTrade): boolean
@@ -41,10 +41,10 @@ interface StatsContext {
 
     // Open-leg helpers
     hasNetOpenOptionLegs(trade: EnrichedTrade): boolean
-    getNetOpenShortCalls(legs: NormalizedLeg[]): { contracts: number; details: unknown[] }
+    getNetOpenShortCalls(legs: NormalizedLeg[]): { contracts: number; details: AssignmentRecord['activeShortCallDetails'] }
 
     // P&L helpers — implemented in pnl.ts, also present on this
-    getCapitalAtRisk(trade: EnrichedTrade): DollarAmount
+    getCapitalAtRisk(trade: EnrichedTrade | null | undefined): DollarAmount
     computeWheelEffectiveCostBasis(trade: EnrichedTrade): { shares: number; assignmentCostBasis: number; effectiveCostBasis: number }
 
     // Self-references (class methods delegate to these module functions)
@@ -81,13 +81,8 @@ export function normalizeTickerKey(value: unknown): string {
 
 // ---------------------------------------------------------------------------
 // calculateAdvancedStats
-// NOTE: The Stats interface in src/types/stats.ts has minor mismatches with
-// the actual return shape:
-//   - feeShareOfGross / grossExposure are returned but not in Stats
-// These are acceptable in permissive mode (strictNullChecks: false).
-// TODO Phase 5 strict: align Stats type with actual return.
 // ---------------------------------------------------------------------------
-export function calculateAdvancedStats(this: StatsContext) {
+export function calculateAdvancedStats(this: StatsContext): Stats {
     // Fully-realized trades for P&L purposes: closed, expired, and assigned
     // trades whose option exposure has fully unwound (i.e. not promoted to
     // active via the wheel/PMCC active-short-calls path).
@@ -503,12 +498,10 @@ export function calculateAdvancedStats(this: StatsContext) {
 
 // ---------------------------------------------------------------------------
 // calculateAssignmentStats
-// NOTE: Return type is inferred — richer than AssignmentStats in types library.
-// TODO Phase 5 strict: reconcile with src/types/stats.ts AssignmentStats.
 // ---------------------------------------------------------------------------
-export function calculateAssignmentStats(this: StatsContext, assignedTrades: EnrichedTrade[]) {
+export function calculateAssignmentStats(this: StatsContext, assignedTrades: EnrichedTrade[]): AssignmentStats {
     const assignments = assignedTrades
-        .map(trade => {
+        .map((trade): AssignmentRecord => {
         // Everything in this table that is not a PMCC is treated as a wheel, also an assigned put
         // whose shares are booked in a trade of their own.
         const positionType = this.isPmccTrade(trade) ? 'pmcc' : 'wheel';

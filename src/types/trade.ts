@@ -22,7 +22,7 @@ import type { LifecycleMeta } from './lifecycle'
  * Minimal trade record as stored in localStorage.
  * Enriched fields (see EnrichedTrade) are recomputed from legs on every load.
  */
-export interface Trade {
+export type Trade = {
   /** Unique identifier — UUID, timestamp-based, or import-derived. */
   id: string
 
@@ -47,6 +47,9 @@ export interface Trade {
    */
   openedDate: ISODate | ''
 
+  /** @deprecated Former name of `openedDate`; may be present in older files. */
+  entryDate?: string
+
   /**
    * Latest leg execution date for the close side.
    * Empty string if the trade is still open.
@@ -58,6 +61,13 @@ export interface Trade {
    * Empty string if no expiration (e.g. pure stock trades).
    */
   expirationDate: ISODate | ''
+
+  /** Last known price of the underlying, and when it was fetched. Used until a live quote arrives. */
+  marketPriceSnapshot?: number
+  marketPriceSnapshotAt?: string
+
+  /** Why the trade was closed, as the user or an import wrote it. */
+  exitReason?: string
 
   /** User-entered free-text notes. */
   notes?: string
@@ -80,6 +90,15 @@ export interface Trade {
    * May be absent on legacy data imported from pre-v2.5 schemas.
    */
   status?: LifecycleStatus
+
+  /** Status the user chose by hand; it wins over the computed one. */
+  statusOverride?: string | null
+
+  /** The import this trade came from. */
+  importBatchId?: string | null
+
+  /** True while an imported trade waits for the user's approval. */
+  importReview?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -92,8 +111,9 @@ export interface Trade {
 /**
  * Full runtime trade shape after enrichTradeData resolves all derived values.
  * Extends the persisted Trade with ~38 computed fields.
+ * A type alias, not an interface, so it can be passed where a generic record is expected.
  */
-export interface EnrichedTrade extends Trade {
+export type EnrichedTrade = Omit<Trade, 'legs'> & {
   /**
    * legs is replaced by the NormalizedLeg array from summarizeLegs.
    * The in-memory shape is NormalizedLeg[], not PersistedLeg[].
@@ -201,7 +221,7 @@ export interface EnrichedTrade extends Trade {
   pl: DollarAmount
 
   /**
-   * Return on investment as a decimal (0.15 = 15%).
+   * Return on investment in percent (15 = 15%).
    * 0 when data is insufficient.
    */
   roi: number
@@ -274,7 +294,7 @@ export interface EnrichedTrade extends Trade {
 
   /**
    * Wheel coverage state. STRIPPED ON SAVE — recomputed on enrichment.
-   * null for non-wheel / non-PMCC trades.
+   * 'n/a' for non-wheel / non-PMCC trades.
    */
   wheelCoverage: WheelCoverage
 

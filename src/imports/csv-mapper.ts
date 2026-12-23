@@ -4,7 +4,18 @@
 // The dialog is built with DOM APIs (no innerHTML with file content).
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { ImportContext, ImportResult, ImportTransaction, ToastVariant } from '@types-gl'
+
+interface CsvMapperContext {
+    parseCsvRow(line: string): string[]
+    showNotification(message: string, type?: ToastVariant): void
+    normalizeRobinhoodDate(value: unknown): string
+    parseRobinhoodNumber(value: unknown): number
+    mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
+    importMappedCsvTransactions(transactions: ImportTransaction[], context?: ImportContext): Promise<void>
+    buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context?: ImportContext): ImportResult
+    applyRobinhoodImportResult(importResult: ImportResult, context?: ImportContext): void
+}
 
 const DIALOG_ID = 'csv-mapper-dialog'
 
@@ -57,15 +68,15 @@ function guessColumn(headers: string[], hints: string[]): number {
     return -1
 }
 
-export function openCsvColumnMapper(this: any, raw: string, context: AnyRecord = {}) {
-    const lines = (raw || '').split(/\r?\n/).filter((l: string) => l.trim())
+export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context: ImportContext = {}) {
+    const lines = (raw || '').split(/\r?\n/).filter((l) => l.trim())
     if (lines.length < 2) {
         this.showNotification('CSV file has no data rows to map.', 'error')
         return
     }
 
-    const headers = (this.parseCsvRow(lines[0]) as string[]).map((h: string) => h.trim())
-    const dataRows: string[][] = lines.slice(1).map((l: string) => this.parseCsvRow(l) as string[])
+    const headers = this.parseCsvRow(lines[0]).map((h) => h.trim())
+    const dataRows: string[][] = lines.slice(1).map((l) => this.parseCsvRow(l))
     const previewRows = dataRows.slice(0, 5)
 
     document.getElementById(DIALOG_ID)?.remove()
@@ -227,13 +238,13 @@ export function openCsvColumnMapper(this: any, raw: string, context: AnyRecord =
     dialog.showModal()
 }
 
-function buildMappedTransactions(this: any, rows: string[][], mapping: Record<string, number | null>, actionMap: Record<string, string>): AnyRecord[] {
+function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mapping: Record<string, number | null>, actionMap: Record<string, string>): ImportTransaction[] {
     const cell = (row: string[], key: string): string => {
         const idx = mapping[key]
         return idx === null || idx === undefined ? '' : (row[idx] ?? '').trim()
     }
 
-    const transactions: AnyRecord[] = []
+    const transactions: ImportTransaction[] = []
     rows.forEach((row, rowIndex) => {
         const actionValue = cell(row, 'action')
         const orderType = actionMap[actionValue] || ''
@@ -286,8 +297,8 @@ function buildMappedTransactions(this: any, rows: string[][], mapping: Record<st
     return transactions
 }
 
-export async function importMappedCsvTransactions(this: any, transactions: AnyRecord[], context: AnyRecord = {}) {
-    const batchId = (context.batchId as string) || `CSV-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
+export async function importMappedCsvTransactions(this: CsvMapperContext, transactions: ImportTransaction[], context: ImportContext = {}) {
+    const batchId = context.batchId || `CSV-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
     const importContext = { ...context, batchId, sourceLabel: 'CSV' }
     const importResult = this.buildRobinhoodImportPayload({ transactions }, importContext)
     this.applyRobinhoodImportResult(importResult, importContext)

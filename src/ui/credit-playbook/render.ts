@@ -11,6 +11,7 @@ import {
   type SortChangedEvent
 } from '../tables/ag-grid.js'
 import { renderTradeBreakdownColumn, type BreakdownTrade } from '../tables/trade-breakdown-column.js'
+import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
 
 type TradeRecord = Record<string, unknown>
 type LegRecord = Record<string, unknown>
@@ -23,63 +24,6 @@ function numericSortValue(value: unknown, fallback: number): number {
     }
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : fallback;
-}
-
-interface LegPair {
-  tradeId?: string
-  ticker?: string
-  strategy?: string
-  type?: string
-  strike?: number | string
-  isOpen?: boolean
-  isAssigned?: boolean
-  wasAssigned?: boolean
-  isRolling?: boolean
-  isExpired?: boolean
-  expiredWithoutClose?: boolean
-  isCreditAggregate?: boolean
-  aggregateKind?: 'wheel' | 'covered-call' | 'cash-secured-put'
-  heldShares?: number
-  openCallContracts?: number
-  realizedOptionPL?: number
-  unrealizedOptionPL?: number
-  hasRealizedOptionActivity?: boolean
-  childPairs?: LegPair[]
-  trade?: TradeRecord
-  _isDetailRow?: boolean
-  _parentPair?: LegPair
-  quantity?: number
-  pricePerContract?: number
-  fees?: number
-  premium?: number
-  optionPL?: number
-  stockPL?: number
-  realizedStockPL?: number
-  unrealizedStockPL?: number
-  allInPL?: number
-  pl?: number
-  roi?: number
-  dte?: number
-  entryDate?: Date | unknown
-  expirationDate?: unknown
-  exitDate?: Date | unknown
-  daysHeld?: number
-  currentPrice?: number
-  capital?: number
-  [key: string]: unknown
-}
-
-interface CreditPlaybookEntry {
-  trade: TradeRecord
-  ticker: string
-  strategy: string
-  dte: number | null
-  premium: number
-  capitalAtRisk: number | null
-  contracts: number
-  expirationLabel: string
-  summary: Record<string, unknown>
-  [key: string]: unknown
 }
 
 interface CreditPlaybookRenderContext {
@@ -115,11 +59,11 @@ interface CreditPlaybookRenderContext {
   parseDateValue(value: unknown): Date | null
   resolveCreditPlaybookOpenedAt(trade: TradeRecord, summary: Record<string, unknown>): Date | null
   deriveCreditPlaybookPrice(trade: TradeRecord): number | null
-  getCapitalAtRisk(trade: TradeRecord): number | null
+  getCapitalAtRisk(trade: TradeRecord | null | undefined): number | null
   getNetOpenOptionContracts(legs: unknown[]): number
   getSortableValue(entry: Record<string, unknown>, key: string): unknown
   compareSortableValues(a: unknown, b: unknown): number
-  populateQuoteCell(cell: HTMLElement, trade: TradeRecord, row: HTMLElement, opts: Record<string, unknown>): void
+  populateQuoteCell(cell: HTMLElement | null, trade: TradeRecord, row: HTMLElement, opts: Record<string, unknown>): void
   updateExpirationHighlight(cell: HTMLElement, trade: TradeRecord): void
   applyResponsiveLabels(row: HTMLTableRowElement, labels: string[]): void
   startQuoteAutoRefreshIfNeeded(): void

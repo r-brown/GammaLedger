@@ -16,7 +16,7 @@ export interface MonteCarloPercentiles {
     p90: number[]
 }
 
-export interface MonteCarloResult {
+export type MonteCarloResult = {
     labels: string[]
     percentiles: MonteCarloPercentiles
 }

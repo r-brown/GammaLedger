@@ -104,7 +104,7 @@ The share-card PNG export uses browser-native Canvas APIs, not a CDN runtime:
 | `npm run dev` | Start Vite dev server with HMR at http://localhost:5173 |
 | `npm run build` | Type-check (`tsc --noEmit`) then produce a `dist/` bundle |
 | `npm run preview` | Serve the last `dist/` build locally at http://localhost:4173 |
-| `npm run typecheck` | Type-check the root and the seven strict folders, without building |
+| `npm run typecheck` | Type-check without building |
 | `npm test` | Run the unit tests |
 | `npm run test:coverage` | Run the unit tests with the coverage gate |
 | `npm run check:all` | Run the script-based checks |
@@ -123,9 +123,9 @@ See [AGENTS.md](./AGENTS.md) for the rules that apply to all code.
 
 ## TypeScript Setup
 
-The root `tsconfig.json` is not strict. `core`, `trades`, `calculations`, `utils`, `ui`,
-`imports` and `integrations` each have their own `tsconfig.json` with `strict: true`;
-`npm run typecheck` checks the root and all seven.
+One `tsconfig.json` covers all of `src/` with `strict: true`. The `any` type is not allowed:
+`npm run check:no-any` (part of `npm run check:all`) fails on it. Use a real type, or
+`unknown` plus a check.
 
 Shared types come from `src/types/`:
 

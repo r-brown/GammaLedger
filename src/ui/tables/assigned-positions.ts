@@ -18,7 +18,7 @@ type TradeRecord = Record<string, unknown>
 // Union type that allows mixing regular AssignmentEntry rows with synthetic detail rows.
 // AG Grid never calls column renderers for full-width (detail) rows so the omitted
 // AssignmentEntry fields are safe at runtime.
-type AssignedGridRow = AssignmentEntry & { _isDetailRow?: boolean; _parentTrade?: TradeRecord }
+export type AssignedGridRow = AssignmentEntry & { _isDetailRow?: boolean; _parentTrade?: TradeRecord }
 
 interface AssignmentEntry {
   trade: TradeRecord
@@ -42,7 +42,7 @@ interface AssignmentEntry {
 
 interface AssignedPositionsContext extends PositionDetailPanelContext {
   latestStats: Record<string, unknown> | null
-  summarizeLegRealization(trade: TradeRecord): { realizedCashFlow: number }
+  summarizeLegRealization(trade: TradeRecord | null | undefined): { realizedCashFlow: number }
   assignedPositionsGridApi?: GridApi<AssignedGridRow> | null
   assignedPositionsStatusFilter: string
   assignedPositionsQuoteEntries?: Map<string, Record<string, unknown>>

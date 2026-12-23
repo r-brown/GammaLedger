@@ -9,7 +9,7 @@ import { currentDecisionEngine, decideWithFallback, type DecisionContext } from 
 import { confidenceBand, type DecisionQuestion, type DecisionResult } from '../integrations/decision/types.js'
 import { gatherTickerContext, type TickerContext, type TickerHost } from './ticker-context.js'
 
-export const DRIFT_THRESHOLD = 0.7
+const DRIFT_THRESHOLD = 0.7
 const DRIFT_CONCURRENCY = 4
 
 export const DRIFT_QUESTIONS: { drift: Extract<DecisionQuestion, { type: 'noul' }> } = {

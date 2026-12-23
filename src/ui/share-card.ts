@@ -9,6 +9,8 @@ import {
     SHARE_CARD_EXPORT_SIZE
 } from '@core/config'
 import { disposeChartInstance, renderEChart } from './charts/echarts.js'
+import type { ToastVariant } from '@types-gl/common'
+import type { EnrichedTrade } from '@types-gl/trade'
 
 type TradeRecord = Record<string, unknown>
 
@@ -18,7 +20,7 @@ interface CumulativePLSeries {
   dates: Date[]
 }
 
-interface ShareCardElements {
+export interface ShareCardElements {
   button: HTMLElement | null
   root: HTMLElement | null
   card: HTMLElement | null
@@ -48,13 +50,13 @@ interface ShareCardContext {
   currentDate: Date
   cumulativePLRange: string
   shareCard: ShareCardElements
-  trades: TradeRecord[]
+  trades: EnrichedTrade[]
   latestStats: DashboardStats | null
   normalizeCumulativePLRange(range: string): string
   getCumulativePLRangeLabel(range?: string): string
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
   computeCumulativePLSeries(range: string): CumulativePLSeries | null
-  getClosedTradesInRange(range?: string): TradeRecord[]
+  getClosedTradesInRange(range?: string): EnrichedTrade[]
   isClosedStatus(status: unknown): boolean
   isFullyRealizedTrade(trade: TradeRecord): boolean
   parseDateValue(value: unknown): Date | null
@@ -72,7 +74,7 @@ interface ShareCardContext {
   calculateAdvancedStats(): DashboardStats
   downloadShareCard(): Promise<void>
   syncCumulativePLControls(): void
-  showNotification(message: string, variant?: string): void
+  showNotification(message: string, variant?: ToastVariant): void
 }
 
 export function normalizeCumulativePLRange(range: unknown): string {
@@ -101,7 +103,7 @@ export function getCumulativePLRangeLabel(this: ShareCardContext, range: string 
     }
 }
 
-export function getClosedTradesInRange(this: ShareCardContext, range: string = this.cumulativePLRange): TradeRecord[] {
+export function getClosedTradesInRange(this: ShareCardContext, range: string = this.cumulativePLRange): EnrichedTrade[] {
     const { start, end } = this.getCumulativePLRangeWindow(range);
     const closedTrades = this.trades.filter(trade => this.isFullyRealizedTrade(trade));
 

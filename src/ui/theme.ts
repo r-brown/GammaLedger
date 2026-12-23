@@ -25,7 +25,7 @@ export function getThemePreference(): ThemePreference {
     return stored === 'light' || stored === 'dark' ? stored : 'auto'
 }
 
-export function applyThemePreference(pref: ThemePreference): void {
+function applyThemePreference(pref: ThemePreference): void {
     const root = document.documentElement
     if (pref === 'auto') {
         delete root.dataset.colorScheme

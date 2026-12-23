@@ -4,7 +4,7 @@
 import { SIDEBAR_COLLAPSED_STORAGE_KEY, APP_VERSION } from '@core/config'
 import { safeLocalStorage } from '@core/storage'
 
-interface SidebarState {
+export interface SidebarState {
   container: Element | null
   sidebar: Element | null
   toggleButton: HTMLElement | null

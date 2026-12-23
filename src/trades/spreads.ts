@@ -5,7 +5,7 @@ import { calendarDaysHeld, calendarDaysUntil, isPastExpiryCutoff } from '@utils/
 import { matchAssignedPuts } from './assignment'
 import type { NormalizedLeg } from '@types-gl/leg'
 
-interface SpreadPair {
+type SpreadPair = {
     tradeId: string
     ticker: string
     strategy: string

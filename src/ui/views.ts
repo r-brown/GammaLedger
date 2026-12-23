@@ -5,6 +5,8 @@ import { TradeFormInputSchema, formatZodIssues } from '@core/schema'
 import { APP_CONFIG } from '@core/config'
 import { safeLocalStorage } from '@core/storage'
 import type { LegFormRowOptions } from '@trades/leg-form'
+import type { AIStatusVariant, FinnhubState } from '@types-gl/integrations'
+import type { ToastVariant } from '@types-gl/common'
 
 type TradeRecord = Record<string, unknown>
 
@@ -13,7 +15,7 @@ interface ViewsContext {
   currentEditingId: unknown
   currentEditingTrade: TradeRecord | null
   trades: TradeRecord[]
-  finnhub: Record<string, unknown>
+  finnhub: Pick<FinnhubState, 'lastStatus' | 'elements'>
   updateDashboard(): void
   resetAddTradeForm(): void
   updateTradesList(): void
@@ -24,9 +26,9 @@ interface ViewsContext {
   releaseCreditPlaybookGrid(): void
   stopQuoteAutoRefresh(): void
   syncQuoteScopesToActiveView(): void
-  updateFinnhubStatus(message: string, variant: unknown, delay: number): void
+  updateFinnhubStatus(message: string, variant: AIStatusVariant, delay: number): void
   collectLegsFromForm(): TradeRecord[] | null
-  showNotification(message: string, type: string): void
+  showNotification(message: string, type: ToastVariant): void
   normalizeUnderlyingType(value: unknown, opts: { fallback: string }): string
   normalizeTradeStatusInput(value: unknown): string | null
   enrichTradeData(data: TradeRecord): TradeRecord
@@ -127,10 +129,9 @@ export function showView(this: ViewsContext, viewName: string): void {
             this.renderWatchlistView();
             break;
         case 'settings': {
-            const lastStatus = (this.finnhub?.lastStatus as Record<string, unknown> | undefined);
-            const finnhubElements = ((this.finnhub as Record<string, unknown>)?.elements as Record<string, unknown> | undefined);
-            if (lastStatus && finnhubElements?.status) {
-                this.updateFinnhubStatus(lastStatus.message as string, lastStatus.variant, 0);
+            const lastStatus = this.finnhub?.lastStatus;
+            if (lastStatus && this.finnhub?.elements?.status) {
+                this.updateFinnhubStatus(lastStatus.message, lastStatus.variant, 0);
             }
             this.refreshSettingsStatus?.();
             break;
@@ -139,7 +140,7 @@ export function showView(this: ViewsContext, viewName: string): void {
 }
 
 /** Fills the "Last used" optgroup with every strategy in the loaded trades, most used first. */
-export function populateLastUsedStrategies(this: ViewsContext): void {
+function populateLastUsedStrategies(this: ViewsContext): void {
     const group = document.getElementById('strategy-last-used') as HTMLOptGroupElement | null;
     if (!group) return;
 

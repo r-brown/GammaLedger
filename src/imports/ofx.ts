@@ -1,7 +1,55 @@
 // src/imports/ofx.js — Wave 7: OFX/brokerage statement import parser.
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { EnrichedTrade, ImportContext, ImportedTrade, ImportLeg, ImportLogEntry, ImportResult, ImportStats, ImportSummaryDetails, ImportTransaction, PositionLeg, PositionMatchEntry, PositionMatchResult, ToastVariant } from '@types-gl'
+import type { ImportGroup, parseOptionContractSymbol } from './position-keys'
+
+/** A security from the file's SECLIST. */
+export interface OfxSecurity {
+    id: string
+    tag: string
+    ticker: string
+    name: string
+    option: {
+        underlying: string
+        type: string
+        strike: number | null
+        expiration: string
+        multiplier: number
+    } | null
+}
+
+interface OfxContext {
+    trades: EnrichedTrade[]
+    extractOfxSecurities(doc: OfxElementNode): Map<string, OfxSecurity>
+    extractOfxTransactions(doc: OfxElementNode, securities: Map<string, OfxSecurity>): ImportTransaction[]
+    parseOptionContractSymbol(symbol?: string): ReturnType<typeof parseOptionContractSymbol>
+    parseOfxDate(value: unknown): Date | null
+    mapOfxOrderType(tag: string, rawType: unknown, units?: number): string
+    mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
+    sanitizeExternalLegId(value: unknown): string
+    groupTransactionsForImport(transactions: ImportTransaction[]): Map<string, ImportGroup>
+    buildLegFromTransaction(transaction: ImportTransaction): ImportLeg | null
+    getLegSide(leg: Record<string, unknown>): string
+    sanitizeImportedLeg(leg: ImportLeg): ImportLeg
+    inferStrategyFromLegs(legs: ImportLeg[]): string
+    composeImportNotes(context: ImportContext, options?: { legCount?: number; hasClosings?: boolean; note?: string }): string
+    buildPositionIndex(trades: EnrichedTrade[]): Map<string, PositionMatchEntry[]>
+    buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
+    consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
+    buildExistingExternalIdSet(): Set<string>
+    tradeContainsExternalId(trade: EnrichedTrade, externalId: string | null): boolean
+    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
+    saveToStorage(): void
+    markUnsavedChanges(): void
+    updateDashboard(): void
+    updateImportSummary(details: ImportSummaryDetails): void
+    renderImportSummary(): void
+    refreshImportMergeList(): void
+    initializeAIChat(): void
+    appendImportLog(entry: Partial<ImportLogEntry>): void
+    showNotification(message: string, type?: ToastVariant): void
+}
 
 interface OfxElementNode {
     tagName: string
@@ -368,7 +416,7 @@ function parseOfxXmlDocument(xmlContent: string): ParsedOfxElement {
     return documentNode;
 }
 
-export function parseOfx(this: any, raw: string) {
+export function parseOfx(this: OfxContext, raw: string) {
     if (typeof raw !== 'string') {
         throw new Error('OFX payload is invalid.');
     }
@@ -390,8 +438,8 @@ export function parseOfx(this: any, raw: string) {
     };
 }
 
-export function extractOfxSecurities(this: any, doc: OfxElementNode) {
-    const map = new Map<string, AnyRecord>();
+export function extractOfxSecurities(this: OfxContext, doc: OfxElementNode) {
+    const map = new Map<string, OfxSecurity>();
     const secList = doc.getElementsByTagName('SECLIST')[0];
     if (!secList) {
         return map;
@@ -419,7 +467,7 @@ export function extractOfxSecurities(this: any, doc: OfxElementNode) {
 
         const ticker = getText(secInfo, 'TICKER');
         const name = getText(secInfo, 'SECNAME');
-        const info: AnyRecord = {
+        const info: OfxSecurity = {
             id: uniqueId,
             tag: tagName,
             ticker,
@@ -451,7 +499,7 @@ export function extractOfxSecurities(this: any, doc: OfxElementNode) {
     return map;
 }
 
-export function parseOfxDate(this: any, value: unknown) {
+export function parseOfxDate(value: unknown) {
     if (!value) {
         return null;
     }
@@ -487,7 +535,7 @@ export function parseOfxDate(this: any, value: unknown) {
     return null;
 }
 
-export function mapOfxOrderType(this: any, tag: string, rawType: unknown, units = 0) {
+export function mapOfxOrderType(tag: string, rawType: unknown, units = 0) {
     const normalized = (rawType || '').toString().trim().toUpperCase();
     switch (tag) {
         case 'BUYOPT':
@@ -509,8 +557,8 @@ export function mapOfxOrderType(this: any, tag: string, rawType: unknown, units 
     }
 }
 
-export function extractOfxTransactions(this: any, doc: OfxElementNode, securities: Map<string, AnyRecord>) {
-    const transactions: AnyRecord[] = [];
+export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, securities: Map<string, OfxSecurity>) {
+    const transactions: ImportTransaction[] = [];
     const invTranList = doc.getElementsByTagName('INVTRANLIST')[0];
     if (!invTranList) {
         return transactions;
@@ -646,14 +694,14 @@ export function extractOfxTransactions(this: any, doc: OfxElementNode, securitie
     return transactions;
 }
 
-export function buildOfxImportPayload(this: any, parsed: AnyRecord, context: AnyRecord = {}) {
-    const transactions: AnyRecord[] = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+export function buildOfxImportPayload(this: OfxContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
+    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
     const batchId = context.batchId || null;
-    const updates = new Map<string, AnyRecord[]>();
-    const newTrades: AnyRecord[] = [];
+    const updates = new Map<string, ImportLeg[]>();
+    const newTrades: ImportedTrade[] = [];
     const reviewTradeIds: string[] = [];
 
-    const stats = {
+    const stats: ImportStats = {
         totalTransactions: transactions.length,
         totalGroups: 0,
         openingLegs: 0,
@@ -681,13 +729,13 @@ const seenExternalIds = new Set<string>();
 
     stats.totalGroups = groups.size;
 
-    groups.forEach((group: AnyRecord) => {
+    groups.forEach((group) => {
         if (!group || !Array.isArray(group.transactions) || group.transactions.length === 0) {
             return;
         }
 
-        const legs: AnyRecord[] = [];
-        group.transactions.forEach((tx: AnyRecord) => {
+        const legs: ImportLeg[] = [];
+        group.transactions.forEach((tx) => {
             const leg = this.buildLegFromTransaction(tx);
             if (!leg) {
                 return;
@@ -707,19 +755,19 @@ const seenExternalIds = new Set<string>();
         }
 
         const ticker = (group.ticker || legs[0]?.tickerSymbol || '').toUpperCase();
-        const openingLegs = legs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'OPEN');
-        const closingLegs = legs.filter((leg: AnyRecord) => this.getLegSide(leg) === 'CLOSE');
-        const unmatchedClosingLegs: AnyRecord[] = [];
+        const openingLegs = legs.filter((leg) => this.getLegSide(leg) === 'OPEN');
+        const closingLegs = legs.filter((leg) => this.getLegSide(leg) === 'CLOSE');
+        const unmatchedClosingLegs: ImportLeg[] = [];
 
         stats.openingLegs += openingLegs.length;
         stats.closingLegs += closingLegs.length;
 
-        closingLegs.forEach((leg: AnyRecord) => {
+        closingLegs.forEach((leg) => {
             const key = this.buildPositionKey(ticker, leg, { forMatching: true });
             const match = this.consumePositionMatches(positionIndex, key, leg);
 
             if (match.matched.length) {
-                match.matched.forEach((entry: AnyRecord) => {
+                match.matched.forEach((entry) => {
                     const targetTrade = entry.trade;
                     if (this.tradeContainsExternalId(targetTrade, leg.externalId)) {
                         return;
@@ -729,7 +777,7 @@ const seenExternalIds = new Set<string>();
                     }
 
                     const bucket = updates.get(targetTrade.id) || [];
-                    const legClone: AnyRecord = { ...leg, quantity: entry.quantity };
+                    const legClone: ImportLeg = { ...leg, quantity: entry.quantity };
                     if (batchId) {
                         legClone.importBatchId = batchId;
                     }
@@ -767,7 +815,7 @@ const seenExternalIds = new Set<string>();
                 hasClosings: closingLegs.length > 0
             });
 
-            const sanitizedLegs = openingLegs.map((leg: AnyRecord) => {
+            const sanitizedLegs = openingLegs.map((leg) => {
                 if (leg.externalId) {
                     seenExternalIds.add(leg.externalId);
                 }
@@ -798,7 +846,7 @@ const seenExternalIds = new Set<string>();
                 note: 'Review required: closing legs have no matching open position.'
             });
 
-            const sanitizedLegs = unmatchedClosingLegs.map((leg: AnyRecord) => {
+            const sanitizedLegs = unmatchedClosingLegs.map((leg) => {
                 if (leg.externalId) {
                     seenExternalIds.add(leg.externalId);
                 }
@@ -828,39 +876,39 @@ const seenExternalIds = new Set<string>();
     stats.totalTradesCreated = newTrades.length;
     stats.tradesUpdated = updates.size;
     stats.reviewLegs = newTrades
-        .filter((trade: AnyRecord) => trade.importReview)
-        .reduce((acc: number, trade: AnyRecord) => acc + ((trade.legs || []).length), 0);
+        .filter((trade) => trade.importReview)
+        .reduce((acc, trade) => acc + ((trade.legs || []).length), 0);
 
     return { newTrades, updates, stats, batchId, reviewTradeIds };
 }
 
-export function applyOfxImportResult(this: any, importResult: AnyRecord, context: AnyRecord = {}) {
+export function applyOfxImportResult(this: OfxContext, importResult: ImportResult, context: ImportContext = {}) {
     if (!importResult) {
         return;
     }
 
-    const stats = (importResult.stats as Record<string, unknown>) || {};
+    const stats: Partial<ImportStats> = importResult.stats || {};
     const batchId = importResult.batchId || context.batchId || null;
     const reviewTradeIds = Array.isArray(importResult.reviewTradeIds)
-        ? importResult.reviewTradeIds.slice() as string[]
+        ? importResult.reviewTradeIds.slice()
         : [];
 
     let created = 0;
     let updated = 0;
 
     if (importResult.updates instanceof Map) {
-        importResult.updates.forEach((legs: AnyRecord[], tradeId: string) => {
+        importResult.updates.forEach((legs, tradeId) => {
             if (!Array.isArray(legs) || legs.length === 0) {
                 return;
             }
 
-            const index = this.trades.findIndex((trade: AnyRecord) => trade.id === tradeId);
+            const index = this.trades.findIndex((trade) => trade.id === tradeId);
             if (index === -1) {
                 return;
             }
 
             const existing = this.trades[index];
-            const mergedLegs = [...existing.legs, ...legs.map((leg: AnyRecord) => ({ ...leg }))];
+            const mergedLegs = [...existing.legs, ...legs.map((leg) => ({ ...leg }))];
             const note = this.composeImportNotes(context, {
                 legCount: legs.length,
                 note: 'Existing trade updated from OFX import.'
@@ -878,7 +926,7 @@ export function applyOfxImportResult(this: any, importResult: AnyRecord, context
     }
 
     if (Array.isArray(importResult.newTrades)) {
-        importResult.newTrades.forEach((tradeData: AnyRecord) => {
+        importResult.newTrades.forEach((tradeData) => {
             if (!tradeData || !Array.isArray(tradeData.legs) || tradeData.legs.length === 0) {
                 return;
             }

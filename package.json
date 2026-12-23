@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check:all": "node scripts/check-all.mjs",
+    "check:no-any": "node scripts/check-no-any.mjs",
     "check:quote-priority": "node scripts/check-quote-priority.mjs",
     "check:robinhood-paste": "node --experimental-strip-types scripts/check-robinhood-paste.ts",
     "check:llm-providers": "node scripts/check-llm-providers.mjs",
@@ -30,15 +31,7 @@
     "check:decision": "node scripts/check-decision.mjs",
     "check:settings-page": "node scripts/check-settings-page.mjs",
     "check:safety": "node scripts/check-safety.mjs",
-    "typecheck": "tsc --noEmit && npm run typecheck:strict",
-    "typecheck:strict": "npm run typecheck:strict:calculations && npm run typecheck:strict:core && npm run typecheck:strict:trades && npm run typecheck:strict:utils && npm run typecheck:strict:ui && npm run typecheck:strict:imports && npm run typecheck:strict:integrations",
-    "typecheck:strict:calculations": "tsc -p src/calculations/tsconfig.json",
-    "typecheck:strict:core": "tsc -p src/core/tsconfig.json",
-    "typecheck:strict:trades": "tsc -p src/trades/tsconfig.json",
-    "typecheck:strict:utils": "tsc -p src/utils/tsconfig.json",
-    "typecheck:strict:ui": "tsc -p src/ui/tsconfig.json",
-    "typecheck:strict:imports": "tsc -p src/imports/tsconfig.json",
-    "typecheck:strict:integrations": "tsc -p src/integrations/tsconfig.json"
+    "typecheck": "tsc --noEmit"
   },
   "repository": {
     "type": "git",

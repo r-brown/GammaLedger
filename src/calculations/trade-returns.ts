@@ -7,7 +7,7 @@
 // not considered, so the ratios are approximations.
 
 /** Below this many trades the ratios would be noise. */
-export const MIN_TRADES_FOR_RATIOS = 10
+const MIN_TRADES_FOR_RATIOS = 10
 
 const DAYS_PER_YEAR = 365
 

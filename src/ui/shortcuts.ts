@@ -4,7 +4,7 @@
 
 interface ShortcutsContext {
   showView(viewName: string): void
-  toggleAIChat(force?: boolean): void
+  toggleAIChat(force?: boolean | null): void
   toggleCommandPalette(force?: boolean): void
   _shortcutChordUntil?: number
 }

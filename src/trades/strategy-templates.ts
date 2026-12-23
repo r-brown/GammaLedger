@@ -57,7 +57,7 @@ export function buildStrategyTemplateLegs(
  * safely replace it. More than one row, or any strike/premium/expiration
  * value, counts as user data.
  */
-export function legsFormIsPristine(this: StrategyTemplatesContext): boolean {
+function legsFormIsPristine(this: StrategyTemplatesContext): boolean {
     const container = this.getLegsContainer()
     if (!container) return false
     const rows = container.querySelectorAll('.trade-leg')

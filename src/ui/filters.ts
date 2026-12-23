@@ -5,7 +5,7 @@ type TradeRecord = Record<string, unknown>
 
 interface FiltersContext {
   trades: TradeRecord[]
-  currentSort: { key: string; direction: string } | null
+  currentSort: { key: string | null; direction: string } | null
   sortDirection: Record<string, string>
   currentFilteredTrades: TradeRecord[]
   normalizeFilterSelect(selectElement: HTMLSelectElement | null): void

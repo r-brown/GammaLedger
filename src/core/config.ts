@@ -29,10 +29,10 @@ export const DEFAULT_OPENROUTER_MODEL = 'google/gemini-3.8-flash'
 export const OPENROUTER_CHAT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 export const OPENROUTER_MODELS_ENDPOINT = 'https://openrouter.ai/api/v1/models'
 /** Sent as HTTP-Referer / X-Title so OpenRouter attributes traffic to the app. */
-export const OPENROUTER_APP_URL = 'https://gammaledger.com'
-export const OPENROUTER_APP_TITLE = 'GammaLedger'
+const OPENROUTER_APP_URL = 'https://gammaledger.com'
+const OPENROUTER_APP_TITLE = 'GammaLedger'
 /** Marketplace categories (lowercase, hyphenated, max two per request). */
-export const OPENROUTER_APP_CATEGORIES = 'personal-agent'
+const OPENROUTER_APP_CATEGORIES = 'personal-agent'
 /** OpenRouter app-attribution headers (X-Title kept for backwards compatibility). */
 export const OPENROUTER_ATTRIBUTION_HEADERS: Readonly<Record<string, string>> = {
     'HTTP-Referer': OPENROUTER_APP_URL,
@@ -62,7 +62,7 @@ export const JEV_INPUT_USD_PER_MILLION = 0.042
 
 interface AppConfigShape {
     GEMINI: {
-        readonly DEFAULT_MODEL: string
+        readonly DEFAULT_MODEL: GeminiModel
         readonly ALLOWED_MODELS: readonly string[]
         readonly DEFAULT_TEMPERATURE: number
         readonly DEFAULT_ENDPOINT: string
@@ -176,7 +176,7 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
 // Legacy constants for backward compatibility with existing call sites
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_GEMINI_MODEL: string = APP_CONFIG.GEMINI.DEFAULT_MODEL;
+export const DEFAULT_GEMINI_MODEL: GeminiModel = APP_CONFIG.GEMINI.DEFAULT_MODEL;
 export const GEMINI_ALLOWED_MODELS: readonly string[] = APP_CONFIG.GEMINI.ALLOWED_MODELS;
 export const DEFAULT_GEMINI_TEMPERATURE: number = APP_CONFIG.GEMINI.DEFAULT_TEMPERATURE;
 export const DEFAULT_GEMINI_ENDPOINT: string = APP_CONFIG.GEMINI.DEFAULT_ENDPOINT;
@@ -209,7 +209,6 @@ export const DEFAULT_FINNHUB_RATE_LIMIT = 60 as const;
 export const DEFAULT_GEMINI_MAX_TOKENS = 65536 as const;
 /** Output-token cap shared by every AI provider (stored under the legacy Gemini key). */
 export const DEFAULT_AI_MAX_TOKENS: number = DEFAULT_GEMINI_MAX_TOKENS;
-export const AI_MAX_TOKENS_STORAGE_KEY: string = GEMINI_MAX_TOKENS_STORAGE_KEY;
 export const CURRENT_STORAGE_VERSION = '2.6' as const;
 
 // ---------------------------------------------------------------------------

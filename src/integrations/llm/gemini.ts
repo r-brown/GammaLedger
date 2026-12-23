@@ -33,7 +33,7 @@ type TextPart = Extract<LLMContentPart, { type: 'text' }>
 
 const isTextPart = (part: LLMContentPart): part is TextPart => part.type === 'text'
 
-export function resolveGeminiModel(model: string | null | undefined): string {
+function resolveGeminiModel(model: string | null | undefined): string {
     return model && GEMINI_ALLOWED_MODELS.includes(model) ? model : DEFAULT_GEMINI_MODEL
 }
 

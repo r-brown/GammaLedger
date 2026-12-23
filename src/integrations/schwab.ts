@@ -5,6 +5,7 @@ import { safeLocalStorage, safeSessionStorage } from '@core/storage'
 import { limitToOpenLots, type OpenLot } from '@calculations/lots'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { SchwabOptionQuote, SchwabState, SchwabTradeQuote, SchwabVaultPayload } from '@types-gl/integrations'
+import type { ToastVariant } from '@types-gl/common'
 
 const API_BASE = 'https://api.schwabapi.com'
 const VAULT_ITERATIONS = 250_000
@@ -50,13 +51,13 @@ interface SchwabContext {
     currentDate: Date
     safeLocalStorage: typeof safeLocalStorage
     summarizeLegs(legs: unknown[]): { activeOpenLegs: NormalizedLeg[] }
-    summarizeLegRealization(trade: TradeRecord): { openCashFlow: number; openLots: OpenLot[] }
+    summarizeLegRealization(trade: TradeRecord | null | undefined): { openCashFlow: number; openLots: OpenLot[] }
     buildLegLifecycleKey(leg: TradeRecord): string
     getLegOrderDescriptor(leg: Record<string, unknown>): { action: string; side: string }
     isActiveStatus(status: unknown): boolean
     hasAssignedInventory(trade: TradeRecord): boolean
     formatCurrency(value: unknown, opts?: Record<string, unknown>): string
-    showNotification(message: string, type: string): void
+    showNotification(message: string, type: ToastVariant): void
     saveToStorage(): void
     markUnsavedChanges(): void
     updateActivePositionsTable(): void
@@ -426,7 +427,7 @@ function contractExpiration(value: string | number | undefined): string {
     return String(value || '').slice(0, 10)
 }
 
-export function matchOptionContracts(
+function matchOptionContracts(
     contracts: z.infer<typeof ContractSchema>[],
     leg: Pick<NormalizedLeg, 'type' | 'strike' | 'expirationDate'>
 ): z.infer<typeof ContractSchema>[] {
@@ -524,7 +525,7 @@ async function resolveOptionQuote(
     return quote
 }
 
-export function calculateTradeQuote(
+function calculateTradeQuote(
     tradeId: string,
     ticker: string,
     legs: Array<{ leg: NormalizedLeg; quote: SchwabOptionQuote; action: string }>,

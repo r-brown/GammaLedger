@@ -71,7 +71,7 @@ export function resolveOpenRouterModel(model: string | null | undefined): string
 }
 
 /** "Anthropic: Claude Sonnet 5" → "Claude Sonnet 5"; unknown IDs → the part after the vendor slash. */
-export function openRouterModelLabel(state: OpenRouterCatalogueState, model: string): string {
+function openRouterModelLabel(state: OpenRouterCatalogueState, model: string): string {
     const known = findOpenRouterModel(state, model)
     if (known) {
         return known.name.replace(/^[^:]+:\s+/, '')
@@ -157,7 +157,7 @@ export function buildOpenRouterBody(request: LLMRequest, settings: OpenRouterReq
     return body
 }
 
-export function openRouterErrorKind(status: number, message: string): LLMErrorKind {
+function openRouterErrorKind(status: number, message: string): LLMErrorKind {
     if (status === 401) return 'auth'
     if (status === 402) return 'insufficient_credits'
     if (status === 403) return 'blocked'

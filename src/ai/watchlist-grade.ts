@@ -10,7 +10,7 @@ import type { DecisionQuestion, DecisionResult } from '../integrations/decision/
 export const SCAN_QUALITIES = ['strong', 'decent', 'mixed', 'weak'] as const
 export type ScanQuality = typeof SCAN_QUALITIES[number]
 
-export const SCAN_GRADE_QUESTIONS: { quality: Extract<DecisionQuestion, { type: 'choice' }> } = {
+const SCAN_GRADE_QUESTIONS: { quality: Extract<DecisionQuestion, { type: 'choice' }> } = {
     quality: {
         type: 'choice',
         instructions: 'Given the pre-computed market facts in state, how good a candidate is this stock for selling cash-secured puts (and being assigned) over the next 30–45 days?',
@@ -35,10 +35,10 @@ export function scanGradeCacheKey(ticker: string, asOf: string): string {
     return `${ticker.toUpperCase()}|${asOf}`
 }
 
-export const isScanQuality = (value: unknown): value is ScanQuality =>
+const isScanQuality = (value: unknown): value is ScanQuality =>
     typeof value === 'string' && (SCAN_QUALITIES as readonly string[]).includes(value)
 
-export function toScanGrade(result: DecisionResult<'quality'>): ScanGrade | null {
+function toScanGrade(result: DecisionResult<'quality'>): ScanGrade | null {
     const answer = result.answers.quality
     if (answer.type !== 'choice' || !isScanQuality(answer.choice)) return null
     const confidence = result.calibrated && answer.confidence !== null ? Math.round(answer.confidence * 100) / 100 : null

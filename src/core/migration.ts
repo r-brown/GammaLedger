@@ -106,7 +106,7 @@ function repairDuplicateTradeIds(trades: Trade[]): { trades: Trade[]; repaired: 
     };
 }
 
-export function emptySchema(): StorageSchema {
+function emptySchema(): StorageSchema {
     return {
         version: CURRENT_STORAGE_VERSION,
         exportDate: new Date().toISOString(),
@@ -114,7 +114,7 @@ export function emptySchema(): StorageSchema {
     };
 }
 
-export function migrateSchema(raw: unknown): StorageSchema {
+function migrateSchema(raw: unknown): StorageSchema {
     const source: MutableRecord | null = Array.isArray(raw)
         ? { version: 0, trades: raw }
         : (isRecord(raw) ? { ...raw } : null);
@@ -145,7 +145,7 @@ export function migrateSchema(raw: unknown): StorageSchema {
     return source as unknown as StorageSchema;
 }
 
-export function validateStorageSchema(schema: StorageSchema): StorageSchema {
+function validateStorageSchema(schema: StorageSchema): StorageSchema {
     const result = StoragePayloadSchema.safeParse(schema);
     if (!result.success) {
         throw new Error(`Invalid database import: ${formatZodIssues(result.error)}`);

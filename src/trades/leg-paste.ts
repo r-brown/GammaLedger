@@ -4,6 +4,8 @@
 // broker fill text — IBKR "Orders & Trades" panel copies, compact fill strings,
 // or OCC option symbols — into leg objects addLegFormRow understands.
 
+import type { ToastVariant } from '@types-gl/common'
+
 export interface ParsedPastedLeg {
   ticker: string
   type: 'CALL' | 'PUT' | 'STOCK'
@@ -616,7 +618,7 @@ interface LegPasteContext {
   addLegFormRow(leg?: Record<string, unknown> | null, options?: { autoFee?: boolean }): HTMLElement | null
   updateLegRowNumbers(): void
   updateTickerPreview(ticker: string): void
-  showNotification(msg: string, type: string): void
+  showNotification(msg: string, type: ToastVariant): void
   inferStrategyFromLegs?(legs?: Record<string, unknown>[]): string
 }
 
@@ -658,7 +660,7 @@ function formRowSignature(row: HTMLElement): string {
   })
 }
 
-export function applyParsedLegsToForm(this: LegPasteContext, result: LegPasteResult): boolean {
+function applyParsedLegsToForm(this: LegPasteContext, result: LegPasteResult): boolean {
   if (result.legs.length === 0) {
     this.showNotification(result.warnings[0] ?? 'No fills recognized.', 'error')
     return false

@@ -207,15 +207,10 @@
   --color-loss: #A32D2D;
   --color-neutral-val: var(--color-text);
   --color-bridge-closed-bg: #E1F5EE;
-  --color-bridge-closed-fg: #085041;
   --color-bridge-wheel-bg: #EEEDFE;
-  --color-bridge-wheel-fg: #3C3489;
   --color-bridge-realized-bg: #1D9E75;
-  --color-bridge-realized-fg: #E1F5EE;
   --color-bridge-unrealized-bg: #B5D4F4;
-  --color-bridge-unrealized-fg: #0C447C;
   --color-bridge-total-bg: #378ADD;
-  --color-bridge-total-fg: #E6F1FB;
   /* Ticker P&L — hue encodes polarity ONLY. Validated with the dataviz
      palette validator against surface #FFFFFD:
        PASS band · PASS chroma · PASS normal-vision dE 26.9 · PASS contrast >= 3:1
@@ -312,15 +307,10 @@
     --color-accent-text: #7FD1DA;
     --color-loss: #F87171;
     --color-bridge-closed-bg: rgba(52, 211, 153, 0.18);
-    --color-bridge-closed-fg: #A7F3D0;
     --color-bridge-wheel-bg: rgba(167, 139, 250, 0.18);
-    --color-bridge-wheel-fg: #DDD6FE;
     --color-bridge-realized-bg: #10B981;
-    --color-bridge-realized-fg: #022C22;
     --color-bridge-unrealized-bg: rgba(96, 165, 250, 0.30);
-    --color-bridge-unrealized-fg: #BFDBFE;
     --color-bridge-total-bg: #3B82F6;
-    --color-bridge-total-fg: #DBEAFE;
     /* Validated against dark surface #262828: PASS band (L 0.48-0.67) ·
        PASS chroma · PASS normal-vision dE 27.1 · PASS contrast >= 3:1.
        #199E70 is the dataviz reference palette's own dark aqua step. */
@@ -418,15 +408,10 @@
   --color-accent-text: #7FD1DA;
   --color-loss: #F87171;
   --color-bridge-closed-bg: rgba(52, 211, 153, 0.18);
-  --color-bridge-closed-fg: #A7F3D0;
   --color-bridge-wheel-bg: rgba(167, 139, 250, 0.18);
-  --color-bridge-wheel-fg: #DDD6FE;
   --color-bridge-realized-bg: #10B981;
-  --color-bridge-realized-fg: #022C22;
   --color-bridge-unrealized-bg: rgba(96, 165, 250, 0.30);
-  --color-bridge-unrealized-fg: #BFDBFE;
   --color-bridge-total-bg: #3B82F6;
-  --color-bridge-total-fg: #DBEAFE;
   --brand-name-color: var(--color-white);
   --brand-name-shadow: none;
   --color-brand-purple-fg: #A78BFA;
@@ -495,15 +480,10 @@
   --color-risk-caution: #FAC775;
   --color-risk-ok: #5DCAA5;
   --color-bridge-closed-bg: #E1F5EE;
-  --color-bridge-closed-fg: #085041;
   --color-bridge-wheel-bg: #EEEDFE;
-  --color-bridge-wheel-fg: #3C3489;
   --color-bridge-realized-bg: #1D9E75;
-  --color-bridge-realized-fg: #E1F5EE;
   --color-bridge-unrealized-bg: #B5D4F4;
-  --color-bridge-unrealized-fg: #0C447C;
   --color-bridge-total-bg: #378ADD;
-  --color-bridge-total-fg: #E6F1FB;
   --color-ticker-pl-profit: #0F8A63;
   --color-ticker-pl-loss: #C0392B;
   --brand-name-color: var(--color-brand-purple);

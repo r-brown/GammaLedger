@@ -1,4 +1,4 @@
-import type { DollarAmount, GeminiModel, ToastVariant } from './common'
+import type { DollarAmount, GeminiModel } from './common'
 import type { RequestScheduler } from '../integrations/request-scheduler'
 import type { OpenRouterProviderState } from '../integrations/llm/types'
 
@@ -95,6 +95,34 @@ export interface NormalizedQuote {
   currency: string
 }
 
+/** A price as shown to the user. Schwab gives only the price, so the rest can be missing. */
+export type LiveQuote = {
+  symbol?: string
+  price: number
+  change?: number | null
+  changePercent?: number | null
+  previousClose?: number | null
+  open?: number
+  high?: number
+  low?: number
+  /** ISO timestamp of the fetch. */
+  fetchedAt?: string
+  currency?: string
+  provider?: string
+  providerTimestamp?: string | null
+}
+
+/** A table row waiting for prices: the trade, and the cells to write into while they are on screen. */
+export type QuoteEntry = {
+  key?: string
+  trade?: Record<string, unknown>
+  row?: HTMLElement | null
+  cell?: HTMLElement | null
+  currentPriceCell?: HTMLElement | null
+  marketValueCell?: HTMLElement | null
+  unrealizedGLCell?: HTMLElement | null
+}
+
 /**
  * What `setCachedQuote` actually stores: the quote wrapped alongside its fetch
  * time for TTL expiry. Reaching into `finnhub.cache` directly means unwrapping
@@ -108,7 +136,7 @@ export interface CachedQuoteEntry {
 /** Transient status message shown on the Finnhub / Gemini adapters. */
 export interface StatusMessage {
   message: string
-  variant: ToastVariant
+  variant: AIStatusVariant
   /** If set, the message is auto-cleared after this many milliseconds. */
   autoClearMs?: number
 }
@@ -117,7 +145,7 @@ export interface StatusMessage {
  * Finnhub adapter state (this.finnhub on GammaLedger).
  */
 export interface FinnhubState {
-  apiKey: string | null
+  apiKey: string
   encryptionKey: CryptoKey | null
 
   /** Quote cache keyed by ticker symbol. Values are TTL-stamped wrappers. */
@@ -143,7 +171,7 @@ export interface FinnhubState {
   timestamps: number[]
 
   /** Timeout ID for auto-clearing the status badge. null when idle. */
-  statusTimeoutId: number | null
+  statusTimeoutId: ReturnType<typeof setTimeout> | null
 
   /** Most recently shown status message. null when no status. */
   lastStatus: StatusMessage | null
@@ -152,28 +180,43 @@ export interface FinnhubState {
    * Cached DOM element references for the Finnhub UI.
    * Keyed by logical name.
    */
-  elements: Record<string, HTMLElement>
+  elements: {
+    container?: HTMLElement | null
+    input?: HTMLInputElement | null
+    saveButton?: HTMLElement | null
+    status?: HTMLElement | null
+  }
+
+  marketStatusTimer: ReturnType<typeof setTimeout> | null
+  marketStatusCountdownTimer: ReturnType<typeof setInterval> | null
 }
 
 /**
  * Gemini adapter state (this.gemini on GammaLedger).
  */
 export interface GeminiState {
-  apiKey: string | null
+  apiKey: string
   encryptionKey: CryptoKey | null
   model: GeminiModel
 
   /** Timeout ID for auto-clearing the status badge. null when idle. */
-  statusTimeoutId: number | null
+  statusTimeoutId: ReturnType<typeof setTimeout> | null
 
   /** Most recently shown status message. */
   lastStatus: StatusMessage | null
 
   /** Status queued to show after the current one clears. */
-  pendingStatus: StatusMessage | null
+  pendingStatus: { message: string; variant: AIStatusVariant; autoClearMs: number } | null
 
   /** Cached DOM element references for the Gemini UI. */
-  elements: Record<string, HTMLElement>
+  elements: {
+    container?: HTMLElement | null
+    keyInput?: HTMLInputElement | null
+    modelSelect?: HTMLSelectElement | null
+    saveButton?: HTMLElement | null
+    clearButton?: HTMLElement | null
+    status?: HTMLElement | null
+  }
 }
 
 export type AIStatusVariant = 'success' | 'error' | 'neutral'
@@ -370,11 +413,6 @@ export interface EarningsSurprise {
 export interface DividendCalendarEntry {
   symbol: string
   date: string
-  amount: number
-  exDate: string
-  payDate: string
-  recordDate: string
-  declarationDate: string
 }
 
 // ---------------------------------------------------------------------------
@@ -464,20 +502,6 @@ export function isGeminiApiCandidate(v: unknown): v is GeminiApiCandidate {
   const { content } = v
   if (!isObject(content)) return false
   return Array.isArray((content as Record<string, unknown>).parts)
-}
-
-/**
- * Extracts the concatenated text from a validated Gemini response.
- * Returns an empty string if no text is present.
- */
-export function extractGeminiText(response: GeminiApiResponse): string {
-  const candidate = response.candidates?.[0]
-  if (!candidate || !isGeminiApiCandidate(candidate)) return ''
-  return candidate.content.parts
-    .filter((p): p is GeminiApiPart => typeof p?.text === 'string')
-    .map(p => p.text)
-    .join('')
-    .trim()
 }
 
 /**

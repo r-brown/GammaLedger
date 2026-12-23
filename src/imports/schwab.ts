@@ -4,7 +4,38 @@
 // duplicate detection via externalId).
 // Uses the .call(this, …) delegation pattern.
 
-type AnyRecord = Record<string, any>
+import type { ImportContext, ImportLogEntry, ImportResult, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+
+/** One CSV row, as text. */
+export interface SchwabRow {
+    action: string
+    date: string
+    symbol: string
+    description: string
+    quantity: string
+    price: string
+    fees: string
+    amount: string
+    rowIndex: number
+}
+
+interface SchwabImportContext {
+    parseCsvRow(line: string): string[]
+    importSchwabCsvFile(file: File, context?: ImportContext): Promise<void>
+    importSchwabCsvContent(raw: string, context?: ImportContext): Promise<void>
+    parseSchwabCsv(raw: string): { transactions: ImportTransaction[]; skipped: Array<{ action: string; rowIndex: number }> }
+    parseSchwabTransaction(row: SchwabRow): ImportTransaction | null
+    mapSchwabAction(action: unknown): OrderType | null
+    mapOrderTypeToActionSide(orderType: unknown): { action: string; side: string }
+    normalizeRobinhoodDate(value: unknown): string
+    parseRobinhoodNumber(value: unknown): number
+    buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context?: ImportContext): ImportResult
+    applyRobinhoodImportResult(importResult: ImportResult, context?: ImportContext): void
+    appendImportLog(entry: Partial<ImportLogEntry>): void
+    showNotification(message: string, type?: ToastVariant): void
+    showLoadingIndicator(text?: string): void
+    hideLoadingIndicator(): void
+}
 
 // "AAPL 08/15/2026 210.00 P" — Schwab's option symbol format.
 const OPTION_SYMBOL_RE = /^([A-Z][A-Z0-9./]{0,9})\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+([\d,.]+)\s+([CP])$/i
@@ -12,12 +43,12 @@ const OPTION_SYMBOL_RE = /^([A-Z][A-Z0-9./]{0,9})\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+
 const SCHWAB_REQUIRED_HEADERS = ['Date', 'Action', 'Symbol', 'Quantity', 'Price', 'Amount'] as const
 
 /** Sniff a CSV payload: dedicated Robinhood / Schwab parser, or the generic mapper. */
-export function detectCsvFormat(this: any, raw: string): 'robinhood' | 'schwab' | 'unknown' {
+export function detectCsvFormat(this: SchwabImportContext, raw: string): 'robinhood' | 'schwab' | 'unknown' {
     if (typeof raw !== 'string') return 'unknown';
     const lines = raw.split(/\r?\n/).slice(0, 5);
     for (const line of lines) {
         if (!line.trim()) continue;
-        const cells = (this.parseCsvRow(line) as string[]).map(c => c.trim());
+        const cells = this.parseCsvRow(line).map(c => c.trim());
         if (cells.includes('Activity Date') && cells.includes('Trans Code')) {
             return 'robinhood';
         }
@@ -28,7 +59,7 @@ export function detectCsvFormat(this: any, raw: string): 'robinhood' | 'schwab' 
     return 'unknown';
 }
 
-export function handleSchwabCsvFileSelection(this: any, event: Event) {
+export function handleSchwabCsvFileSelection(this: SchwabImportContext, event: Event) {
     const input = event?.target as HTMLInputElement | null;
     if (!input || !input.files || input.files.length === 0) {
         return;
@@ -57,7 +88,7 @@ export function handleSchwabCsvFileSelection(this: any, event: Event) {
         });
 }
 
-export async function importSchwabCsvFile(this: any, file: File, context: AnyRecord = {}) {
+export async function importSchwabCsvFile(this: SchwabImportContext, file: File, context: ImportContext = {}) {
     if (!file) {
         throw new Error('No file selected.');
     }
@@ -67,8 +98,8 @@ export async function importSchwabCsvFile(this: any, file: File, context: AnyRec
     await this.importSchwabCsvContent(text, { ...context, fileSize: file.size || 0 });
 }
 
-export async function importSchwabCsvContent(this: any, raw: string, context: Record<string, unknown> = {}) {
-    const batchId = (context.batchId as string) || `SCHWAB-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+export async function importSchwabCsvContent(this: SchwabImportContext, raw: string, context: ImportContext = {}) {
+    const batchId = context.batchId || `SCHWAB-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     const importContext = { ...context, batchId, sourceLabel: 'Schwab' };
     const parsed = this.parseSchwabCsv(raw);
     const importResult = this.buildRobinhoodImportPayload(parsed, importContext);
@@ -97,7 +128,7 @@ function cleanSchwabDate(value: string): string {
     return marker === -1 ? s : s.slice(0, marker);
 }
 
-export function parseSchwabCsv(this: any, raw: string) {
+export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
     if (typeof raw !== 'string') {
         throw new Error('Schwab CSV payload is invalid.');
     }
@@ -110,10 +141,10 @@ export function parseSchwabCsv(this: any, raw: string) {
     let headerMap: Record<string, number> = {};
     for (let i = 0; i < Math.min(lines.length, 5); i++) {
         if (!lines[i].trim()) continue;
-        const cells = (this.parseCsvRow(lines[i]) as string[]).map((c: string) => c.trim());
+        const cells = this.parseCsvRow(lines[i]).map((c) => c.trim());
         if (SCHWAB_REQUIRED_HEADERS.every(h => cells.includes(h))) {
             headerIndex = i;
-            cells.forEach((cell: string, idx: number) => { headerMap[cell] = idx; });
+            cells.forEach((cell, idx) => { headerMap[cell] = idx; });
             break;
         }
     }
@@ -124,14 +155,14 @@ export function parseSchwabCsv(this: any, raw: string) {
     const col = (cells: string[], name: string): string =>
         headerMap[name] !== undefined ? (cells[headerMap[name]] ?? '').trim() : '';
 
-    const transactions: AnyRecord[] = [];
+    const transactions: ImportTransaction[] = [];
     const skipped: Array<{ action: string; rowIndex: number }> = [];
 
     for (let i = headerIndex + 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
 
-        const cells = this.parseCsvRow(line) as string[];
+        const cells = this.parseCsvRow(line);
         const action = col(cells, 'Action');
         const dateRaw = cleanSchwabDate(col(cells, 'Date'));
         if (!action || !dateRaw || /^Transactions?\s+Total/i.test(cells[0] ?? '')) {
@@ -182,7 +213,7 @@ export function parseSchwabCsv(this: any, raw: string) {
     return { transactions, skipped };
 }
 
-export function mapSchwabAction(this: any, action: unknown): string | null {
+export function mapSchwabAction(action: unknown): OrderType | null {
     const normalized = (action || '').toString().trim().toLowerCase();
     switch (normalized) {
         case 'sell to open': return 'STO';
@@ -195,7 +226,7 @@ export function mapSchwabAction(this: any, action: unknown): string | null {
     }
 }
 
-export function parseSchwabTransaction(this: any, row: AnyRecord) {
+export function parseSchwabTransaction(this: SchwabImportContext, row: SchwabRow): ImportTransaction | null {
     const { action, date, symbol, quantity, price, fees, amount, rowIndex } = row;
     const normalizedAction = (action || '').toString().trim().toLowerCase();
 

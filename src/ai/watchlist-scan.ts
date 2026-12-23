@@ -34,13 +34,13 @@ import {
 import { gradeWatchlist, isJevAvailable, scanGradeCacheKey, type GradeHost, type ScanGrade } from './watchlist-grade.js'
 import { mergeScanTable, type MergeInput, type ScanRowFacts } from './scan-table.js'
 
-export const WATCHLIST_SCAN_LABEL = 'Watchlist scan'
+const WATCHLIST_SCAN_LABEL = 'Watchlist scan'
 /** Cap on entries sent; the lowest-ranked ones are dropped and counted as omitted. */
 export const MAX_SCAN_ENTRIES = 40
 /** Earnings this close are worth flagging for an entry decision (IV crush / gap risk). */
-export const EARNINGS_SOON_DAYS = 14
+const EARNINGS_SOON_DAYS = 14
 /** A typical new short put's life: earnings inside it are worth a flag too. */
-export const TYPICAL_DTE_DAYS = 45
+const TYPICAL_DTE_DAYS = 45
 const MAX_SCAN_THESIS_CHARS = 240
 
 export interface WatchlistScanInput {
@@ -147,11 +147,11 @@ function capRank(entry: WatchlistScanEntry): number {
 }
 
 /** The app scores a ticker only when it has metrics (trend, range and the four scores come from them). */
-export function isScorable(ctx: TickerContext): boolean {
+function isScorable(ctx: TickerContext): boolean {
     return ctx.scores !== null
 }
 
-export function missingResearch(input: WatchlistScanInput): string[] {
+function missingResearch(input: WatchlistScanInput): string[] {
     const { ctx } = input
     const missing: string[] = []
     if (!ctx.scores) missing.push('metrics')
@@ -162,7 +162,7 @@ export function missingResearch(input: WatchlistScanInput): string[] {
     return missing
 }
 
-export function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
+function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
     const { ctx } = input
     const flags: string[] = []
     const entry: WatchlistScanEntry = { ticker: ctx.ticker, flags }
@@ -229,7 +229,7 @@ export function gradeStateOf(entry: WatchlistScanEntry, asOf: string): Record<st
     return { asOf, ...facts }
 }
 
-export function buildTraderInput(ctx: TickerContext): WatchlistTraderInput {
+function buildTraderInput(ctx: TickerContext): WatchlistTraderInput {
     const w = ctx.watchlist
     const out: WatchlistTraderInput = { ticker: ctx.ticker }
     const gaps: string[] = []
@@ -347,7 +347,7 @@ export function progressText(progress: ResearchProgress, rpm: number, mode: 'sca
 // Host adapter
 // ---------------------------------------------------------------------------
 
-type AnyRecord = Record<string, any>
+type AnyRecord = Record<string, unknown>
 
 export interface WatchlistScanHost extends Omit<TickerHost, 'metricsCache' | 'signalsCache' | 'earningsCache' | 'profileCache' | 'earningsMap' | 'schwab' | 'getCachedQuote'>, ResearchHost, GradeHost {
     schwab?: TickerHost['schwab'] & ResearchHost['schwab']
@@ -377,7 +377,7 @@ export interface WatchlistScanHost extends Omit<TickerHost, 'metricsCache' | 'si
 
 const asOfOf = (host: TickerHost) => (host.currentDate instanceof Date ? host.currentDate : new Date()).toISOString().slice(0, 10)
 
-export function gatherWatchlistScanFacts(this: WatchlistScanHost): WatchlistScanFacts {
+function gatherWatchlistScanFacts(this: WatchlistScanHost): WatchlistScanFacts {
     const asOf = asOfOf(this)
     const openByTicker = new Map<string, number>()
     for (const trade of this.trades ?? []) {

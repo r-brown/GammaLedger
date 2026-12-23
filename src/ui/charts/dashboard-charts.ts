@@ -18,7 +18,7 @@ interface DashboardChartsContext {
   isClosedStatus(status: unknown): boolean
   isFullyRealizedTrade(trade: TradeRecord): boolean
   isWheelOrPmccTrade(trade: TradeRecord): boolean
-  calculateRealizedPL(trade: TradeRecord): number
+  calculateRealizedPL(trade: TradeRecord | null | undefined): number
   calculateLegCashFlow(leg: Record<string, unknown>): number
   getClosedTradesInRange(): TradeRecord[]
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
@@ -460,10 +460,6 @@ export function updateMonteCarloChart(this: DashboardChartsContext): void {
             }
         ]
     });
-}
-
-export function ensureMonteCarloBaseline(): void {
-    // Baseline is now rendered declaratively via ECharts markLine.
 }
 
 export function updateStrategyPerformanceChart(this: DashboardChartsContext): void {

@@ -16,7 +16,7 @@ import type {
 // ---------------------------------------------------------------------------
 
 /** Leg shape written to and read from localStorage inside a Trade. */
-export interface PersistedLeg {
+export type PersistedLeg = {
   /** Generated as "LEG-{timestamp}-{index}" if not provided on import. */
   id: string
 
@@ -104,7 +104,7 @@ export interface PersistedLeg {
 // ---------------------------------------------------------------------------
 
 /** Strict runtime shape output by normalizeLeg. */
-export interface NormalizedLeg {
+export type NormalizedLeg = {
   /** Generated if missing. */
   id: string
 

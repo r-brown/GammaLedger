@@ -7,7 +7,7 @@
 
 import { createGrid, type ColDef, type GridApi } from './ag-grid.js'
 import { rangeLabelFor } from './ticker-pl-range.js'
-import type { Stats, TickerPLRow } from '@types-gl/stats'
+import type { TickerPLStats, TickerPLRow } from '@types-gl/stats'
 
 interface TickerPLTableContext {
   tickerPLGridApi?: GridApi<TickerPLRow> | null
@@ -69,7 +69,7 @@ function buildTotalRow(rows: TickerPLRow[]): TickerPLRow {
     return total
 }
 
-export function renderTickerPLTable(this: TickerPLTableContext, stats: Stats): void {
+export function renderTickerPLTable(this: TickerPLTableContext, stats: TickerPLStats): void {
     const root = document.getElementById('ticker-pl-table')
     if (!root) return
 

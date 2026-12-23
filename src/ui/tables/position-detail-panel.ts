@@ -477,7 +477,7 @@ export function createAskCoachButton(context: PanelAIHost, request: AskCoachRequ
 }
 
 /** Detail-card Ask Coach button in the panel header. */
-export function renderAskCoachButton(panelEl: HTMLElement, context: PositionDetailPanelContext, request: AskCoachRequest): void {
+function renderAskCoachButton(panelEl: HTMLElement, context: PositionDetailPanelContext, request: AskCoachRequest): void {
   const slot = panelEl.querySelector<HTMLElement>('[data-role="ai-actions"]')
   const button = slot ? createAskCoachButton(context, request, 'card') : null
   if (slot && button) slot.appendChild(button)

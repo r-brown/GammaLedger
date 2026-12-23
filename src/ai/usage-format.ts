@@ -11,7 +11,7 @@ export function formatGroundingBadge(result: { checked: number; matched: number 
     return missing > 0 ? `${base} · ${missing} not found` : base;
 }
 
-export function formatUsd(cost: number): string {
+function formatUsd(cost: number): string {
     if (cost === 0) {
         return '$0.00';
     }
@@ -19,7 +19,7 @@ export function formatUsd(cost: number): string {
 }
 
 /** "anthropic/claude-sonnet-5" → "claude-sonnet-5". */
-export function shortModelName(model: string | null | undefined): string {
+function shortModelName(model: string | null | undefined): string {
     if (!model) {
         return '';
     }

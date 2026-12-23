@@ -6,7 +6,7 @@ import type { LegRealizationSummary } from '@calculations/leg-realization'
 interface WheelContext {
   isPmccTrade(trade: Record<string, unknown>): boolean
   getTradeOpenStockShares(trade: Record<string, unknown>): number
-  summarizeLegRealization(trade: Record<string, unknown>): LegRealizationSummary
+  summarizeLegRealization(trade: Record<string, unknown> | null | undefined): LegRealizationSummary
 }
 
 /**

@@ -2,12 +2,13 @@
 // rendering (DOMPurify strips class names, so no post-sanitize hook), validate, map to ECharts.
 // The same splitter also lifts out the Watchlist scan's ```watchlist table block (scan-table.ts).
 
+import type { EChartsCoreOption } from 'echarts/core'
 import { z } from 'zod'
 import { parseScanTable, type ScanTable } from './scan-table.js'
 
-export const MAX_CHART_POINTS = 24
+const MAX_CHART_POINTS = 24
 
-export const ChartSpecSchema = z.object({
+const ChartSpecSchema = z.object({
     type: z.enum(['bar', 'line']),
     title: z.string().trim().min(1).max(80),
     labels: z.array(z.string().trim().min(1).max(40)).min(1).max(MAX_CHART_POINTS),
@@ -19,7 +20,7 @@ export type ChatSegment = { kind: 'md'; text: string } | { kind: 'chart'; spec: 
 
 const CHART_FENCE = /```(chart|watchlist)[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```/g
 
-export function parseChartSpec(body: string): ChartSpec | null {
+function parseChartSpec(body: string): ChartSpec | null {
     try {
         const parsed = ChartSpecSchema.safeParse(JSON.parse(body))
         return parsed.success ? parsed.data : null
@@ -55,7 +56,7 @@ export function splitChartBlocks(markdown: string): ChatSegment[] {
 export interface ChartColors { text: string; grid: string; positive: string; negative: string; line: string }
 
 /** The chart's title is rendered as an HTML caption by the chat (no ECharts title component is registered). */
-export function buildChartOption(spec: ChartSpec, colors: ChartColors): Record<string, any> {
+export function buildChartOption(spec: ChartSpec, colors: ChartColors): EChartsCoreOption {
     return {
         animation: false,
         aria: { enabled: true },
