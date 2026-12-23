@@ -46,7 +46,7 @@ export async function openApp(page: Page, stored?: string) {
     await ready(page)
 }
 
-/** The app shows the dashboard a moment after it starts; a click before that is undone. */
+/** The dashboard is there; its charts follow a moment later. */
 export async function ready(page: Page) {
     await expect(page.locator('#headline-strip .headline-cell').first()).toBeAttached()
     await page.waitForTimeout(500)

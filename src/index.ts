@@ -248,6 +248,8 @@ class GammaLedger {
     declare creditPlaybookSort: { key: string; direction: string }
     declare creditPlaybookEntries: CreditPlaybookEntry[]
     declare creditPlaybookNeedsRefresh: boolean
+    declare chartsTimer?: ReturnType<typeof setTimeout>
+    declare reusedResults?: Map<string, Map<unknown, unknown>> | null
     declare creditPlaybookInitialized: boolean
     declare creditPlaybookStrategyOptions: string[]
     declare assignedPositionsStatusFilter: string

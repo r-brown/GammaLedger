@@ -1,3 +1,8 @@
+/* Empty cards would jump around until the first figures are in. */
+.dashboard-view.is-loading {
+  visibility: hidden;
+}
+
 /* Dashboard cards and charts. */
 
 /* Dashboard Styles */

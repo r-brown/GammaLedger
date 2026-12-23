@@ -62,6 +62,8 @@ on external JSON (use `isGeminiApiResponse()`/Zod) · no module-level mutable st
 - Gemini calls require `AI_COACH_CONSENT_STORAGE_KEY` consent.
 - ECharts: update via `renderEChart()`, never new instances for existing roots. AG Grid
   uses `theme: 'legacy'` — don't change.
+- Redraws and reports run inside `reusingResults()` (`@calculations/reuse`): each trade is worked out
+  once and forgotten afterwards. The work inside must be synchronous and must not change trades.
 
 ## Tests
 Write the failing test first, in `tests/unit/`. Expected values are worked out by hand or by

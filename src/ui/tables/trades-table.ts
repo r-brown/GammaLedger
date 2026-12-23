@@ -16,6 +16,8 @@ import { toFiniteNumber } from '@utils/formatting'
 
 type TradeRecord = Record<string, unknown>
 
+const MAX_ROWS_AT_FULL_HEIGHT = 100
+
 interface TradesTableContext extends PositionDetailPanelContext {
   trades: TradeRecord[]
   currentFilteredTrades: TradeRecord[]
@@ -567,7 +569,7 @@ function createTradesGridOptions(this: TradesTableContext, trades: TradeRecord[]
             context.expandedTradeId = context.expandedTradeId === id ? null : id;
             params.api.setGridOption('rowData', buildRowsWithDetail(context.currentFilteredTrades, context.expandedTradeId));
         },
-        domLayout: 'autoHeight',
+        domLayout: layoutFor(trades.length),
         headerHeight: 46,
         rowBuffer: 20,
         animateRows: false,
@@ -577,6 +579,9 @@ function createTradesGridOptions(this: TradesTableContext, trades: TradeRecord[]
         overlayNoRowsTemplate: '<span class="ag-overlay-no-rows-center">No trades match the current filters.</span>'
     };
 }
+
+/** A long list scrolls inside the table, which then draws only the visible rows. */
+const layoutFor = (rows: number): 'normal' | 'autoHeight' => (rows > MAX_ROWS_AT_FULL_HEIGHT ? 'normal' : 'autoHeight');
 
 export function updateTradesList(this: TradesTableContext): void {
     this.populateFilters();
@@ -599,12 +604,14 @@ export function renderTradesTable(this: TradesTableContext, trades: TradeRecord[
     document.querySelectorAll('body > .formula-tooltip').forEach(el => el.remove());
 
     this.pruneTradeMergeSelection();
+    gridRoot.classList.toggle('trades-grid--scrolls', layoutFor(tradesToRender.length) === 'normal');
 
     if (!this.tradesGridApi || this.tradesGridApi.isDestroyed()) {
         this.tradesGridApi = createGrid(gridRoot, createTradesGridOptions.call(this, tradesToRender));
         applyGridSortState.call(this);
     } else {
         this.tradesGridApi.updateGridOptions({
+            domLayout: layoutFor(tradesToRender.length),
             rowData: buildRowsWithDetail(tradesToRender, this.expandedTradeId)
         });
         this.tradesGridApi.setColumnsVisible(['askCoach'], Boolean(this.isAIConfigured?.()));

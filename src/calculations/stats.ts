@@ -1,5 +1,6 @@
 // Portfolio statistics: realized and unrealized profit, returns, risk and results by ticker.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { Stats, TickerPerformance, TickerPerformanceItem, RiskBand, CollateralConcentration } from '@types-gl/stats'
@@ -10,7 +11,7 @@ import { buildTickerPLRows, type TickerPLInput } from './ticker-pl.js'
 import type { calculateAssignmentStats } from './assignment-stats'
 
 /** What these functions use from the app. */
-interface StatsContext {
+interface StatsContext extends ReuseContext {
     trades: EnrichedTrade[]
     schwab?: {
         tradeQuoteCache: Map<string, { marketValue: number | null }>
@@ -264,6 +265,10 @@ function describeQuoteCoverage(positions: Array<{ trade: EnrichedTrade; isMarked
 }
 
 export function calculateAdvancedStats(this: StatsContext): Stats {
+    return reusingResults(this, () => computeStats.call(this))
+}
+
+function computeStats(this: StatsContext): Stats {
     const groups = groupTrades(this)
     const { closed, open, awaitingCoverage } = groups
 

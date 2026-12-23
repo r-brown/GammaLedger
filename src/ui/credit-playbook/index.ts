@@ -1,13 +1,14 @@
 // src/ui/credit-playbook/index.ts — Wave 9: Credit playbook controls and orchestration.
 // Uses the .call(this, …) delegation pattern.
 
+import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import { renderSelectChips } from '../filter-chips.js'
 import { getAvailableStrategies, getSelectedFilterValues, normalizeFilterSelect } from '../filters.js'
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
 
 type TradeRecord = Record<string, unknown>
 
-interface CreditPlaybookContext {
+interface CreditPlaybookContext extends ReuseContext {
   schwab?: { vault: { accessToken?: string; refreshToken?: string } | null }
   currentView: string
   creditPlaybookNeedsRefresh: boolean
@@ -340,6 +341,10 @@ export function setCreditPlaybookSymbol(this: CreditPlaybookContext, symbol: str
 }
 
 export function updateCreditPlaybookView(this: CreditPlaybookContext): void {
+    reusingResults(this, () => drawCreditPlaybook.call(this));
+}
+
+function drawCreditPlaybook(this: CreditPlaybookContext): void {
     if (this.currentView !== 'credit-playbook') {
         this.creditPlaybookNeedsRefresh = true;
         return;

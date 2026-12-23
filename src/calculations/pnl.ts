@@ -1,6 +1,7 @@
 // src/calculations/pnl.ts — Wave 3: P&L calculation helpers.
 // Uses the .call(this, …) delegation pattern.
 
+import { reused, type ReuseContext } from '@calculations/reuse'
 import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
@@ -13,7 +14,7 @@ import { calendarDaysHeld, calendarDaysUntil } from '../utils/dates.js'
  * GammaLedger fulfils this interface at runtime via .call(this, …).
  * TODO Phase 3: replace with typed GammaLedger reference once src/index.ts is converted.
  */
-interface PnlContext {
+interface PnlContext extends ReuseContext {
     summarizeLegs(legs: NormalizedLeg[]): LegSummary
     computeMaxRiskUsingFormula(trade: EnrichedTrade, summary: LegSummary): number
     calculateMaxRisk(trade: EnrichedTrade | null | undefined): DollarAmount
@@ -100,7 +101,7 @@ export function calculateMaxRisk(this: PnlContext, trade: EnrichedTrade | null |
     if (!trade) return 0;
     const override = Number(trade.maxRiskOverride);
     if (Number.isFinite(override) && override > 0) return override;
-    const computed = this.computeMaxRiskUsingFormula(trade, this.summarizeLegs(trade.legs || []));
+    const computed = reused(this, 'maxRisk', trade, () => this.computeMaxRiskUsingFormula(trade, this.summarizeLegs(trade.legs || [])));
     return [computed, Number(trade.capitalAtRisk), Number(trade.maxRisk)].find(amount => amount > 0) ?? 0;
 }
 
