@@ -9,6 +9,7 @@ import { priceAssignmentShares } from './assignment'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
 import type { EnrichedTrade } from '@types-gl/trade'
+import type { MarketPriceSource } from '@types-gl/common'
 
 type AnyLeg = NormalizedLeg | Record<string, unknown>
 /** The trade while its fields are being worked out one by one. */
@@ -220,9 +221,9 @@ function addStatus(context: EnrichContext, draft: Draft, lifecycle: LegLifecycle
 }
 
 /** The share price to value a position with, best source first. The entry price is the last resort. */
-function findSharePrice(context: EnrichContext, draft: Draft, entryPrice: number): { price: number; source: string } | null {
+function findSharePrice(context: EnrichContext, draft: Draft, entryPrice: number): { price: number; source: MarketPriceSource } | null {
     const ticker = String(draft.ticker || '').trim().toUpperCase();
-    const sources: Array<[string, number]> = [
+    const sources: Array<[MarketPriceSource, number]> = [
         ['schwab-cache', Number(context.schwab?.quoteCache?.get(ticker)?.price)],
         ['live', Number(context.getCachedQuote?.(ticker)?.value?.price)],
         ['snapshot', Number(draft.marketPriceSnapshot)]

@@ -75,7 +75,7 @@ export type ExitReason = string | null
 export type WheelCoverage = 'covered' | 'partial' | 'uncovered' | 'n/a'
 
 /** Source of a live market-price quote */
-export type MarketPriceSource = 'finnhub' | 'manual' | null | undefined
+export type MarketPriceSource = 'schwab-cache' | 'live' | 'snapshot' | 'fallback-strike' | null | undefined
 
 /** Gemini model identifiers supported by the app — derived from GEMINI_MODELS in @core/config */
 export type { GeminiModel } from '@core/config'
