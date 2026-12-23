@@ -144,6 +144,10 @@ export interface Stats {
   totalFees: DollarAmount
   totalInvestment: DollarAmount
   collateralAtRisk: DollarAmount
+  /** Open positions whose loss has no limit; not part of collateralAtRisk or any ROI. */
+  unlimitedRiskPositions: number
+  /** Closed trades left out of every ROI for the same reason. */
+  unlimitedRiskClosedTrades: number
   /** Sum of trade P&L over fully closed/expired trades. */
   closedTradesPL: DollarAmount
   /** Realized option premium captured by in-flight assigned wheel/PMCC positions. */

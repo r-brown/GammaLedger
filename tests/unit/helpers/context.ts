@@ -41,8 +41,6 @@ export type TestContext = Record<string, any>
 export function createContext({ now = '2026-12-22T18:00:00Z', quotes = {}, optionValues = {} }: ContextOptions = {}): TestContext {
     const context: TestContext = {
         currentDate: new Date(now),
-        strategyRiskHandlersCache: null,
-        formulaDataCache: null,
         _wheelPriceFallbackWarned: true,
         trades: [],
         schwab: {

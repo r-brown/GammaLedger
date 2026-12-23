@@ -319,6 +319,9 @@ export function calculateAdvancedStats(this: StatsContext) {
         const capital = this.getCapitalAtRisk(trade);
         return Number.isFinite(capital) && capital > 0 ? sum + capital : sum;
     }, 0);
+    // Their loss has no upper limit, so no amount can stand for them in the total above or in ROI.
+    const unlimitedRiskPositions = openTrades.filter(trade => this.getCapitalAtRisk(trade) === Number.POSITIVE_INFINITY).length;
+    const unlimitedRiskClosedTrades = closedTrades.filter(trade => this.getCapitalAtRisk(trade) === Number.POSITIVE_INFINITY).length;
 
     const collateralByTickerMap = new Map<string, number>()
     for (const trade of openTrades) {
@@ -584,6 +587,8 @@ export function calculateAdvancedStats(this: StatsContext) {
         avgDaysHeld,
         tickerPerformance,
         collateralAtRisk,
+        unlimitedRiskPositions,
+        unlimitedRiskClosedTrades,
         closedTradesPL: totalPL,
         wheelAssignedPremium: wheelAssignedPremiumTotal,
         openTradeRealizedPL: openTradeRealizedPLResidual,
