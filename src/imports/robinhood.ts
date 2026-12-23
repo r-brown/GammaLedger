@@ -188,7 +188,6 @@ export function parseRobinhoodOptionTransaction(this: RobinhoodContext, data: Ro
         activityDate,
         processDate,
         transCode,
-        instrument,
         ticker,
         expirationRaw,
         optionType,
@@ -205,17 +204,17 @@ export function parseRobinhoodOptionTransaction(this: RobinhoodContext, data: Ro
     }
 
     // Use Process Date as entry; Description-derived expiration for options
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
-    const expirationIso = this.normalizeRobinhoodDate(expirationRaw) || '';
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
+    const expirationIso = this.normalizeRobinhoodDate(expirationRaw);
 
     const strike = this.parseRobinhoodNumber(strikeRaw);
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const premium = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const premium = Math.abs(this.parseRobinhoodNumber(price));
+    const total = this.parseRobinhoodNumber(amount);
 
     const fees = this.calculateRobinhoodFees(qty, premium, total);
 
-    const tickerSymbol = (ticker || instrument || '').toUpperCase();
+    const tickerSymbol = ticker.toUpperCase();
     const actionSide = this.mapOrderTypeToActionSide(orderType);
 
     // Determine if this is a buy or sell based on orderType
@@ -265,14 +264,14 @@ export function parseRobinhoodStockTransaction(this: RobinhoodContext, data: Rob
 
     const orderType = transCode === 'BUY' ? 'BTO' : 'STC';
     // Use Process Date as entry date (string-safe, no timezone shift)
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
 
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
+    const total = this.parseRobinhoodNumber(amount);
 
     const fees = Math.abs(Math.abs(total) - (qty * unitPrice));
-    const tickerSymbol = (instrument || '').toUpperCase();
+    const tickerSymbol = instrument.toUpperCase();
 
     const actionSide = this.mapOrderTypeToActionSide(orderType);
     const timeKey = tradeDateIso.replace(/-/g, '');
@@ -312,11 +311,11 @@ export function parseRobinhoodAssignedStockTransaction(this: RobinhoodContext, r
     const tickerSymbol = (instrument || (contractMatch ? contractMatch[2] : '')).toUpperCase();
 
     // Use Process Date as entry date (string-safe, no timezone shift)
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
 
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0);
-    const unitPrice = Math.abs(this.parseRobinhoodNumber(price) || 0);
-    const total = this.parseRobinhoodNumber(amount) || 0;
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity));
+    const unitPrice = Math.abs(this.parseRobinhoodNumber(price));
+    const total = this.parseRobinhoodNumber(amount);
 
     // A put assignment delivers shares; a sale is a market sale unless its row names the assignment.
     const isSale = transCode.toString().trim().toUpperCase() === 'SELL';
@@ -352,25 +351,25 @@ export function parseRobinhoodAssignedStockTransaction(this: RobinhoodContext, r
 }
 
 export function parseRobinhoodAssignmentClosingLeg(this: RobinhoodContext, row: RobinhoodRow): ImportTransaction | null {
-    const { activityDate, processDate, description, instrument, quantity, rowIndex } = row;
+    const { activityDate, processDate, description, quantity, rowIndex } = row;
 
     // Reuse the standard option-description regex:
     // "TICKER MM/DD/YYYY Put|Call $STRIKE"
-    const optionMatch = (description || '').match(
+    const optionMatch = description.match(
         /^([A-Z]+)\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(Put|Call)\s+\$?([\d,.]+)$/i
     );
     if (!optionMatch) {
         return null;
     }
 
-    const ticker = (optionMatch[1] || instrument || '').toUpperCase();
+    const ticker = optionMatch[1].toUpperCase();
     const expirationRaw = optionMatch[2];
     const optionType = optionMatch[3].toUpperCase();
     const strike = this.parseRobinhoodNumber(optionMatch[4]);
 
-    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate) || '';
-    const expirationIso = this.normalizeRobinhoodDate(expirationRaw) || '';
-    const qty = Math.abs(this.parseRobinhoodNumber(quantity) || 0) || 1;
+    const tradeDateIso = this.normalizeRobinhoodDate(processDate) || this.normalizeRobinhoodDate(activityDate);
+    const expirationIso = this.normalizeRobinhoodDate(expirationRaw);
+    const qty = Math.abs(this.parseRobinhoodNumber(quantity)) || 1;
 
     // Only short options are assigned, so the contract is bought back at $0.
     const orderType = 'BTC';

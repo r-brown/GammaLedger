@@ -98,4 +98,17 @@ describe('OFX import', () => {
         expect(result.newTrades).toMatchObject([{ legs: [{ orderType: 'STO', premium: 3 }] }])
         expect(result.stats.duplicateLegs).toBe(1)
     })
+
+    it('makes one position of an order filled in two parts, and closes it with one order', () => {
+        const { trades } = importOrders([['1', 'STO', 1, 2, '20261102'], ['2', 'STO', 2, 3, '20261102'], ['3', 'BTC', 3, 1, '20261110']])
+        // 200 + 600 - 300 = 500
+        expect(trades).toMatchObject([{ status: 'Closed', pl: 500, legsCount: 3 }])
+    })
+
+    it('leaves out an order without a quantity, and does nothing with an empty file', () => {
+        const { result } = importOrders([['1', 'STO', 0, 2, '20261102']])
+        expect(result.newTrades).toEqual([])
+        const context = createContext()
+        expect(context.buildOfxImportPayload({ transactions: [] })).toMatchObject({ newTrades: [], batchId: null, stats: { totalTransactions: 0 } })
+    })
 })

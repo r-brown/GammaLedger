@@ -5,20 +5,17 @@ import type {
     ImportContext,
     ImportedTrade,
     ImportLeg,
-    ImportLogEntry,
     ImportResult,
     ImportStats,
-    ImportSummaryDetails,
     ImportTransaction,
     PositionLeg,
     PositionMatchEntry,
-    PositionMatchResult,
-    ToastVariant
+    PositionMatchResult
 } from '@types-gl'
+import { applyImportResult, type ApplyImportContext } from './apply-result'
 import { isOpenedAfter, takeFromLeg, type ImportGroup, type OpenedPosition } from './position-keys'
 
-interface OfxOrdersContext {
-    trades: EnrichedTrade[]
+interface OfxOrdersContext extends ApplyImportContext {
     groupTransactionsForImport(transactions: ImportTransaction[]): Map<string, ImportGroup>
     buildLegFromTransaction(transaction: ImportTransaction): ImportLeg | null
     getLegSide(leg: Record<string, unknown>): string
@@ -29,16 +26,7 @@ interface OfxOrdersContext {
     buildPositionKey(ticker: unknown, leg: PositionLeg | null, options?: { forMatching?: boolean }): string
     consumePositionMatches(index: Map<string, PositionMatchEntry[]>, key: string, leg: PositionLeg | null): PositionMatchResult
     buildExistingExternalIdSet(): Set<string>
-    enrichTradeData(trade: Record<string, unknown>): EnrichedTrade
-    saveToStorage(): void
-    markUnsavedChanges(): void
-    updateDashboard(): void
-    updateImportSummary(details: ImportSummaryDetails): void
-    renderImportSummary(): void
-    refreshImportMergeList(): void
     initializeAIChat(): void
-    appendImportLog(entry: Partial<ImportLogEntry>): void
-    showNotification(message: string, type?: ToastVariant): void
 }
 
 /** The new legs of one order. */
@@ -49,7 +37,7 @@ interface ImportOrder {
 }
 
 export function buildOfxImportPayload(this: OfxOrdersContext, parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}): ImportResult {
-    const transactions = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+    const { transactions } = parsed;
     const batchId = context.batchId || null;
     const updates = new Map<string, ImportLeg[]>();
     const newTrades: ImportedTrade[] = [];
@@ -91,21 +79,16 @@ export function buildOfxImportPayload(this: OfxOrdersContext, parsed: { transact
             if (!leg) {
                 return;
             }
-            if (leg.externalId && seenExternalIds.has(leg.externalId)) {
+            if (seenExternalIds.has(tx.externalId)) {
                 stats.duplicateLegs += 1;
                 return;
             }
-            if (leg.externalId) {
-                seenExternalIds.add(leg.externalId);
-            }
-            if (batchId) {
-                leg.importBatchId = batchId;
-            }
-            legs.push(leg);
+            seenExternalIds.add(tx.externalId);
+            legs.push({ ...leg, importBatchId: batchId });
         });
         if (legs.length) {
             orders.push({
-                ticker: (group.ticker || legs[0].tickerSymbol || '').toUpperCase() || 'UNKNOWN',
+                ticker: group.ticker || 'UNKNOWN',
                 opening: legs.filter((leg) => this.getLegSide(leg) === 'OPEN'),
                 closing: legs.filter((leg) => this.getLegSide(leg) === 'CLOSE')
             });
@@ -214,113 +197,20 @@ export function buildOfxImportPayload(this: OfxOrdersContext, parsed: { transact
     stats.tradesUpdated = updates.size;
     stats.reviewLegs = newTrades
         .filter((trade) => trade.importReview)
-        .reduce((acc, trade) => acc + ((trade.legs || []).length), 0);
+        .reduce((acc, trade) => acc + trade.legs.length, 0);
 
     return { newTrades, updates, stats, batchId, reviewTradeIds };
 }
 
 export function applyOfxImportResult(this: OfxOrdersContext, importResult: ImportResult, context: ImportContext = {}) {
-    if (!importResult) {
-        return;
-    }
-
-    const stats: Partial<ImportStats> = importResult.stats || {};
-    const batchId = importResult.batchId || context.batchId || null;
-    const reviewTradeIds = Array.isArray(importResult.reviewTradeIds)
-        ? importResult.reviewTradeIds.slice()
-        : [];
-
-    let created = 0;
-    let updated = 0;
-
-    if (importResult.updates instanceof Map) {
-        importResult.updates.forEach((legs, tradeId) => {
-            if (!Array.isArray(legs) || legs.length === 0) {
-                return;
-            }
-
-            const index = this.trades.findIndex((trade) => trade.id === tradeId);
-            if (index === -1) {
-                return;
-            }
-
-            const existing = this.trades[index];
-            const mergedLegs = [...existing.legs, ...legs.map((leg) => ({ ...leg }))];
-            const note = this.composeImportNotes(context, {
-                legCount: legs.length,
-                note: 'Existing trade updated from OFX import.'
-            });
-
-            const updatedTrade = this.enrichTradeData({
-                ...existing,
-                legs: mergedLegs,
-                notes: existing.notes ? `${existing.notes}\n${note}` : note
-            });
-
-            this.trades[index] = updatedTrade;
-            updated += 1;
-        });
-    }
-
-    if (Array.isArray(importResult.newTrades)) {
-        importResult.newTrades.forEach((tradeData) => {
-            if (!tradeData || !Array.isArray(tradeData.legs) || tradeData.legs.length === 0) {
-                return;
-            }
-            if (tradeData.importReview && !reviewTradeIds.includes(tradeData.id)) {
-                reviewTradeIds.push(tradeData.id);
-            }
-            const enriched = this.enrichTradeData(tradeData);
-            this.trades.push(enriched);
-            created += 1;
-        });
-    }
-
-    const fileName = context?.fileName || 'OFX file';
-
-    stats.totalTradesCreated = stats.totalTradesCreated ?? created;
-    stats.tradesUpdated = updated;
-    stats.reviewTradesCreated = stats.reviewTradesCreated ?? reviewTradeIds.length;
-
-    if (created || updated) {
-        this.saveToStorage();
-        this.markUnsavedChanges();
-        this.updateDashboard();
-
-        const segments: string[] = [];
-        if (created) {
-            segments.push(`${created} new trade${created === 1 ? '' : 's'}`);
-        }
-        if (updated) {
-            segments.push(`${updated} trade${updated === 1 ? '' : 's'} updated`);
-        }
-
-        const message = segments.length
-            ? `OFX import completed: ${segments.join(', ')}.`
-            : 'OFX import completed.';
-        this.showNotification(message, 'success');
-        this.appendImportLog({
-            type: 'success',
-            message: `${message} Source: ${fileName}.`,
-            timestamp: new Date()
-        });
-    } else {
-        this.showNotification('OFX import completed. No changes detected.', 'info');
-        this.appendImportLog({
-            type: 'info',
-            message: `OFX import from ${fileName} completed with no changes.`,
-            timestamp: new Date()
-        });
-    }
-
-    this.updateImportSummary({
-        fileName,
-        batchId,
-        stats,
-        reviewTradeIds,
-        timestamp: new Date()
+    const fileName = context.fileName || 'OFX file';
+    const done = (summary: string) => `OFX import completed: ${summary}.`;
+    applyImportResult(this, importResult, context, fileName, {
+        updateNote: 'Existing trade updated from OFX import.',
+        done,
+        doneLog: (summary) => `${done(summary)} Source: ${fileName}.`,
+        nothingNew: 'OFX import completed. No changes detected.',
+        nothingNewLog: `OFX import from ${fileName} completed with no changes.`
     });
-    this.renderImportSummary();
-    this.refreshImportMergeList();
     this.initializeAIChat();
 }

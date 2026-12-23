@@ -39,4 +39,19 @@ describe('closing orders in a CSV file', () => {
         expect(newTrades).toHaveLength(2)
         expect(newTrades.map((trade: { importReview: boolean }) => trade.importReview)).toEqual([false, true])
     })
+
+    it('does not match orders that have no ticker', () => {
+        const context = createContext()
+        const order = { ticker: '', underlying: '', category: 'OPTION', optionType: 'PUT', strike: 50, expiration: '2026-12-18', multiplier: 100, quantity: 1, price: 1, fees: 0, groupKey: 'g' }
+        const { newTrades } = context.buildRobinhoodImportPayload({ transactions: [
+            { ...order, externalId: 'a', orderType: 'STO', tradeDate: '2026-11-02' }, { ...order, externalId: 'b', orderType: 'BTC', tradeDate: '2026-11-10', strike: 60 }
+        ] }, {})
+        expect(newTrades.map((trade: { ticker: string; importReview: boolean }) => [trade.ticker, trade.importReview])).toEqual([['', false], ['UNKNOWN', true]])
+    })
+
+    it('imports into a journal with a trade that has no ticker', () => {
+        const context = createContext()
+        context.stats([{ id: 'old', strategy: 'Long Put', legs: [{ id: 'l', orderType: 'BTO', type: 'PUT', quantity: 1, strike: 50, premium: 1, executionDate: '2026-11-02', importSource: 'Schwab' }] }])
+        expect(read(context, [`"11/02/2026","Sell to Open",${PUT},"1","$2.00","","$200.00"`]).newTrades).toHaveLength(1)
+    })
 })

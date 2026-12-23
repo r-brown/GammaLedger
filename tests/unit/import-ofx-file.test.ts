@@ -32,6 +32,7 @@ describe('OFX orders', () => {
     it('without a list of securities keep the order, with the option type from the order', () => {
         const buy = '<BUYOPT><INVBUY><INVTRAN><FITID>9</FITID><DTTRADE>20261102</DTTRADE></INVTRAN><SECID><UNIQUEID>?</UNIQUEID></SECID><UNITS>1</UNITS><UNITPRICE>1</UNITPRICE></INVBUY></BUYOPT>'
         expect(createApp().parseOfx(`<OFX><INVTRANLIST>${buy}</INVTRANLIST></OFX>`).transactions).toMatchObject([{ ticker: '', orderType: 'BTO', optionType: 'PUT', strike: null, multiplier: 100 }])
+        expect(createApp().parseOfx(`<OFX><INVTRANLIST>${buy.replace('</INVBUY>', '</INVBUY><OPTBUYTYPE>BUYCALL</OPTBUYTYPE>')}</INVTRANLIST></OFX>`).transactions[0].optionType).toBe('CALL')
     })
 
     it('of an option listed as another kind of security take the contract from the symbol', () => {

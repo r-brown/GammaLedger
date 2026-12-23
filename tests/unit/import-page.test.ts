@@ -239,6 +239,43 @@ describe('the review queue', () => {
         expect(app.tradesMergePanelOpen).toBe(true)
     })
 
+    it('works after a reload, when the import itself is forgotten', () => {
+        const app = openPage(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(id => waiting(id)))
+        app.approveImportReviewTrade('A')
+        app.discardImportReviewTrade('B')
+        tick('C'); tick('D')
+        click('import-approve-selected')
+        tick('E'); tick('F')
+        click('import-discard-selected')
+        tick('G'); tick('H')
+        click('import-merge-btn')
+        expect(app.importSummary).toBeNull()
+        expect(ids(app)).toEqual(['A', 'C', 'D', expect.stringMatching(/^IMP-MERGED-/)])
+        expect(app.notices).toEqual(['success: 2 trades approved.', 'info: 2 trades discarded.', 'success: Review trades merged into a single multi-leg trade.'])
+    })
+
+    it('shows a trade with nothing filled in, and can discard it', () => {
+        const app = openPage([{ id: 'N', legs: [], importReview: true }, waiting('O', { strategy: 'Import Review', ticker: '', openedDate: '', legs: [{ id: 'O1', type: 'PUT', quantity: 1 }] })])
+        expect(card('N').textContent!.replace(/\s+/g, ' ')).toContain('— Broker Import 0 legs —')
+        expect(card('O').querySelector('.import-merge-card__strategy')).toBeNull()
+        press('N', 'discard')
+        expect(messages(app)).toEqual(['Trade N discarded from review queue.'])
+        app.importMergeSelection = new Set(['O'])
+        app.refreshImportMergeList()
+        expect(card('O').className).toContain('is-selected')
+        expect(card('O').querySelector('input')!.checked).toBe(true)
+    })
+
+    it('counts several groups that could be merged', () => {
+        const imported = (id: string, ticker: string) => { const trade = soldPut(id, { ticker }); return { ...trade, legs: [{ ...trade.legs[0], importSource: 'OFX' }] } }
+        const app = openPage([imported('A', 'XYZ'), imported('B', 'XYZ'), imported('C', 'ABC'), imported('D', 'ABC')])
+        expect(text('import-merge-hint')).toBe('2 ticker groups with multiple trades that could be combined.')
+        expect($('import-merge-hint-btn').title).toBe('Review 2 potential merge opportunities on the All Trades page.')
+        app.trades.push(app.enrichTradeData(waiting('E')), app.enrichTradeData(waiting('F')))
+        app.refreshImportMergeList()
+        expect(text('import-merge-hint')).toBe('2 trades pending review · 2 ticker groups can be merged.')
+    })
+
     it('says when nothing waits', () => {
         openPage()
         expect([text('import-merge-hint'), text('import-merge-list')]).toEqual(['No pending trades. All imports have been reviewed.', 'No trades pending review.'])
@@ -324,6 +361,16 @@ describe('merging in the trades list', () => {
         expect([app.tradeMergeSelection.size, text('trades-merge-summary')]).toEqual([0, 'Select two or more trades with the same ticker to enable merging.'])
     })
 
+    it('forgets selected trades that were deleted', () => {
+        const app = openPanel(three())
+        app.pruneTradeMergeSelection()
+        app.tradeMergeSelection = new Set(['T1', 'T2', 'gone'])
+        app.pruneTradeMergeSelection()
+        expect(text('trades-merge-btn')).toBe('Merge 2 Trades')
+        app.pruneTradeMergeSelection()
+        expect([...app.tradeMergeSelection]).toEqual(['T1', 'T2'])
+    })
+
     it('says when a merge has nothing to work with', () => {
         vi.stubGlobal('confirm', () => true)
         const app = openPanel([soldPut('T1'), soldPut('T2', { legs: [] })])
@@ -345,6 +392,8 @@ it('a merged trade keeps what the user chose: their trade comes first, not the i
     expect(merged).toMatchObject({ strategy: 'Wheel', underlyingType: 'ETF', exitReason: 'b (+1 more)', importBatchId: 'OFX-9', legs: [{ orderType: 'STO' }, { orderType: 'BTC' }, { orderType: 'STO' }] })
     expect(app.createMergedTradeFromTrades(app.trades, { strategyOverride: 'Mine', exitReasonOverride: 'done', batchId: 'B', notePrefix: 'Note..' })).toMatchObject({ strategy: 'Mine', exitReason: 'done', importBatchId: 'B', notes: expect.stringMatching(/^Note\. Merged/) })
     expect(app.resolveMergedExitReason([])).toBe('')
+    app.stats([soldPut('A', { ticker: '', strategy: '' }), soldPut('B', { ticker: '', strategy: '' })])
+    expect(app.createMergedTradeFromTrades(app.trades)).toMatchObject({ ticker: 'UNKNOWN', strategy: 'Imported Multi-Leg' })
 })
 
 describe('the import log', () => {

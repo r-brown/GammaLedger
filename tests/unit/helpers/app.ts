@@ -20,7 +20,8 @@ export function createApp(options: ContextOptions = {}): TestContext {
         markUnsavedChanges: () => { app.hasUnsavedChanges = true },
         updateDashboard: vi.fn(), updateTradesList: vi.fn(), updateFileNameDisplay: vi.fn(), updateUnsavedIndicator: vi.fn(),
         initializeAIChat: vi.fn(), showLoadingIndicator: vi.fn(), hideLoadingIndicator: vi.fn(),
-        filterTrades: vi.fn(), showView: vi.fn(), editTrade: vi.fn()
+        filterTrades: vi.fn(), showView: vi.fn(), editTrade: vi.fn(),
+        updateTradesGridMergeColumnVisibility: vi.fn(), refreshTradesGridSelectionState: vi.fn()
     })
 }
 

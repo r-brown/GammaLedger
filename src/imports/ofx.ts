@@ -29,6 +29,10 @@ export interface OfxSecurity {
     } | null
 }
 
+/** The text of the first element with this name, without angle brackets. */
+const getText = (root: OfxElementNode | undefined, tag: string): string =>
+    (root?.getElementsByTagName(tag)[0]?.textContent ?? '').trim().replace(/[<>]/g, '');
+
 /** An amount as the OFX standard writes it: a point or a comma is the decimal sign. */
 const parseOfxAmount = (text: string): number => Number(text.replace(',', '.')) || 0;
 
@@ -63,14 +67,6 @@ export function extractOfxSecurities(this: OfxContext, doc: OfxElementNode) {
     if (!secList) {
         return map;
     }
-
-    const getText = (root: OfxElementNode | null, tag: string) => {
-        if (!root) {
-            return '';
-        }
-        const node = root.getElementsByTagName(tag)[0];
-        return node ? (node.textContent ?? '').trim().replace(/[<>]/g, '') : '';
-    };
 
     Array.from(secList.children).forEach((node) => {
         const tagName = node.tagName;
@@ -130,14 +126,11 @@ export function parseOfxDate(value: unknown) {
 
     if (digits.length === 6) {
         const yearTwo = Number(digits.slice(0, 2));
-        if (!Number.isFinite(yearTwo)) {
-            return null;
-        }
         const year = yearTwo >= 70 ? 1900 + yearTwo : 2000 + yearTwo;
         const month = Number(digits.slice(2, 4)) - 1;
         const day = Number(digits.slice(4, 6));
         const date = new Date(Date.UTC(year, month, day));
-        return Number.isNaN(date.getTime()) ? null : date;
+        return date;
     }
 
     if (digits.length >= 8) {
@@ -148,7 +141,7 @@ export function parseOfxDate(value: unknown) {
         const minutes = digits.length >= 12 ? Number(digits.slice(10, 12)) : 0;
         const seconds = digits.length >= 14 ? Number(digits.slice(12, 14)) : 0;
         const date = new Date(Date.UTC(year, month, day, hours, minutes, seconds));
-        return Number.isNaN(date.getTime()) ? null : date;
+        return date;
     }
 
     return null;
@@ -181,14 +174,6 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
         return transactions;
     }
 
-    const getText = (root: OfxElementNode | null, tag: string) => {
-        if (!root) {
-            return '';
-        }
-        const node = root.getElementsByTagName(tag)[0];
-        return node ? (node.textContent ?? '').trim().replace(/[<>]/g, '') : '';
-    };
-
     Array.from(invTranList.children).forEach((node) => {
         const tag = node.tagName;
         if (!['BUYOPT', 'SELLOPT', 'BUYSTOCK', 'SELLSTOCK'].includes(tag)) {
@@ -212,11 +197,11 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
         const dtTradeRaw = getText(invTran, 'DTTRADE') || getText(node, 'DTTRADE');
         const tradeDate = this.parseOfxDate(dtTradeRaw);
         const tradeDateIso = tradeDate ? tradeDate.toISOString().slice(0, 10) : '';
-        const digitKey = (dtTradeRaw || '').replace(/[^0-9]/g, '');
-        const timeKey = digitKey.length >= 14 ? digitKey.slice(0, 14) : digitKey.slice(0, 8) || tradeDateIso.replace(/-/g, '');
+        const digitKey = dtTradeRaw.replace(/[^0-9]/g, '');
+        const timeKey = digitKey.length >= 14 ? digitKey.slice(0, 14) : digitKey.slice(0, 8);
 
         const securityId = getText(detailNode, 'UNIQUEID');
-        const security = securityId ? securities.get(securityId) : null;
+        const security = securities.get(securityId);
 
         const units = parseOfxAmount(getText(detailNode, 'UNITS'));
         const unitPrice = parseOfxAmount(getText(detailNode, 'UNITPRICE'));
@@ -243,23 +228,22 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
         let ticker = '';
 
         if (security && security.option) {
-            underlying = (security.option.underlying || '').toUpperCase();
-            optionType = security.option.type || '';
-            strike = Number.isFinite(Number(security.option.strike)) ? Number(security.option.strike) : null;
-            expiration = security.option.expiration || '';
+            underlying = security.option.underlying.toUpperCase();
+            optionType = security.option.type;
+            strike = security.option.strike;
+            expiration = security.option.expiration;
             multiplier = security.option.multiplier || multiplier;
             ticker = underlying;
         } else if (security) {
-            const inferredTicker = (security.ticker || security.name || '').split(' ')[0].trim();
-            ticker = inferredTicker.toUpperCase();
+            const symbol = security.ticker || security.name;
+            ticker = symbol.split(' ')[0].toUpperCase();
             if (isOption) {
-                const parsed = this.parseOptionContractSymbol(security.ticker || security.name || '');
+                const parsed = this.parseOptionContractSymbol(symbol);
                 if (parsed) {
-                    underlying = parsed.underlying.toUpperCase();
+                    underlying = parsed.underlying;
                     optionType = parsed.type;
                     strike = parsed.strike;
                     expiration = parsed.expiration;
-                    multiplier = parsed.multiplier || multiplier;
                     ticker = underlying;
                 }
             } else {
@@ -267,22 +251,18 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
             }
         }
 
-        if (!ticker) {
-            ticker = (underlying || '').toUpperCase();
-        }
-
-        const underlyingSymbol = (underlying || ticker || '').toUpperCase();
+        const underlyingSymbol = underlying || ticker;
         const categoryLabel = isOption ? 'OPTION' : 'STOCK';
         const baseKeyParts = [
-            timeKey || tradeDateIso.replace(/-/g, ''),
+            timeKey,
             underlyingSymbol,
             actionSide.side,
             categoryLabel
         ];
         if (isOption) {
-            baseKeyParts.push(expiration || '');
+            baseKeyParts.push(expiration);
         }
-        const groupKey = baseKeyParts.filter(Boolean).join('|') || sanitizedExternalId;
+        const groupKey = baseKeyParts.filter(Boolean).join('|');
 
         transactions.push({
             externalId: sanitizedExternalId,
@@ -292,18 +272,18 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
             tradeDate: tradeDateIso,
             tradeTimeKey: timeKey,
             ticker,
-            underlying: (underlying || ticker || '').toUpperCase(),
-            optionType: optionType || (isOption ? (rawOrderType && rawOrderType.includes('CALL') ? 'CALL' : 'PUT') : ''),
+            underlying: underlyingSymbol,
+            optionType: optionType || (isOption ? (rawOrderType.includes('CALL') ? 'CALL' : 'PUT') : ''),
             strike,
             expiration,
-            multiplier: multiplier || (isOption ? 100 : 1),
+            multiplier,
             quantity: Math.abs(units),
             price: Math.abs(unitPrice),
             total,
             fees,
             category: isOption ? 'OPTION' : 'STOCK',
             securityId,
-            memo: getText(invTran, 'MEMO') || '',
+            memo: getText(invTran, 'MEMO'),
             currency: getText(detailNode, 'CURSYM') || getText(node, 'CURSYM') || 'USD'
         });
     });
