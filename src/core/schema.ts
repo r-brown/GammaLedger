@@ -379,6 +379,8 @@ export const StorageSchema = z.object({
     version: z.literal(CURRENT_STORAGE_VERSION),
     exportDate: RequiredTextSchema,
     trades: z.array(PersistedTradeSchema),
+    /** Browser copy only: when the file it belongs to was last changed, as this browser knows it. */
+    fileLastModified: z.number().nullable().optional().catch(null),
     mcpContext: z.unknown().optional(),
     // Corrupted watchlist data must never block trade data from loading —
     // fall back to an empty list rather than failing the whole import.

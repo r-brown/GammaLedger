@@ -13,6 +13,7 @@ interface StartupContext extends ReuseContext {
     currentFileHandle: FileSystemFileHandle | null
     currentFileLastModified: number | null
     currentFileName: string
+    followOtherTab(): void
     fetchEarningsCalendar(tickers: string[], until: string): Promise<unknown>
     finnhub: { apiKey: string | null }
     hasUnsavedChanges: boolean
@@ -59,6 +60,7 @@ interface StartupContext extends ReuseContext {
     updateDashboard(): void
     updateFileNameDisplay(): void
     updateUnsavedIndicator(): void
+    watchOtherTabs(): void
 }
 
 export async function init(this: StartupContext): Promise<void> {
@@ -166,6 +168,9 @@ function preparePage(this: StartupContext): void {
     this.checkBrowserCompatibility();
 
     this.showView('dashboard');
+    this.watchOtherTabs();
+    // Another tab may have saved while this one was starting.
+    this.followOtherTab();
 }
 
 export function checkBrowserCompatibility(this: StartupContext): void {

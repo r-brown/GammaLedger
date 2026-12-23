@@ -88,6 +88,9 @@ export interface StorageSchema {
   /** All trades in the portfolio. */
   trades: Trade[]
 
+  /** Browser copy only: when the file it belongs to was last changed, as this browser knows it. */
+  fileLastModified?: number | null
+
   /**
    * Cached MCP/stats context embedded for fast load.
    * May be absent on data imported from older versions.

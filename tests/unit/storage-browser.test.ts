@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The copy of the database kept in this browser: it must never be lost without the user knowing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { markUnsavedChanges } from '../../src/ui/notifications'
 import { DATABASE, RECOVERY, closedPut, createApp, soldPut } from './helpers/app'
 
 const OLD_KEY = 'GammaLedgerTrades'
@@ -63,6 +64,24 @@ describe('saving', () => {
         app.saveToStorage()
         expect(localStorage.getItem(DATABASE)).toBe(good)
         expect(app.notices).toEqual([expect.stringMatching(/^error: Your changes were not saved in this browser.*type/)])
+    })
+})
+
+describe('changes that are not in a file yet', () => {
+    it('are still marked as unsaved after a reload, until they are saved', async () => {
+        const app = createApp()
+        app.stats([soldPut()])
+        app.saveToStorage()
+        markUnsavedChanges.call(app as never)
+
+        const next = createApp()
+        await next.loadFromStorage()
+        expect(next.hasUnsavedChanges).toBe(true)
+        next.processLoadedData([closedPut()])
+
+        const last = createApp()
+        await last.loadFromStorage()
+        expect(last.hasUnsavedChanges).toBe(false)
     })
 })
 

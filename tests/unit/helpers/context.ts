@@ -35,6 +35,7 @@ import * as importControlsModule from '../../../src/imports/controls'
 import * as importLogModule from '../../../src/imports/log'
 import * as csvMapperModule from '../../../src/imports/csv-mapper'
 import * as persistModule from '../../../src/database/persist'
+import * as otherTabsModule from '../../../src/database/other-tabs'
 import { parseCsvRow } from '../../../src/utils/import-csv'
 import * as dates from '../../../src/utils/dates'
 import * as dom from '../../../src/utils/dom'
@@ -47,7 +48,7 @@ const modules: Record<string, Record<string, unknown>> = {
     shareCardModule, profitRangesModule, mcpModule,
     creditPlaybookDataModule, creditPlaybookEntriesModule, creditPlaybookMetricsModule, creditPlaybookModule,
     importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule,
-    importControlsModule, importLogModule, csvMapperModule, persistModule
+    importControlsModule, importLogModule, csvMapperModule, persistModule, otherTabsModule
 }
 
 const source = readFileSync(fileURLToPath(import.meta.resolve('../../../src/index.ts')), 'utf8')

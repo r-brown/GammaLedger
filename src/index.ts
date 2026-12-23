@@ -122,6 +122,7 @@ import * as aiChatModule from './ai/chat.js';
 import * as screenshotImportModule from './ai/screenshot-import.js';
 import * as dashboardModule from './ui/dashboard.js';
 import * as persistModule from './database/persist.js';
+import * as otherTabsModule from './database/other-tabs.js';
 import * as legFormModule from './trades/leg-form.js';
 import * as legPasteModule from './trades/leg-paste.js';
 import * as activePositionsModule from './ui/tables/active-positions.js';
@@ -155,6 +156,7 @@ class GammaLedger {
     declare currentFileName: string
     declare currentFileLastModified: number | null
     declare hasUnsavedChanges: boolean
+    declare storedDatabaseText: string | null | undefined
     declare supportsFileSystemAccess: boolean
     declare startupBehavior: StartupBehavior
     /** Settings section shown in the rail; kept for the session only. */
@@ -1685,6 +1687,10 @@ class GammaLedger {
     markUnsavedChanges() { return notificationsModule.markUnsavedChanges.call(this); }
 
     saveToStorage(metadata: Record<string, unknown> = {}) { return persistModule.saveToStorage.call(this, metadata); }
+
+    watchOtherTabs() { return otherTabsModule.watchOtherTabs.call(this); }
+
+    followOtherTab() { return otherTabsModule.followOtherTab.call(this); }
 
     async loadFromStorage() { return persistModule.loadFromStorage.call(this); }
 

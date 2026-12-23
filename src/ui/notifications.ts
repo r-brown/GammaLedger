@@ -2,6 +2,7 @@
 // Vanilla queued toast manager with ARIA live regions.
 // Uses the .call(this, …) delegation pattern for the unsaved-indicator helpers.
 
+import { setUnsavedMark } from '@core/storage'
 import type { ToastVariant } from '@types-gl/common'
 
 interface NotificationsContext {
@@ -181,6 +182,7 @@ export function hideLoadingIndicator(): void {
 
 export function markUnsavedChanges(this: NotificationsContext): void {
     this.hasUnsavedChanges = true
+    setUnsavedMark(true)
     this.updateUnsavedIndicator()
 }
 
