@@ -10,7 +10,8 @@ import {
     APP_CONFIG
 } from '@core/config'
 import { parseStorageSchema, normalizeWatchlist } from '@core/migration'
-import { safeLocalStorage } from '@core/storage'
+import { hasUnsavedMark, safeLocalStorage, setUnsavedMark } from '@core/storage'
+import { recallFile, rememberFile, type PickerFileHandle } from './file-memory'
 import type { WatchlistEntry } from '@types-gl'
 import type { ToastVariant } from '@types-gl/common'
 
@@ -25,12 +26,6 @@ class StaleFileError extends Error {
     }
 }
 
-interface PickerFileHandle {
-    name: string
-    getFile(): Promise<File>
-    createWritable(): Promise<{ write(data: unknown): Promise<void>; close(): Promise<void> }>
-}
-
 interface PickerWindow {
     showSaveFilePicker?: (options?: Record<string, unknown>) => Promise<PickerFileHandle>
     showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<PickerFileHandle[]>
@@ -42,13 +37,15 @@ interface CachedQuote {
     }
 }
 
-interface PersistContext {
+export interface PersistContext {
     trades: TradeRecord[]
     watchlist: WatchlistEntry[]
     schwab?: { quoteCache?: Map<string, { price?: unknown; capturedAt?: string }> }
     currentFileHandle: PickerFileHandle | null
     currentFileName: string | null
     currentFileLastModified: number | null
+    /** The stored journal as this tab last read or wrote it; undefined until then. */
+    storedDatabaseText: string | null | undefined
     currentView: string
     hasUnsavedChanges: boolean
     supportsFileSystemAccess: boolean
@@ -73,6 +70,7 @@ interface PersistContext {
     loadWithFileInput(): void
     processLoadedData(data: Record<string, unknown>, metadata?: Record<string, unknown>): void
     saveToStorage(metadata?: Record<string, unknown>): void
+    followOtherTab(): void
     showNotification(message: string, variant?: ToastVariant): void
     showLoadingIndicator(text?: string): void
     hideLoadingIndicator(): void
@@ -118,6 +116,43 @@ function normalizeTradeAliasFields(trade: TradeRecord): TradeRecord {
     }
 
     return normalized;
+}
+
+function setUnsavedChanges(app: PersistContext, unsaved: boolean): void {
+    app.hasUnsavedChanges = unsaved;
+    setUnsavedMark(unsaved);
+    app.updateUnsavedIndicator();
+}
+
+/** A tab that started blank does not show the stored journal, so only a question can protect what is in no file. */
+const hidesUnsavedChanges = (app: PersistContext): boolean =>
+    app.storedDatabaseText === undefined && hasUnsavedMark() && safeLocalStorage.getItem(LOCAL_STORAGE_KEY) !== null;
+
+/** Asks before replacing changes that this browser holds and this tab does not show. */
+function mayReplaceHidden(app: PersistContext, action: string): boolean {
+    return !hidesUnsavedChanges(app) || confirm(
+        `This browser holds an earlier journal with changes that are not saved to a file. ${action} replaces it. Continue?\n\n`
+        + 'To see it first, choose Cancel, set Startup behavior in Settings to load from this browser\'s cache, and reload the page.'
+    );
+}
+
+/** Asks before another file replaces changes that are in no file yet. */
+function mayReplaceData(app: PersistContext, fileName: string): boolean {
+    if (!app.hasUnsavedChanges) return mayReplaceHidden(app, `Opening "${fileName}"`);
+    return confirm(`You have changes that are not saved to a file. Opening "${fileName}" replaces them. Open it anyway?`);
+}
+
+/** After the journal of this tab went to a file: updates the browser copy, unless the user keeps the one there. */
+function finishFileSave(app: PersistContext, message: string): void {
+    app.showNotification(message, 'success');
+    app.saveToStorage({ fileName: app.currentFileName });
+    if (safeLocalStorage.getItem(LOCAL_STORAGE_KEY) === app.storedDatabaseText) {
+        setUnsavedChanges(app, false);
+    } else {
+        // The browser copy is another journal: whether that one is in a file has not changed.
+        app.hasUnsavedChanges = false;
+        app.updateUnsavedIndicator();
+    }
 }
 
 function duplicateTradeIdRepairCount(parsed: unknown): number {
@@ -303,10 +338,7 @@ export async function saveDatabase(this: PersistContext): Promise<void> {
             this.saveWithDownload(data);
         }
 
-        this.hasUnsavedChanges = false;
-        this.updateUnsavedIndicator();
-        this.showNotification('Database saved successfully!', 'success');
-        this.saveToStorage({ fileName: this.currentFileName });
+        finishFileSave(this, 'Database saved successfully!');
     } catch (error) {
         console.error('Save error:', error);
         const errorName = (error as { name?: string })?.name;
@@ -318,10 +350,7 @@ export async function saveDatabase(this: PersistContext): Promise<void> {
             try {
                 const data = this.buildDatabasePayload();
                 this.saveWithDownload(data);
-                this.hasUnsavedChanges = false;
-                this.updateUnsavedIndicator();
-                this.showNotification('Database saved as download!', 'success');
-                this.saveToStorage({ fileName: this.currentFileName });
+                finishFileSave(this, 'Database saved as download!');
             } catch (_fallbackError) {
                 this.showNotification('Failed to save database', 'error');
             }
@@ -335,6 +364,11 @@ export async function saveWithFileSystemAPI(this: PersistContext, data: unknown)
     const pickerWindow = window as unknown as PickerWindow;
     if (!pickerWindow.showSaveFilePicker) {
         throw new Error('File System Access API unavailable');
+    }
+
+    // After a reload: the file this journal belongs to, if its last known state is known too.
+    if (!this.currentFileHandle && this.currentFileName && this.currentFileLastModified !== null) {
+        this.currentFileHandle = await recallFile(this.currentFileName);
     }
 
     if (!this.currentFileHandle) {
@@ -360,6 +394,7 @@ export async function saveWithFileSystemAPI(this: PersistContext, data: unknown)
     await writable.write(JSON.stringify(data, null, 2));
     await writable.close();
 
+    await rememberFile(this.currentFileHandle);
     const savedFile = await this.currentFileHandle.getFile();
     this.currentFileLastModified = savedFile.lastModified;
     this.currentFileName = this.currentFileHandle.name;
@@ -424,9 +459,10 @@ export async function loadWithFileSystemAPI(this: PersistContext): Promise<void>
         throw new Error(`"${fileHandle.name}" does not appear to be a valid GammaLedger JSON file.`);
     }
 
-    this.processLoadedData(data as Record<string, unknown>, { fileName: fileHandle.name, source: 'file-open' });
+    if (!mayReplaceData(this, fileHandle.name)) return;
+    this.processLoadedData(data as Record<string, unknown>, { fileName: fileHandle.name, fileLastModified: file.lastModified, source: 'file-open' });
     this.currentFileHandle = fileHandle;
-    this.currentFileLastModified = file.lastModified;
+    await rememberFile(fileHandle);
     this.showNotification(`Loaded ${this.trades.length} trades successfully!`, 'success');
 }
 
@@ -442,6 +478,10 @@ export function loadWithFileInput(this: PersistContext): void {
                 try {
                     const result = (ev.target as FileReader).result;
                     const data = JSON.parse(result as string);
+                    if (!mayReplaceData(this, file.name)) {
+                        fileInput.value = '';
+                        return;
+                    }
                     this.processLoadedData(data, { fileName: file.name, source: 'file-open' });
                     this.showNotification(`Loaded ${this.trades.length} trades successfully!`, 'success');
                 } catch (error) {
@@ -592,6 +632,9 @@ export function processLoadedData(
 
     this.watchlist = normalizeWatchlist((parsed as unknown as Record<string, unknown>).watchlist);
 
+    // Another journal: the next save must not go to the file of the one before.
+    this.currentFileHandle = null;
+    this.currentFileLastModified = typeof metadata.fileLastModified === 'number' ? metadata.fileLastModified : null;
     const metadataFileName = typeof metadata.fileName === 'string' ? metadata.fileName : '';
     if (metadataFileName) {
         this.currentFileName = metadataFileName;
@@ -599,8 +642,7 @@ export function processLoadedData(
         this.currentFileName = 'Unsaved Database';
     }
 
-    this.hasUnsavedChanges = repairedTradeIds > 0;
-    this.updateUnsavedIndicator();
+    setUnsavedChanges(this, repairedTradeIds > 0);
     this.saveToStorage({ fileName: this.currentFileName, source: metadata.source || 'import' });
     this.updateDashboard();
     if (this.currentView === 'trades-list') {
@@ -626,6 +668,8 @@ export function newDatabase(this: PersistContext): void {
         if (!confirm('You have unsaved changes. Are you sure you want to create a new database?')) {
             return;
         }
+    } else if (!mayReplaceHidden(this, 'Creating a new database')) {
+        return;
     }
 
     this.trades = [];
@@ -633,9 +677,8 @@ export function newDatabase(this: PersistContext): void {
     this.currentFileHandle = null;
     this.currentFileLastModified = null;
     this.currentFileName = 'Unsaved Database';
-    this.hasUnsavedChanges = false;
+    setUnsavedChanges(this, false);
     this.updateFileNameDisplay();
-    this.updateUnsavedIndicator();
     this.saveToStorage({ fileName: this.currentFileName });
     this.updateDashboard();
     this.showNotification('New database created', 'success');
@@ -655,14 +698,28 @@ export function saveToStorage(this: PersistContext, metadata: Record<string, unk
             exportDate: timestamp,
             timestamp,
             fileName: (metadata.fileName as string) || this.currentFileName || 'Unsaved Database',
+            fileLastModified: this.currentFileLastModified,
             trades: this.getStorageTrades(),
             mcpContext: this.buildMCPContext(),
             watchlist: this.watchlist
         });
-        if (!safeLocalStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload))) {
+        const stored = safeLocalStorage.getItem(LOCAL_STORAGE_KEY);
+        if (this.storedDatabaseText !== undefined && stored !== null && stored !== this.storedDatabaseText) {
+            this.showNotification('Your journal was just changed in another tab, so your last change here was not saved. Check the journal and make the change again.', 'error');
+            // Not now: the caller is still working with the trades of this tab.
+            setTimeout(() => this.followOtherTab(), 0);
+            return;
+        }
+        if (!mayReplaceHidden(this, 'Saving here')) {
+            this.showNotification('The journal kept in this browser was not replaced. Changes made in this tab are kept only when you use Save Database.', 'warning');
+            return;
+        }
+        const text = JSON.stringify(payload);
+        if (!safeLocalStorage.setItem(LOCAL_STORAGE_KEY, text)) {
             this.showNotification(notSavedMessage(), 'error');
             return;
         }
+        this.storedDatabaseText = text;
         LEGACY_STORAGE_KEYS.forEach(key => {
             if (key && key !== LOCAL_STORAGE_KEY) {
                 safeLocalStorage.removeItem(key);
@@ -678,7 +735,7 @@ const hasTradeList = (raw: unknown): boolean =>
     Array.isArray(raw) || Boolean(raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).trades));
 
 /** Opens a stored database, or throws without changing anything when it cannot be read. */
-function openStoredDatabase(app: PersistContext, raw: unknown): void {
+export function openStoredDatabase(app: PersistContext, raw: unknown): void {
     const parsed = parseStorageSchema(raw);
     const repairedTradeIds = duplicateTradeIdRepairCount(parsed);
     app.trades = parsed.trades.map(trade => {
@@ -696,9 +753,9 @@ function openStoredDatabase(app: PersistContext, raw: unknown): void {
         app.currentFileName = String(metadata.fileName);
     }
     app.currentFileHandle = null;
-    app.currentFileLastModified = null;
-    app.hasUnsavedChanges = repairedTradeIds > 0;
-    app.updateUnsavedIndicator();
+    // The file itself is found again on the next save (recallFile).
+    app.currentFileLastModified = parsed.fileLastModified ?? null;
+    setUnsavedChanges(app, repairedTradeIds > 0 || hasUnsavedMark());
     if (repairedTradeIds > 0) {
         app.saveToStorage({ fileName: app.currentFileName, source: 'duplicate-id-repair' });
         app.showNotification(
@@ -728,6 +785,7 @@ function keepUnreadableDatabase(app: PersistContext, text: string, error: unknow
  */
 export async function loadFromStorage(this: PersistContext): Promise<boolean> {
     const current = safeLocalStorage.getItem(LOCAL_STORAGE_KEY);
+    this.storedDatabaseText = current;
     let text = current;
     try {
         if (current) {

@@ -44,8 +44,9 @@ export interface WatchlistContext extends PositionDetailPanelContext {
 const TICKER_PATTERN = /^[A-Z][A-Z0-9.\-]{0,9}$/
 
 function persistWatchlist(this: WatchlistContext): void {
-    this.markUnsavedChanges()
+    // In this order: a mark set before saving would look like changes of an earlier visit.
     this.saveToStorage()
+    this.markUnsavedChanges()
 }
 
 export function addToWatchlist(this: WatchlistContext, tickerInput: unknown): void {

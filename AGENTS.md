@@ -45,6 +45,14 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
   mcpContext? }`, guarded by `parseStorageSchema()` (`@core/migration`, Zod schemas in
   `@core/schema.ts`). Always go through `safeLocalStorage` (`@core/storage`), never raw
   `localStorage`.
+- All tabs share that one stored journal and follow each other (`src/database/other-tabs.ts`).
+  `storedDatabaseText` is what this tab last read or wrote; `saveToStorage()` refuses to overwrite
+  anything else. It is `undefined` in a tab that started blank, which asks before replacing changes
+  that are in no file.
+- `GammaLedgerUnsavedChanges` marks changes that are in no file yet. Call `saveToStorage()` before
+  `markUnsavedChanges()`.
+- The open file is remembered in IndexedDB (`GammaLedgerFiles`, `src/database/file-memory.ts`), its
+  last known change time in the browser copy (`fileLastModified`).
 
 ## Non-Negotiable Rules
 No React/Vue (until the documented Vue3 migration plan) · no undocumented CDN scripts ·

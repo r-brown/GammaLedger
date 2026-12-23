@@ -9,6 +9,7 @@ let downloads: { name: string; blob: Blob }[]
 beforeEach(() => {
     downloads = []
     let last: Blob
+    vi.stubGlobal('confirm', () => true)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     URL.createObjectURL = (blob: Blob) => { last = blob; return 'blob:x' }
     URL.revokeObjectURL = () => {}
@@ -142,6 +143,29 @@ describe('Load Database', () => {
         expect(app).toMatchObject({ trades: [{ id: 'T1' }], notices: [] })
     })
 
+    it.each([[true, 'N'], [false, 'T1']])('asks before replacing unsaved changes (answer: %s)', async (answer, id) => {
+        const confirm = vi.fn((_: string) => answer)
+        vi.stubGlobal('confirm', confirm)
+        const file = diskFile('other.json', json([closedPut('N')]))
+        const app = appWith([soldPut()], { open: async () => [file] })
+        await app.loadDatabase()
+        expect(confirm).toHaveBeenCalledOnce()
+        expect(confirm.mock.calls[0]![0]).toContain('"other.json"')
+        expect(app.trades).toMatchObject([{ id }])
+        expect(app.hasUnsavedChanges).toBe(!answer)
+        expect(app.currentFileHandle).toBe(answer ? file : null)
+    })
+
+    it('does not ask when everything is saved', async () => {
+        const confirm = vi.fn()
+        vi.stubGlobal('confirm', confirm)
+        const app = appWith([soldPut()], { open: async () => [diskFile('other.json', json([closedPut('N')]))] })
+        app.hasUnsavedChanges = false
+        await app.loadDatabase()
+        expect(confirm).not.toHaveBeenCalled()
+        expect(app.trades).toMatchObject([{ id: 'N' }])
+    })
+
     it('explains a failure without a message', async () => {
         const app = appWith([], { open: async () => { throw {} } })
         await app.loadDatabase()
@@ -170,6 +194,20 @@ describe('Load Database', () => {
         it('opens the chosen file', async () => {
             const app = await choose(json([closedPut()]))
             expect(app).toMatchObject({ trades: [{ id: 'T2' }], currentFileName: 'old.json', notices: ['success: Loaded 1 trades successfully!'] })
+        })
+
+        it('keeps unsaved changes when the user does not want to replace them', async () => {
+            vi.stubGlobal('confirm', () => false)
+            document.body.innerHTML = '<input type="file" id="file-input">'
+            const input = document.getElementById('file-input') as HTMLInputElement
+            vi.spyOn(input, 'click').mockImplementation(() => {})
+            const app = appWith([soldPut()])
+            await app.loadDatabase()
+            const read = vi.spyOn(FileReader.prototype, 'readAsText')
+            Object.defineProperty(input, 'files', { value: [new File([json([closedPut()])], 'old.json')] })
+            input.onchange!({ target: input } as unknown as Event)
+            await new Promise(resolve => (read.mock.contexts[0] as FileReader).addEventListener('loadend', resolve))
+            expect(app).toMatchObject({ trades: [{ id: 'T1' }], hasUnsavedChanges: true, notices: [] })
         })
 
         it.each([['hello', /is not a valid GammaLedger database\.$/], ['{}', /database\. Invalid database import/]])('keeps the open data when the file holds %s', async (text, message) => {

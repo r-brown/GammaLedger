@@ -76,6 +76,7 @@ interface AppConfigShape {
         readonly THEME: string
         readonly LOCAL_DATABASE: string
         readonly LOCAL_DATABASE_RECOVERY: string
+        readonly UNSAVED_CHANGES: string
         readonly DEFAULT_FEE_PER_CONTRACT: string
         readonly FINNHUB_RATE_LIMIT: string
         readonly FINNHUB_CONFIG: string
@@ -129,6 +130,8 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
         LOCAL_DATABASE: 'GammaLedgerLocalDatabase',
         /** Last cached database that failed to load, kept instead of being overwritten. */
         LOCAL_DATABASE_RECOVERY: 'GammaLedgerLocalDatabaseRecovery',
+        /** Present while the journal has changes that are not in a file yet. */
+        UNSAVED_CHANGES: 'GammaLedgerUnsavedChanges',
         DEFAULT_FEE_PER_CONTRACT: 'GammaLedgerDefaultFeePerContract',
         FINNHUB_RATE_LIMIT: 'GammaLedgerFinnhubRateLimit',
         FINNHUB_CONFIG: 'GammaLedgerFinnhubConfig',
