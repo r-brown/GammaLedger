@@ -212,6 +212,7 @@ class GammaLedger {
     declare aiDraftImport: AIDraftImportState | null
     declare activeQuoteEntries: Map<string, QuoteEntry>
     declare assignedPositionsQuoteEntries?: Map<string, QuoteEntry>
+    declare scheduledQuoteEntries?: Map<string, Record<string, unknown>> | null
     declare creditPlaybookQuoteEntries?: Map<string, QuoteEntry>
     declare quoteRefreshIntervalId: ReturnType<typeof setInterval> | null
     declare quotePnlRefreshTimerId: ReturnType<typeof setTimeout> | null
