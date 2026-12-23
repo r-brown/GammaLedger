@@ -5,37 +5,40 @@ import type { NormalizedLeg } from '@types-gl/leg'
 import type { LegSummary } from '@types-gl/leg-summary'
 import { isPastExpiryCutoff } from '@utils/dates'
 
-interface LegSummaryContext {
-    getLegAction(leg: Record<string, unknown>): string
-    getLegSide(leg: Record<string, unknown>): string
-    normalizeLegSide(side: unknown): string
-    getLegMultiplier(leg: Record<string, unknown>): number
-    normalizeLeg(leg: Record<string, unknown>, index?: number): NormalizedLeg
-    calculateLegCashFlow(leg: Record<string, unknown>): number
-    buildLegLifecycleKey(leg: Record<string, unknown>): string
-    computeMaxRiskUsingFormula(trade: Record<string, unknown>, summary: LegSummary): number
-    summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
-    // Properties
-    currentDate: Date
-}
-
 interface VerticalSpreadInfo {
     width: number
     multiplier: number
     contracts: number
 }
 
-interface OpenOptionGroupEntry {
+type AnyLeg = NormalizedLeg | Record<string, unknown>
+
+/** What these functions use from the app. */
+interface LegSummaryContext {
+    getLegAction(leg: AnyLeg): string
+    getLegSide(leg: AnyLeg): string
+    normalizeLegSide(side: unknown): string
+    getLegMultiplier(leg: AnyLeg): number
+    normalizeLeg(leg: Record<string, unknown>, index?: number): NormalizedLeg
+    calculateLegCashFlow(leg: AnyLeg): number
+    buildLegLifecycleKey(leg: AnyLeg): string
+    computeMaxRiskUsingFormula(trade: Record<string, unknown>, summary: LegSummary): number
+    summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
+    // Properties
+    currentDate: Date
+}
+
+/** One normalized leg with the facts every step below needs. */
+interface LegFacts {
     leg: NormalizedLeg
     action: string
     side: string
+    quantity: number
+    cashFlow: number
 }
 
-export function summarizeLegs(
-    this: LegSummaryContext,
-    legs: unknown[] = []
-): LegSummary {
-    const summary: LegSummary = {
+function emptySummary(): LegSummary {
+    return {
         legs: [],
         legsCount: 0,
         openLegs: 0,
@@ -67,243 +70,221 @@ export function summarizeLegs(
         activeOpenLegs: [],
         hasClosedOutOpenLegs: false
     };
+}
 
+function readLegFacts(context: LegSummaryContext, leg: NormalizedLeg, original: Record<string, unknown> | null): LegFacts {
+    return {
+        leg,
+        action: context.getLegAction(leg),
+        side: context.normalizeLegSide(original?.side) === 'ROLL' ? 'ROLL' : context.getLegSide(leg),
+        quantity: Math.abs(leg.quantity),
+        cashFlow: context.calculateLegCashFlow(leg)
+    };
+}
+
+/** Counts, contracts, fees and cash of all legs. */
+function addTotals(context: LegSummaryContext, summary: LegSummary, { leg, action, side, quantity, cashFlow }: LegFacts): void {
+    summary.cashFlow += cashFlow;
+    summary.totalFees += leg.fees;
+    if (action === 'BUY') {
+        summary.totalDebit += Math.abs(cashFlow + leg.fees);
+    } else {
+        summary.totalCredit += Math.abs(cashFlow + leg.fees);
+    }
+
+    if (!quantity) return;
+    if (side === 'OPEN') {
+        summary.openLegs += 1;
+        summary.openContracts += quantity;
+        summary.openCashFlow += cashFlow;
+        summary.openFees += leg.fees;
+        const grossPremium = Math.abs(leg.premium) * context.getLegMultiplier(leg) * quantity;
+        if (action === 'SELL') {
+            summary.openCreditGross += grossPremium;
+        } else {
+            summary.openDebitGross += grossPremium;
+        }
+    } else if (side === 'CLOSE') {
+        summary.closeLegs += 1;
+        summary.closeContracts += quantity;
+        summary.closeCashFlow += cashFlow;
+    } else if (side === 'ROLL') {
+        summary.rollLegs += 1;
+    }
+}
+
+function validDate(value: string): Date | null {
+    const date = value ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+/** First and last fill, first and last expiration. */
+function addDates(summary: LegSummary, leg: NormalizedLeg): void {
+    const executed = validDate(leg.executionDate);
+    if (executed) {
+        if (!summary.openedDate || executed < summary.openedDate) summary.openedDate = executed;
+        if (!summary.closedDate || executed > summary.closedDate) summary.closedDate = executed;
+    }
+    const expires = validDate(leg.expirationDate);
+    if (expires) {
+        if (!summary.earliestExpiration || expires < summary.earliestExpiration) summary.earliestExpiration = expires;
+        if (!summary.latestExpiration || expires > summary.latestExpiration) summary.latestExpiration = expires;
+    }
+}
+
+/** Expiration of the short calls still open: the first one, and the first that has not passed. */
+function addShortCallExpirations(summary: LegSummary, facts: LegFacts[], now: Date): void {
+    const contracts = new Map<string, number>();
+    for (const { leg, action, side, quantity } of facts) {
+        if (leg.type !== 'CALL' || !validDate(leg.expirationDate)) continue;
+        const key = `${leg.strike}|${leg.expirationDate}`;
+        if (action === 'SELL' && side === 'OPEN') {
+            contracts.set(key, (contracts.get(key) || 0) + quantity);
+        } else if ((action === 'SELL' || action === 'BUY') && side === 'CLOSE') {
+            contracts.set(key, (contracts.get(key) || 0) - quantity);
+        }
+    }
+
+    contracts.forEach((open, key) => {
+        if (open <= 0) return;
+        const expires = new Date(key.split('|')[1]);
+        if (!summary.nearestShortCallExpiration || expires < summary.nearestShortCallExpiration) {
+            summary.nearestShortCallExpiration = expires;
+        }
+        if (isPastExpiryCutoff(expires, now)) return;
+        if (!summary.nextShortCallExpiration || expires < summary.nextShortCallExpiration) {
+            summary.nextShortCallExpiration = expires;
+        }
+    });
+}
+
+/** The option legs that are still open after closes, the latest opened first, and whether any were closed. */
+function findActiveOpenLegs(context: LegSummaryContext, legs: NormalizedLeg[]): { activeOpenLegs: NormalizedLeg[]; hasClosedOutOpenLegs: boolean } {
+    const contracts = new Map<string, { openQty: number; closeQty: number; openLegs: NormalizedLeg[] }>();
+    for (const leg of legs) {
+        const quantity = Math.abs(leg.quantity);
+        if (!['CALL', 'PUT'].includes(leg.type) || !quantity) continue;
+        const key = context.buildLegLifecycleKey(leg);
+        if (!contracts.has(key)) contracts.set(key, { openQty: 0, closeQty: 0, openLegs: [] });
+        const entry = contracts.get(key)!;
+        const side = context.getLegSide(leg);
+        if (side === 'OPEN') {
+            entry.openQty += quantity;
+            entry.openLegs.push(leg);
+        } else if (side === 'CLOSE') {
+            entry.closeQty += quantity;
+        }
+    }
+
+    const activeOpenLegs: NormalizedLeg[] = [];
+    let hasClosedOutOpenLegs = false;
+    contracts.forEach(({ openQty, closeQty, openLegs }) => {
+        if (openQty > 0 && closeQty > 0) hasClosedOutOpenLegs = true;
+        let remaining = openQty - closeQty;
+        for (const leg of openLegs.toReversed()) {
+            if (remaining <= 0) break;
+            const quantity = Math.min(Math.abs(leg.quantity), remaining);
+            activeOpenLegs.push({ ...leg, quantity });
+            remaining -= quantity;
+        }
+    });
+    return { activeOpenLegs, hasClosedOutOpenLegs };
+}
+
+/** The most contracts opened at one strike and expiration. */
+function largestContractCount(context: LegSummaryContext, openLegs: NormalizedLeg[]): number {
+    const contracts = new Map<string, number>();
+    for (const leg of openLegs) {
+        const key = context.buildLegLifecycleKey(leg);
+        contracts.set(key, (contracts.get(key) || 0) + Math.abs(leg.quantity));
+    }
+    return Math.max(0, ...contracts.values());
+}
+
+/** After a roll or partial close, the entry figures describe only what is still open. */
+function useActiveLegsForEntry(context: LegSummaryContext, summary: LegSummary): void {
+    const { activeOpenLegs } = summary;
+    summary.openCreditGross = 0;
+    summary.openDebitGross = 0;
+    summary.openFees = 0;
+    summary.openCashFlow = 0;
+    for (const leg of activeOpenLegs) {
+        summary.openCashFlow += context.calculateLegCashFlow(leg);
+        summary.openFees += leg.fees;
+        const grossPremium = Math.abs(leg.premium) * context.getLegMultiplier(leg) * Math.abs(leg.quantity);
+        if (context.getLegAction(leg) === 'SELL') summary.openCreditGross += grossPremium;
+        else summary.openDebitGross += grossPremium;
+    }
+    summary.openBaseContracts = largestContractCount(context, activeOpenLegs);
+    summary.primaryLeg = activeOpenLegs.find(leg => context.getLegAction(leg) === 'SELL' && Number.isFinite(Number(leg.strike)))
+        ?? activeOpenLegs[0];
+}
+
+/** The first bought and sold option of one type and expiration at different strikes. */
+function findVerticalSpread(context: LegSummaryContext, openLegs: NormalizedLeg[]): VerticalSpreadInfo | null {
+    const groups = new Map<string, NormalizedLeg[]>();
+    for (const leg of openLegs) {
+        if (!['CALL', 'PUT'].includes(leg.type) || !Number.isFinite(Number(leg.strike))) continue;
+        const key = `${leg.type}|${leg.expirationDate || ''}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(leg);
+    }
+
+    for (const legs of groups.values()) {
+        const contractsOf = (action: string): number => legs
+            .filter(leg => context.getLegAction(leg) === action)
+            .reduce((sum, leg) => sum + Math.abs(leg.quantity), 0);
+        const contracts = Math.min(contractsOf('BUY'), contractsOf('SELL'));
+        const strikes = legs.map(leg => Number(leg.strike));
+        const width = Math.max(...strikes) - Math.min(...strikes);
+        if (contracts > 0 && width > 0) return { width, multiplier: context.getLegMultiplier(legs[0]), contracts };
+    }
+    return null;
+}
+
+/** Entry and exit price per share, over all contracts. */
+function addPrices(context: LegSummaryContext, summary: LegSummary, primaryLeg: NormalizedLeg): void {
+    const multiplier = context.getLegMultiplier(primaryLeg);
+    const entryContracts = summary.verticalSpread?.contracts || summary.openBaseContracts
+        || summary.openContracts || Math.abs(primaryLeg.quantity) || 1;
+    summary.entryPrice = Math.abs(summary.openCashFlow) / (entryContracts * multiplier);
+    if (summary.closeContracts > 0) {
+        summary.exitPrice = Math.abs(summary.closeCashFlow) / (summary.closeContracts * multiplier);
+    }
+}
+
+export function summarizeLegs(
+    this: LegSummaryContext,
+    legs: unknown[] = []
+): LegSummary {
+    const summary = emptySummary();
     if (!Array.isArray(legs) || legs.length === 0) {
         return summary;
     }
 
-    const normalizedLegs = (legs as Record<string, unknown>[]).map((leg, index) => this.normalizeLeg(leg, index));
-    summary.legs = normalizedLegs;
-    summary.legsCount = normalizedLegs.length;
-    const openOptionGroups = new Map<string, OpenOptionGroupEntry[]>();
-    const now = this.currentDate;
-    const shortCallPositions = new Map<string, number>();
-    const openBaseContractsByKey = new Map<string, number>();
+    const originals = legs as Record<string, unknown>[];
+    summary.legs = originals.map((leg, index) => this.normalizeLeg(leg, index));
+    summary.legsCount = summary.legs.length;
+    const facts = summary.legs.map((leg, index) => readLegFacts(this, leg, originals[index]));
+    for (const fact of facts) {
+        addTotals(this, summary, fact);
+        addDates(summary, fact.leg);
+    }
+    addShortCallExpirations(summary, facts, this.currentDate);
 
-    normalizedLegs.forEach((leg, index) => {
-        const originalLeg = legs[index] as Record<string, unknown> | null;
-        const action = this.getLegAction(leg as unknown as Record<string, unknown>);
-        const side = this.normalizeLegSide(originalLeg?.side) === 'ROLL' ? 'ROLL' : this.getLegSide(leg as unknown as Record<string, unknown>);
-        const cashFlow = this.calculateLegCashFlow(leg as unknown as Record<string, unknown>);
-        summary.cashFlow += cashFlow;
-        summary.totalFees += leg.fees;
+    let openLegs = facts.filter(({ side, quantity }) => side === 'OPEN' && quantity).map(({ leg }) => leg);
+    summary.primaryLeg = facts.find(({ side }) => side !== 'CLOSE')?.leg ?? summary.legs[0];
+    summary.openBaseContracts = largestContractCount(this, openLegs);
 
-        const quantity = Math.abs(leg.quantity);
-        if (quantity) {
-            if (side === 'OPEN') {
-                summary.openLegs += 1;
-                summary.openContracts += quantity;
-                summary.openCashFlow += cashFlow;
-
-                const multiplier = this.getLegMultiplier(leg as unknown as Record<string, unknown>);
-                const grossPremium = Math.abs(leg.premium) * multiplier * quantity;
-                if (action === 'SELL') {
-                    summary.openCreditGross += grossPremium;
-                } else {
-                    summary.openDebitGross += grossPremium;
-                }
-                summary.openFees += leg.fees;
-                const openLifecycleKey = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
-                openBaseContractsByKey.set(openLifecycleKey, (openBaseContractsByKey.get(openLifecycleKey) || 0) + quantity);
-
-                if (['CALL', 'PUT'].includes(leg.type) && Number.isFinite(Number(leg.strike))) {
-                    const key = `${leg.type}|${leg.expirationDate || ''}`;
-                    if (!openOptionGroups.has(key)) openOptionGroups.set(key, []);
-                    openOptionGroups.get(key)!.push({ leg, action, side });
-                }
-            } else if (side === 'CLOSE') {
-                summary.closeLegs += 1;
-                summary.closeContracts += quantity;
-                summary.closeCashFlow += cashFlow;
-            } else if (side === 'ROLL') {
-                summary.rollLegs += 1;
-            }
-        }
-
-        if (action === 'BUY') {
-            summary.totalDebit += Math.abs(cashFlow + leg.fees);
-        } else {
-            summary.totalCredit += Math.abs(cashFlow + leg.fees);
-        }
-
-        if (leg.executionDate) {
-            const exec = new Date(leg.executionDate);
-            if (!Number.isNaN(exec.getTime())) {
-                if (!summary.openedDate || exec < summary.openedDate) summary.openedDate = exec;
-                if (!summary.closedDate || exec > summary.closedDate) summary.closedDate = exec;
-            }
-        }
-
-        if (leg.expirationDate) {
-            const exp = new Date(leg.expirationDate);
-            if (!Number.isNaN(exp.getTime())) {
-                if (!summary.earliestExpiration || exp < summary.earliestExpiration) summary.earliestExpiration = exp;
-                if (!summary.latestExpiration || exp > summary.latestExpiration) summary.latestExpiration = exp;
-
-                if (action === 'SELL' && leg.type === 'CALL') {
-                    const key = `${leg.strike}|${leg.expirationDate}`;
-                    const qty = Math.abs(leg.quantity);
-                    if (side === 'OPEN') {
-                        shortCallPositions.set(key, (shortCallPositions.get(key) || 0) + qty);
-                    } else if (side === 'CLOSE') {
-                        shortCallPositions.set(key, (shortCallPositions.get(key) || 0) - qty);
-                    }
-                } else if (action === 'BUY' && leg.type === 'CALL' && side === 'CLOSE') {
-                    const key = `${leg.strike}|${leg.expirationDate}`;
-                    const qty = Math.abs(leg.quantity);
-                    shortCallPositions.set(key, (shortCallPositions.get(key) || 0) - qty);
-                }
-            }
-        }
-
-        if (!summary.primaryLeg && side !== 'CLOSE') summary.primaryLeg = leg;
-    });
-
-    if (!summary.primaryLeg) summary.primaryLeg = normalizedLegs[0];
-
-    shortCallPositions.forEach((netQuantity, key) => {
-        if (netQuantity <= 0) return;
-        const [, expirationStr] = key.split('|');
-        const exp = expirationStr ? new Date(expirationStr) : null;
-        if (!exp || Number.isNaN(exp.getTime())) return;
-        if (!summary.nearestShortCallExpiration || exp < summary.nearestShortCallExpiration) {
-            summary.nearestShortCallExpiration = exp;
-        }
-        if (!isPastExpiryCutoff(exp, now)) {
-            if (!summary.nextShortCallExpiration || exp < summary.nextShortCallExpiration) {
-                summary.nextShortCallExpiration = exp;
-            }
-        }
-    });
-
-    openBaseContractsByKey.forEach((qty) => {
-        if (qty > summary.openBaseContracts) summary.openBaseContracts = qty;
-    });
-
-    const netPositionMap = new Map<string, { openQty: number; closeQty: number; openLegs: NormalizedLeg[] }>();
-    normalizedLegs.forEach((leg) => {
-        const type = (leg.type || '').toUpperCase();
-        if (!['CALL', 'PUT'].includes(type)) return;
-        const quantity = Math.abs(leg.quantity);
-        if (!quantity) return;
-        const key = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
-        const side = this.getLegSide(leg as unknown as Record<string, unknown>);
-        if (!netPositionMap.has(key)) netPositionMap.set(key, { openQty: 0, closeQty: 0, openLegs: [] });
-        const entry = netPositionMap.get(key)!;
-        if (side === 'OPEN') { entry.openQty += quantity; entry.openLegs.push(leg); }
-        else if (side === 'CLOSE') { entry.closeQty += quantity; }
-    });
-
-    const activeOpenLegs: NormalizedLeg[] = [];
-    let hasClosedOutOpenLegs = false;
-    netPositionMap.forEach((entry) => {
-        const net = entry.openQty - entry.closeQty;
-        if (net <= 0) {
-            if (entry.openQty > 0 && entry.closeQty > 0) hasClosedOutOpenLegs = true;
-            return;
-        }
-        if (entry.closeQty > 0) hasClosedOutOpenLegs = true;
-        let remaining = net;
-        const reversedLegs = [...entry.openLegs].reverse();
-        for (const leg of reversedLegs) {
-            if (remaining <= 0) break;
-            const legQty = Math.abs(leg.quantity);
-            const activeQty = Math.min(legQty, remaining);
-            if (activeQty > 0) {
-                activeOpenLegs.push({ ...leg, quantity: activeQty });
-                remaining -= activeQty;
-            }
-        }
-    });
-
-    summary.activeOpenLegs = activeOpenLegs;
-    summary.hasClosedOutOpenLegs = hasClosedOutOpenLegs;
-
-    if (hasClosedOutOpenLegs && activeOpenLegs.length > 0) {
-        const activeOptionGroups = new Map<string, OpenOptionGroupEntry[]>();
-        let activeBaseContracts = 0;
-        let activeCreditGross = 0;
-        let activeDebitGross = 0;
-        let activeFees = 0;
-        let activeOpenCashFlow = 0;
-
-        activeOpenLegs.forEach((leg) => {
-            const action = this.getLegAction(leg as unknown as Record<string, unknown>);
-            const quantity = Math.abs(leg.quantity);
-            const multiplier = this.getLegMultiplier(leg as unknown as Record<string, unknown>);
-            const premium = leg.premium;
-            const fees = leg.fees;
-            const cashFlow = this.calculateLegCashFlow(leg as unknown as Record<string, unknown>);
-            activeOpenCashFlow += cashFlow;
-            activeFees += fees;
-            const grossPremium = Math.abs(premium) * multiplier * quantity;
-            if (action === 'SELL') activeCreditGross += grossPremium;
-            else activeDebitGross += grossPremium;
-            if (['CALL', 'PUT'].includes(leg.type) && Number.isFinite(Number(leg.strike))) {
-                const key = `${leg.type}|${leg.expirationDate || ''}`;
-                if (!activeOptionGroups.has(key)) activeOptionGroups.set(key, []);
-                activeOptionGroups.get(key)!.push({ leg, action, side: 'OPEN' });
-            }
-        });
-
-        const activeStrikeQty = new Map<string, number>();
-        activeOpenLegs.forEach((leg) => {
-            const quantity = Math.abs(leg.quantity);
-            if (!quantity) return;
-            const key = this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>);
-            activeStrikeQty.set(key, (activeStrikeQty.get(key) || 0) + quantity);
-        });
-        activeStrikeQty.forEach((qty) => {
-            if (qty > activeBaseContracts) activeBaseContracts = qty;
-        });
-
-        summary.openBaseContracts = activeBaseContracts;
-        summary.openCreditGross = activeCreditGross;
-        summary.openDebitGross = activeDebitGross;
-        summary.openFees = activeFees;
-        summary.openCashFlow = activeOpenCashFlow;
-
-        const activePrimaryLeg = activeOpenLegs.find(
-            leg => this.getLegAction(leg as unknown as Record<string, unknown>) === 'SELL' && Number.isFinite(Number(leg.strike))
-        );
-        if (activePrimaryLeg) summary.primaryLeg = activePrimaryLeg;
-        else summary.primaryLeg = activeOpenLegs[0];
-
-        openOptionGroups.clear();
-        activeOptionGroups.forEach((value, key) => openOptionGroups.set(key, value));
+    Object.assign(summary, findActiveOpenLegs(this, summary.legs));
+    if (summary.hasClosedOutOpenLegs && summary.activeOpenLegs.length > 0) {
+        useActiveLegsForEntry(this, summary);
+        openLegs = summary.activeOpenLegs;
     }
 
-    let verticalSpreadInfo: VerticalSpreadInfo | null = null;
-    for (const legsGroup of openOptionGroups.values()) {
-        if (!Array.isArray(legsGroup) || legsGroup.length < 2) continue;
-        const hasBuy = legsGroup.some(({ action }) => action === 'BUY');
-        const hasSell = legsGroup.some(({ action }) => action === 'SELL');
-        if (!hasBuy || !hasSell) continue;
-        const strikes = legsGroup.map(({ leg }) => Number(leg.strike));
-        const spreadWidth = Math.abs(Math.max(...strikes) - Math.min(...strikes));
-        if (!(spreadWidth > 0)) continue;
-        const multiplier = this.getLegMultiplier(legsGroup[0]?.leg as unknown as Record<string, unknown>);
-        const buyQty = legsGroup.filter(({ action }) => action === 'BUY').reduce((sum, { leg }) => sum + Math.abs(leg.quantity), 0);
-        const sellQty = legsGroup.filter(({ action }) => action === 'SELL').reduce((sum, { leg }) => sum + Math.abs(leg.quantity), 0);
-        const contracts = Math.min(buyQty, sellQty);
-        verticalSpreadInfo = { width: spreadWidth, multiplier, contracts };
-        break;
-    }
-    summary.verticalSpread = verticalSpreadInfo;
-
-    const primaryMultiplier = this.getLegMultiplier(summary.primaryLeg as unknown as Record<string, unknown>);
-    const contractsForEntryRaw = summary.openContracts || Math.abs(summary.primaryLeg.quantity);
-    const fallbackContracts = contractsForEntryRaw || 1;
-    const effectiveContractsForEntry = verticalSpreadInfo?.contracts || summary.openBaseContracts || fallbackContracts;
-    const contractsForExit = summary.closeContracts || 0;
-
-    summary.entryPrice = Math.abs(summary.openCashFlow) / (effectiveContractsForEntry * primaryMultiplier);
-
-    if (contractsForExit > 0) {
-        summary.exitPrice = Math.abs(summary.closeCashFlow) / (contractsForExit * primaryMultiplier);
-    }
-
-    summary.capitalAtRisk = this.computeMaxRiskUsingFormula({ legs: normalizedLegs } as unknown as Record<string, unknown>, summary);
+    summary.verticalSpread = findVerticalSpread(this, openLegs);
+    addPrices(this, summary, summary.primaryLeg);
+    summary.capitalAtRisk = this.computeMaxRiskUsingFormula({ legs: summary.legs }, summary);
 
     return summary;
 }
