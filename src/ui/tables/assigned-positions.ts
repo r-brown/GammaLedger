@@ -44,6 +44,8 @@ interface AssignedPositionsContext extends PositionDetailPanelContext {
   assignedPositionsGridApi?: GridApi<AssignedGridRow> | null
   assignedPositionsStatusFilter: string
   assignedPositionsQuoteEntries?: Map<string, Record<string, unknown>>
+  /** The quote entries whose prices are about to be fetched. */
+  scheduledQuoteEntries?: Map<string, Record<string, unknown>> | null
   activeQuoteEntries: Map<string, Record<string, unknown>>
   expandedAssignedTradeId: string | null
   filteredAssignmentEntries: Record<string, unknown>[]
@@ -294,6 +296,8 @@ function ensureAssignedQuoteEntry(
         return null;
     }
     const quoteKey = `assigned|${this.getQuoteEntryKey(entry.trade)}|${assignmentRowKey(entry)}`;
+    // The grid draws a cell only once it can be seen, so the price is asked for then.
+    scheduleAssignedQuotes.call(this, quoteEntries);
     const existing = quoteEntries.get(quoteKey);
     if (existing) {
         return existing;
@@ -307,6 +311,26 @@ function ensureAssignedQuoteEntry(
     };
     quoteEntries.set(quoteKey, created);
     return created;
+}
+
+/** Fetches the prices of the rows on screen and keeps them fresh. */
+function startAssignedQuotes(this: AssignedPositionsContext, quoteEntries: Map<string, Record<string, unknown>>): void {
+    this.assignedPositionsQuoteEntries = quoteEntries;
+    if (quoteEntries.size === 0) return;
+    quoteEntries.forEach((entry, key) => this.activeQuoteEntries.set(key, entry));
+    this.rebuildQuoteRefreshSchedule();
+    this.startQuoteAutoRefreshIfNeeded();
+    this.refreshAssignedPositionsQuotes({ prime: true });
+}
+
+/** Once for all the cells drawn together. */
+function scheduleAssignedQuotes(this: AssignedPositionsContext, quoteEntries: Map<string, Record<string, unknown>>): void {
+    if (this.scheduledQuoteEntries === quoteEntries) return;
+    this.scheduledQuoteEntries = quoteEntries;
+    setTimeout(() => {
+        this.scheduledQuoteEntries = null;
+        startAssignedQuotes.call(this, quoteEntries);
+    }, 0);
 }
 
 function buildAssignedColumnDefs(
@@ -636,16 +660,7 @@ export function updateAssignedPositionsTable(this: AssignedPositionsContext): vo
         this.assignedPositionsGridApi.refreshCells({ force: true });
     }
 
-    this.assignedPositionsQuoteEntries = quoteEntries;
-
-    if (quoteEntries.size > 0) {
-        quoteEntries.forEach((entry, key) => {
-            this.activeQuoteEntries.set(key, entry);
-        });
-        this.rebuildQuoteRefreshSchedule();
-        this.startQuoteAutoRefreshIfNeeded();
-        this.refreshAssignedPositionsQuotes({ prime: true });
-    }
+    startAssignedQuotes.call(this, quoteEntries);
 }
 
 export function updateAssignedPositionMetrics(

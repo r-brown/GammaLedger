@@ -212,6 +212,7 @@ class GammaLedger {
     declare aiDraftImport: AIDraftImportState | null
     declare activeQuoteEntries: Map<string, QuoteEntry>
     declare assignedPositionsQuoteEntries?: Map<string, QuoteEntry>
+    declare scheduledQuoteEntries?: Map<string, Record<string, unknown>> | null
     declare creditPlaybookQuoteEntries?: Map<string, QuoteEntry>
     declare quoteRefreshIntervalId: ReturnType<typeof setInterval> | null
     declare quotePnlRefreshTimerId: ReturnType<typeof setTimeout> | null
@@ -1418,7 +1419,6 @@ class GammaLedger {
     inferOptionFlavor(trade: Parameters<typeof dashboardChartsModule.inferOptionFlavor>[0] = {}) { return dashboardChartsModule.inferOptionFlavor.call(this, trade); }
 
     renderHeadlineStrip(stats: Parameters<typeof headlineStripModule.renderHeadlineStrip>[0]) { return headlineStripModule.renderHeadlineStrip.call(this, stats); }
-    renderInventoryStrip(stats: Parameters<typeof headlineStripModule.renderInventoryStrip>[0]) { return headlineStripModule.renderInventoryStrip.call(this, stats); }
     renderGroupedMetrics(stats: Parameters<typeof groupedMetricsModule.renderGroupedMetrics>[0]) { return groupedMetricsModule.renderGroupedMetrics.call(this, stats); }
 
     renderConcentration(stats: Parameters<typeof concentrationModule.renderConcentration>[0]) { return concentrationModule.renderConcentration.call(this, stats); }
