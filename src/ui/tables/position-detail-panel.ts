@@ -11,8 +11,6 @@ import {
   type ValuationGrade
 } from '../../calculations/stock-scores.js'
 
-export { computePreTradeRiskScore }
-
 // ---------------------------------------------------------------------------
 // Context interface — structural typing over GammaLedger instance
 // ---------------------------------------------------------------------------

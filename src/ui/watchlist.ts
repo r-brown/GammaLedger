@@ -4,7 +4,8 @@
 
 import { showNotification } from './notifications.js'
 import { createGrid, type ColDef, type GridApi, type GridOptions, type ICellRendererParams, type IRowNode } from './tables/ag-grid.js'
-import { buildPanelSkeleton, computePreTradeRiskScore, createAskCoachButton, renderAIRead, triggerDataFetch, type PositionDetailPanelContext } from './tables/position-detail-panel.js'
+import { buildPanelSkeleton, createAskCoachButton, renderAIRead, triggerDataFetch, type PositionDetailPanelContext } from './tables/position-detail-panel.js'
+import { computePreTradeRiskScore } from '../calculations/stock-scores.js'
 import { createTickerElement } from '@utils/dom'
 import { targetStatus } from '../calculations/market-facts.js'
 import type { WatchlistEntry } from '../types/watchlist.js'
