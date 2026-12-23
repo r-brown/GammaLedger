@@ -373,11 +373,12 @@ export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg
         }
     }
 
-    if (relevant.length === 1) {
-        const leg = relevant[0];
-        if (!leg) {
-            return 'Imported Trade';
-        }
+    // Several fills of one contract are one position, whatever day they were made.
+    const contracts = [...new Map(relevant.map((leg) =>
+        [[this.getLegAction(leg), leg.type, leg.strike ?? '', leg.expirationDate || ''].join('|'), leg])).values()];
+
+    if (contracts.length === 1) {
+        const leg = contracts[0];
         if (leg.type === 'PUT') {
             return this.getLegAction(leg) === 'SELL' ? 'Cash-Secured Put' : 'Long Put';
         }
@@ -393,23 +394,20 @@ export function inferStrategyFromLegs(this: PositionKeysContext, legs: ImportLeg
         }
     }
 
-    const optionLegs = relevant.filter((leg) => leg.type === 'PUT' || leg.type === 'CALL');
-    if (optionLegs.length === 2) {
-        const [first, second] = optionLegs;
-        if (first && second && first.type === second.type) {
-            const shortLeg = optionLegs.find((leg) => this.getLegAction(leg) === 'SELL');
-            if (shortLeg) {
-                const longLeg = optionLegs.find((leg) => leg !== shortLeg);
-                if (longLeg) {
-                    const shortStrike = Number(shortLeg.strike) || 0;
-                    const longStrike = Number(longLeg.strike) || 0;
-                    if (shortLeg.type === 'PUT') {
-                        return shortStrike > longStrike ? 'Bull Put Spread' : 'Bear Put Spread';
-                    }
-                    return shortStrike < longStrike ? 'Bear Call Spread' : 'Bull Call Spread';
-                }
-            }
+    const [first, second] = contracts;
+    if (contracts.length === 2 && first.type === second.type && (first.type === 'PUT' || first.type === 'CALL')
+        && this.getLegAction(first) !== this.getLegAction(second)) {
+        const [shortLeg, longLeg] = this.getLegAction(first) === 'SELL' ? [first, second] : [second, first];
+        const shortStrike = Number(shortLeg.strike) || 0;
+        const longStrike = Number(longLeg.strike) || 0;
+        const kind = first.type === 'PUT' ? 'Put' : 'Call';
+        if ((shortLeg.expirationDate || '') !== (longLeg.expirationDate || '')) {
+            return `${shortStrike === longStrike ? 'Calendar' : 'Diagonal'} ${kind} Spread`;
         }
+        if (kind === 'Put') {
+            return shortStrike > longStrike ? 'Bull Put Spread' : 'Bear Put Spread';
+        }
+        return shortStrike < longStrike ? 'Bear Call Spread' : 'Bull Call Spread';
     }
 
     return 'Imported Multi-Leg';
