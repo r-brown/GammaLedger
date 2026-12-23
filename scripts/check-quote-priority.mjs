@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
 
 try {
-    const { getCurrentPrice } = await server.ssrLoadModule('/src/integrations/finnhub.ts')
+    const { getCurrentPrice } = await server.ssrLoadModule('/src/integrations/finnhub/prices.ts')
     const stale = { price: 100, capturedAt: '2026-01-01T00:00:00.000Z', providerTimestamp: null }
     const calls = []
     const context = {

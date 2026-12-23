@@ -47,7 +47,13 @@ import * as assignmentStatsModule from './calculations/assignment-stats.js';
 import * as monteCarloModule from './calculations/monte-carlo.js';
 import * as riskModule from './trades/risk.js';
 import * as spreadsModule from './trades/spreads.js';
-import * as finnhubModule from './integrations/finnhub.js';
+import * as finnhubRequestsModule from './integrations/finnhub/requests.js';
+import * as finnhubSettingsModule from './integrations/finnhub/settings.js';
+import * as pricesModule from './integrations/finnhub/prices.js';
+import * as priceRefreshModule from './integrations/finnhub/price-refresh.js';
+import * as priceCellModule from './integrations/finnhub/price-cell.js';
+import * as marketStatusModule from './integrations/finnhub/market-status.js';
+import * as companyDataModule from './integrations/finnhub/company-data.js';
 import * as schwabModule from './integrations/schwab.js';
 import * as geminiIntegrationModule from './integrations/gemini.js';
 import * as aiProviderModule from './integrations/ai-provider.js';
@@ -1379,7 +1385,7 @@ class GammaLedger {
 
     updateAssignedPositionsTable() { return assignedPositionsModule.updateAssignedPositionsTable.call(this); }
 
-    refreshAssignedPositionsQuotes(options: Parameters<typeof finnhubModule.refreshAssignedPositionsQuotes>[0] = {}) { return finnhubModule.refreshAssignedPositionsQuotes.call(this, options); }
+    refreshAssignedPositionsQuotes(options: Parameters<typeof priceRefreshModule.refreshAssignedPositionsQuotes>[0] = {}) { return priceRefreshModule.refreshAssignedPositionsQuotes.call(this, options); }
 
     updateAssignedPositionMetrics(entry: Record<string, unknown>, quote: Record<string, unknown>) { return assignedPositionsModule.updateAssignedPositionMetrics.call(this, entry, quote); }
 
@@ -1591,7 +1597,7 @@ class GammaLedger {
 
     async encryptAndStoreGeminiApiKey(cryptoApi = this.getCrypto()) { return geminiIntegrationModule.encryptAndStoreGeminiApiKey.call(this, cryptoApi); }
 
-    initializeFinnhubControls() { return finnhubModule.initializeFinnhubControls.call(this); }
+    initializeFinnhubControls() { return finnhubSettingsModule.initializeFinnhubControls.call(this); }
 
     async loadSchwabConfigFromStorage() { return schwabModule.loadSchwabConfigFromStorage.call(this); }
 
@@ -1613,9 +1619,9 @@ class GammaLedger {
 
     cleanupSchwab() { return schwabModule.cleanupSchwab.call(this); }
 
-    initializeFinnhubRateLimitControls() { return finnhubModule.initializeFinnhubRateLimitControls.call(this); }
+    initializeFinnhubRateLimitControls() { return finnhubSettingsModule.initializeFinnhubRateLimitControls.call(this); }
 
-    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return finnhubModule.updateFinnhubRateStatus.call(this, element, message, variant); }
+    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return finnhubSettingsModule.updateFinnhubRateStatus.call(this, element, message, variant); }
 
     initializeDefaultFeeControls() { return defaultFeeModule.initializeDefaultFeeControls.call(this); }
 
@@ -1639,11 +1645,11 @@ class GammaLedger {
     updateExternalAnalyticsStatus(element: HTMLElement | null, message?: string | null, variant?: string, duration?: number) { return externalAnalyticsModule.updateExternalAnalyticsStatus.call(this, element, message, variant, duration); }
 
     // Finnhub rate limit storage methods
-    loadFinnhubRateLimitFromStorage() { return finnhubModule.loadFinnhubRateLimitFromStorage.call(this); }
+    loadFinnhubRateLimitFromStorage() { return finnhubSettingsModule.loadFinnhubRateLimitFromStorage.call(this); }
 
-    saveFinnhubRateLimitToStorage() { return finnhubModule.saveFinnhubRateLimitToStorage.call(this); }
+    saveFinnhubRateLimitToStorage() { return finnhubSettingsModule.saveFinnhubRateLimitToStorage.call(this); }
 
-    removeFinnhubRateLimitFromStorage() { return finnhubModule.removeFinnhubRateLimitFromStorage.call(this); }
+    removeFinnhubRateLimitFromStorage() { return finnhubSettingsModule.removeFinnhubRateLimitFromStorage.call(this); }
 
     // Gemini max tokens storage methods
     loadGeminiMaxTokensFromStorage() { return geminiIntegrationModule.loadGeminiMaxTokensFromStorage.call(this); }
@@ -1744,25 +1750,25 @@ class GammaLedger {
 
     async downloadShareCard() { return shareCardModule.downloadShareCard.call(this); }
 
-    updateFinnhubStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return finnhubModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
+    updateFinnhubStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return finnhubSettingsModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
 
-    setFinnhubApiKey(value: string, options: Parameters<typeof finnhubModule.setFinnhubApiKey>[1] = {}) { return finnhubModule.setFinnhubApiKey.call(this, value, options); }
+    setFinnhubApiKey(value: string, options: Parameters<typeof finnhubSettingsModule.setFinnhubApiKey>[1] = {}) { return finnhubSettingsModule.setFinnhubApiKey.call(this, value, options); }
 
-    getFinnhubStorageKey() { return finnhubModule.getFinnhubStorageKey.call(this); }
+    getFinnhubStorageKey() { return finnhubSettingsModule.getFinnhubStorageKey.call(this); }
 
-    async loadFinnhubConfigFromStorage() { return finnhubModule.loadFinnhubConfigFromStorage.call(this); }
+    async loadFinnhubConfigFromStorage() { return finnhubSettingsModule.loadFinnhubConfigFromStorage.call(this); }
 
-    saveFinnhubConfigToStorage() { return finnhubModule.saveFinnhubConfigToStorage.call(this); }
+    saveFinnhubConfigToStorage() { return finnhubSettingsModule.saveFinnhubConfigToStorage.call(this); }
 
-    removeFinnhubConfigFromStorage() { return finnhubModule.removeFinnhubConfigFromStorage.call(this); }
+    removeFinnhubConfigFromStorage() { return finnhubSettingsModule.removeFinnhubConfigFromStorage.call(this); }
 
     arrayBufferToBase64(buffer: Parameters<typeof cryptoUtil.arrayBufferToBase64>[0]) { return cryptoUtil.arrayBufferToBase64(buffer); }
 
     base64ToArrayBuffer(base64: string) { return cryptoUtil.base64ToArrayBuffer(base64); }
 
-    getFinnhubSecretStorageKey() { return finnhubModule.getFinnhubSecretStorageKey.call(this); }
+    getFinnhubSecretStorageKey() { return finnhubSettingsModule.getFinnhubSecretStorageKey.call(this); }
 
-    async ensureFinnhubEncryptionKey(cryptoApi = this.getCrypto()) { return finnhubModule.ensureFinnhubEncryptionKey.call(this, cryptoApi); }
+    async ensureFinnhubEncryptionKey(cryptoApi = this.getCrypto()) { return finnhubSettingsModule.ensureFinnhubEncryptionKey.call(this, cryptoApi); }
 
     async encryptString(plainText: string, cryptoApi: Parameters<typeof cryptoUtil.encryptString>[1], cryptoKey: Parameters<typeof cryptoUtil.encryptString>[2]) { return cryptoUtil.encryptString(plainText, cryptoApi, cryptoKey); }
 
@@ -1770,66 +1776,66 @@ class GammaLedger {
 
     async decryptString(payload: Parameters<typeof cryptoUtil.decryptString>[0], cryptoApi: Parameters<typeof cryptoUtil.decryptString>[1], cryptoKey: Parameters<typeof cryptoUtil.decryptString>[2]) { return cryptoUtil.decryptString(payload, cryptoApi, cryptoKey); }
 
-    async encryptAndStoreFinnhubApiKey(cryptoApi = this.getCrypto()) { return finnhubModule.encryptAndStoreFinnhubApiKey.call(this, cryptoApi); }
+    async encryptAndStoreFinnhubApiKey(cryptoApi = this.getCrypto()) { return finnhubSettingsModule.encryptAndStoreFinnhubApiKey.call(this, cryptoApi); }
 
-    getQuoteEntryKey(trade: Parameters<typeof finnhubModule.getQuoteEntryKey>[0]) { return finnhubModule.getQuoteEntryKey.call(this, trade); }
+    getQuoteEntryKey(trade: Parameters<typeof priceRefreshModule.getQuoteEntryKey>[0]) { return priceRefreshModule.getQuoteEntryKey.call(this, trade); }
 
-    rebuildQuoteRefreshSchedule() { return finnhubModule.rebuildQuoteRefreshSchedule.call(this); }
+    rebuildQuoteRefreshSchedule() { return priceRefreshModule.rebuildQuoteRefreshSchedule.call(this); }
 
-    startQuoteAutoRefreshIfNeeded() { return finnhubModule.startQuoteAutoRefreshIfNeeded.call(this); }
+    startQuoteAutoRefreshIfNeeded() { return priceRefreshModule.startQuoteAutoRefreshIfNeeded.call(this); }
 
-    stopQuoteAutoRefresh() { return finnhubModule.stopQuoteAutoRefresh.call(this); }
+    stopQuoteAutoRefresh() { return priceRefreshModule.stopQuoteAutoRefresh.call(this); }
 
     /**
      * Recalculates and restarts the quote auto-refresh with the current rate limit.
      * Called when the Finnhub rate limit setting is changed.
      */
-    restartQuoteRefreshWithNewRate() { return finnhubModule.restartQuoteRefreshWithNewRate.call(this); }
+    restartQuoteRefreshWithNewRate() { return priceRefreshModule.restartQuoteRefreshWithNewRate.call(this); }
 
-    refreshActivePositionsQuotes(options: Parameters<typeof finnhubModule.refreshActivePositionsQuotes>[0] = {}) { return finnhubModule.refreshActivePositionsQuotes.call(this, options); }
+    refreshActivePositionsQuotes(options: Parameters<typeof priceRefreshModule.refreshActivePositionsQuotes>[0] = {}) { return priceRefreshModule.refreshActivePositionsQuotes.call(this, options); }
 
-    refreshCreditPlaybookQuotes(options: Parameters<typeof finnhubModule.refreshCreditPlaybookQuotes>[0] = {}) { return finnhubModule.refreshCreditPlaybookQuotes.call(this, options); }
+    refreshCreditPlaybookQuotes(options: Parameters<typeof priceRefreshModule.refreshCreditPlaybookQuotes>[0] = {}) { return priceRefreshModule.refreshCreditPlaybookQuotes.call(this, options); }
 
-    populateQuoteCell(cell: HTMLElement | null, trade: Parameters<typeof finnhubModule.populateQuoteCell>[1], row: HTMLElement | null, options: Parameters<typeof finnhubModule.populateQuoteCell>[3] = {}) { return finnhubModule.populateQuoteCell.call(this, cell, trade, row, options); }
+    populateQuoteCell(cell: HTMLElement | null, trade: Parameters<typeof priceCellModule.populateQuoteCell>[1], row: HTMLElement | null, options: Parameters<typeof priceCellModule.populateQuoteCell>[3] = {}) { return priceCellModule.populateQuoteCell.call(this, cell, trade, row, options); }
 
-    renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.renderQuoteValue>[2], quote: Parameters<typeof finnhubModule.renderQuoteValue>[3]) { return finnhubModule.renderQuoteValue.call(this, cell, row, trade, quote); }
+    renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof priceCellModule.renderQuoteValue>[2], quote: Parameters<typeof priceCellModule.renderQuoteValue>[3]) { return priceCellModule.renderQuoteValue.call(this, cell, row, trade, quote); }
 
-    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent(quote); }
+    getQuoteChangePercent(quote: Parameters<typeof priceCellModule.getQuoteChangePercent>[0]) { return priceCellModule.getQuoteChangePercent(quote); }
 
-    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue(quote); }
+    getQuoteChangeValue(quote: Parameters<typeof priceCellModule.getQuoteChangeValue>[0]) { return priceCellModule.getQuoteChangeValue(quote); }
 
-    setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.setQuoteCellError>[2], message: string) { return finnhubModule.setQuoteCellError.call(this, cell, row, trade, message); }
+    setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof priceCellModule.setQuoteCellError>[2], message: string) { return priceCellModule.setQuoteCellError.call(this, cell, row, trade, message); }
 
-    getQuoteErrorMessage(error: unknown) { return finnhubModule.getQuoteErrorMessage.call(this, error); }
+    getQuoteErrorMessage(error: unknown) { return pricesModule.getQuoteErrorMessage.call(this, error); }
 
-    getCachedQuote(ticker: string) { return finnhubModule.getCachedQuote.call(this, ticker); }
+    getCachedQuote(ticker: string) { return pricesModule.getCachedQuote.call(this, ticker); }
 
-    setCachedQuote(ticker: string, value: Parameters<typeof finnhubModule.setCachedQuote>[1]) { return finnhubModule.setCachedQuote.call(this, ticker, value); }
+    setCachedQuote(ticker: string, value: Parameters<typeof pricesModule.setCachedQuote>[1]) { return pricesModule.setCachedQuote.call(this, ticker, value); }
 
-    async getCurrentPrice(ticker: string, options: Parameters<typeof finnhubModule.getCurrentPrice>[1] = {}) { return finnhubModule.getCurrentPrice.call(this, ticker, options); }
+    async getCurrentPrice(ticker: string, options: Parameters<typeof pricesModule.getCurrentPrice>[1] = {}) { return pricesModule.getCurrentPrice.call(this, ticker, options); }
 
-    enqueueFinnhubRequest(symbol: string, options: Parameters<typeof finnhubModule.enqueueFinnhubRequest>[1] = {}) { return finnhubModule.enqueueFinnhubRequest.call(this, symbol, options); }
+    enqueueFinnhubRequest(symbol: string, options: Parameters<typeof pricesModule.enqueueFinnhubRequest>[1] = {}) { return pricesModule.enqueueFinnhubRequest.call(this, symbol, options); }
 
-    async performFinnhubFetch(symbol: string, signal?: AbortSignal) { return finnhubModule.performFinnhubFetch.call(this, symbol, signal); }
+    async performFinnhubFetch(symbol: string, signal?: AbortSignal) { return pricesModule.performFinnhubFetch.call(this, symbol, signal); }
 
-    getRequestScheduler() { return finnhubModule.getRequestScheduler.call(this); }
+    getRequestScheduler() { return finnhubRequestsModule.getRequestScheduler.call(this); }
 
-    isQuoteScopeVisible(scope: string) { return finnhubModule.isQuoteScopeVisible.call(this, scope); }
+    isQuoteScopeVisible(scope: string) { return finnhubRequestsModule.isQuoteScopeVisible.call(this, scope); }
 
-    syncQuoteScopesToActiveView() { return finnhubModule.syncQuoteScopesToActiveView.call(this); }
+    syncQuoteScopesToActiveView() { return priceRefreshModule.syncQuoteScopesToActiveView.call(this); }
 
-    initMarketStatus() { return finnhubModule.initMarketStatus.call(this); }
+    initMarketStatus() { return marketStatusModule.initMarketStatus.call(this); }
 
-    async fetchMarketStatus() { return finnhubModule.fetchMarketStatus.call(this); }
+    async fetchMarketStatus() { return marketStatusModule.fetchMarketStatus.call(this); }
 
-    async fetchEarningsCalendar(tickers: string[], toDate: string) { return finnhubModule.fetchEarningsCalendar.call(this, tickers, toDate); }
-    async fetchStockMetrics(ticker: string) { return finnhubModule.fetchStockMetrics.call(this, ticker); }
-    async fetchSignalsData(ticker: string) { return finnhubModule.fetchSignalsData.call(this, ticker); }
-    async fetchDividendCalendar(from: string, to: string) { return finnhubModule.fetchDividendCalendar.call(this, from, to); }
-    async fetchCompanyProfile(ticker: string) { return finnhubModule.fetchCompanyProfile.call(this, ticker); }
-    async fetchEarningsDate(ticker: string, toDate: string) { return finnhubModule.fetchEarningsDate.call(this, ticker, toDate); }
-    async fetchEarningsSurprise(ticker: string) { return finnhubModule.fetchEarningsSurprise.call(this, ticker); }
-    getEarningsDateForTrade(trade: Record<string, unknown>) { return finnhubModule.getEarningsDateForTrade.call(this, trade); }
+    async fetchEarningsCalendar(tickers: string[], toDate: string) { return companyDataModule.fetchEarningsCalendar.call(this, tickers, toDate); }
+    async fetchStockMetrics(ticker: string) { return companyDataModule.fetchStockMetrics.call(this, ticker); }
+    async fetchSignalsData(ticker: string) { return companyDataModule.fetchSignalsData.call(this, ticker); }
+    async fetchDividendCalendar(from: string, to: string) { return companyDataModule.fetchDividendCalendar.call(this, from, to); }
+    async fetchCompanyProfile(ticker: string) { return companyDataModule.fetchCompanyProfile.call(this, ticker); }
+    async fetchEarningsDate(ticker: string, toDate: string) { return companyDataModule.fetchEarningsDate.call(this, ticker, toDate); }
+    async fetchEarningsSurprise(ticker: string) { return companyDataModule.fetchEarningsSurprise.call(this, ticker); }
+    getEarningsDateForTrade(trade: Record<string, unknown>) { return companyDataModule.getEarningsDateForTrade.call(this, trade); }
 
     applyPositionHighlight(row: Parameters<typeof highlightsModule.applyPositionHighlight>[0], trade: Parameters<typeof highlightsModule.applyPositionHighlight>[1], currentPrice: number | null = null) { return highlightsModule.applyPositionHighlight.call(this, row, trade, currentPrice); }
 
