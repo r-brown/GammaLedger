@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import urllib.request
 from datetime import UTC, datetime
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from gammaledger_mcp.database import (
     DatabaseError,
     GammaLedgerDB,
     _looks_like_database,
+    _SafeRedirectHandler,
     parse_timestamp,
 )
 
@@ -424,3 +427,22 @@ def test_find_trades_date_filters(full_db: Path) -> None:
     assert ids(closed_after="2026-03-01", closed_before="2026-03-31") == ["TRD-0004"]
     assert ids(closed_after="2026-10-15") == ["TRD-0002"]  # inclusive bound; open trades excluded
     assert ids(opened_after="2026-10-01", ticker="AAPL") == ["TRD-0002"]
+
+
+@pytest.mark.parametrize(
+    ("target", "sent_on"),
+    [
+        ("https://db.example.com/b", True),
+        ("http://db.example.com/b", False),  # the same host, but readable on the way
+        ("https://other.example.com/b", False),
+    ],
+)
+def test_redirect_keeps_the_token_only_on_the_same_secure_host(target: str, sent_on: bool) -> None:
+    request = urllib.request.Request(
+        "https://db.example.com/a", headers={"Authorization": "Bearer made-up"}
+    )
+    redirected = _SafeRedirectHandler().redirect_request(
+        request, None, 302, "Found", Message(), target
+    )
+    assert redirected is not None
+    assert redirected.has_header("Authorization") is sent_on

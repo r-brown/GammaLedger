@@ -6,8 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GammaLedger App: Free Options Trading Journal & Tracker</title>
     <!-- Security Headers (Content-Security-Policy is injected at build time — see injectCsp in vite.config.ts) -->
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="X-XSS-Protection" content="1; mode=block">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="description" content="Free options trading journal in your browser. Track rolls, assignments, Wheel and PMCC with leg-level P&L. No account; trades stay on your device.">
     <meta name="keywords" content="GammaLedger, options analytics, options trading journal, portfolio tracker, derivatives analytics, options strategy management">
@@ -813,7 +811,7 @@
                             <input type="search" id="settings-search" class="form-control" placeholder="Search settings…" aria-label="Search settings" autocomplete="off" spellcheck="false">
                         </div>
                         <div class="settings-rail__list" id="settings-rail" role="tablist" aria-orientation="vertical"></div>
-                        <p class="settings-rail__note">All settings stay in this browser. Keys and credentials are encrypted before they are stored.</p>
+                        <p class="settings-rail__note">All settings stay in this browser. Finnhub, Gemini and OpenRouter keys are encrypted, but the browser also keeps what unlocks them: anyone who can use or copy your browser profile can read them. Schwab credentials need your passphrase.</p>
                     </nav>
 
                     <div class="settings-content">
@@ -829,7 +827,7 @@
                                 <div class="settings-card__header">
                                     <div class="settings-card__heading">
                                         <h3>Charles Schwab</h3>
-                                        <p class="settings-card__subtitle">Current underlying, call, put and multi-leg spread prices. Credentials and tokens are encrypted in this browser.</p>
+                                        <p class="settings-card__subtitle">Current underlying, call, put and multi-leg spread prices. Credentials and tokens are encrypted with your passphrase.</p>
                                     </div>
                                     <span class="settings-badge" data-settings-badge hidden></span>
                                 </div>
@@ -885,7 +883,7 @@
                                 <div class="settings-card__header">
                                     <div class="settings-card__heading">
                                         <h3>Finnhub</h3>
-                                        <p class="settings-card__subtitle">Quotes, earnings dates, fundamentals and news. The key is encrypted before it is stored in this browser.</p>
+                                        <p class="settings-card__subtitle">Quotes, earnings dates, fundamentals and news. The key is stored in this browser.</p>
                                     </div>
                                     <span class="settings-badge" data-settings-badge hidden></span>
                                 </div>
@@ -923,7 +921,7 @@
                                 <div class="settings-card__header">
                                     <div class="settings-card__heading">
                                         <h3>AI provider</h3>
-                                        <p class="settings-card__subtitle">The service behind the AI Coach chat and screenshot import. Pick one, add its key, choose a model.</p>
+                                        <p class="settings-card__subtitle">The service behind the AI Coach chat and screenshot import. Pick one, add its key, choose a model. The key is stored in this browser, so set a spending limit at the provider if it offers one.</p>
                                     </div>
                                     <span class="settings-badge" data-settings-badge hidden></span>
                                 </div>

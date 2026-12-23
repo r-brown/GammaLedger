@@ -1,6 +1,7 @@
 // src/ui/charts/dashboard-charts.ts — Dashboard chart updates.
 // Uses the .call(this, …) delegation pattern.
 
+import { escapeHTML } from '@utils/dom'
 import { axisTextColor } from './chart-theme'
 import {
     disposeChartInstance,
@@ -328,7 +329,7 @@ function renderChartDataTable(id: string, headers: string[], rows: string[][]): 
     if (!holder) {
         return;
     }
-    const cell = (tag: 'th' | 'td', text: string) => `<${tag}>${text.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))}</${tag}>`;
+    const cell = (tag: 'th' | 'td', text: string) => `<${tag}>${escapeHTML(text)}</${tag}>`;
     holder.innerHTML = `<summary>View as table</summary><table><thead><tr>${headers.map(h => cell('th', h)).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => cell('td', c)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
@@ -592,7 +593,8 @@ export function updateWinRateByStrategyChart(this: DashboardChartsContext): void
                 }
                 const item = params as { name?: string; value?: unknown };
                 const percent = this.formatPercent(item.value, '0%', { decimals: 2 });
-                return `${item.name}: ${percent}${DRILL_HINT}`;
+                // The strategy name comes from the user's file, and a tooltip is inserted as HTML.
+                return `${escapeHTML(item.name)}: ${percent}${DRILL_HINT}`;
             }
         },
         series: [{

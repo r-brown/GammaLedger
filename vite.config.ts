@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import checker from 'vite-plugin-checker'
 import { copyFileSync, readFileSync, writeFileSync, rmSync, existsSync, rmdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
@@ -71,12 +72,14 @@ function localReleaseBundle(): import('vite').Plugin {
       const distDir = resolve(import.meta.dirname, outDir)
       const htmlPath = resolve(distDir, 'index.html')
       let html = readFileSync(htmlPath, 'utf-8')
+      const scriptHashes: string[] = []
 
       for (const [filename, { content, type }] of capturedAssets) {
         const fullPath = `${base}${filename}` // e.g. ./assets/index-X.js
 
         if (type === 'js') {
           const safeContent = content.replace(/<\/script/gi, '<\\/script')
+          scriptHashes.push(`'sha256-${createHash('sha256').update(safeContent).digest('base64')}'`)
           // Regex tolerates any attribute order around src=
           const re = new RegExp(
             `<script[^>]*\\ssrc="${escapeRegExp(fullPath)}"[^>]*>\\s*</script>`,
@@ -109,7 +112,7 @@ function localReleaseBundle(): import('vite').Plugin {
       const assetsDir = resolve(distDir, 'assets')
       try { rmdirSync(assetsDir) } catch { /* not empty or doesn't exist — leave it */ }
 
-      writeFileSync(htmlPath, html)
+      writeFileSync(htmlPath, withCsp(html, scriptHashes.join(' ')))
     },
 
     // Step 3 – copy the (now fully self-contained) index.html to 404.html.
@@ -120,25 +123,29 @@ function localReleaseBundle(): import('vite').Plugin {
   }
 }
 
-// Content-Security-Policy, injected at build time only:
-//  - dev stays CSP-free (Vite HMR needs inline preamble + ws: connections);
-//  - the single-file release build (base './') inlines all JS/CSS into the
-//    HTML via localReleaseBundle, which script-src 'self' would block, so it
-//    is skipped there too.
+// Content-Security-Policy, injected at build time only: dev stays CSP-free
+// (Vite HMR needs inline preamble + ws: connections). The single-file release
+// build (base './') names its inlined scripts by hash in localReleaseBundle.
 // style-src needs 'unsafe-inline' (ECharts/AG Grid inline style attributes).
 // Inter is self-hosted, so fonts need no third-party origin.
 // frame-ancestors is omitted — it has no effect in a <meta> policy.
-const CSP_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:", // data: — AG Grid ships its icon font as a data: URI
-  "img-src 'self' data: https://*.finnhub.io", // company logos (Finnhub profile2 `logo`)
-  "connect-src 'self' https://finnhub.io https://api.schwabapi.com https://generativelanguage.googleapis.com https://openrouter.ai",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'"
-].join('; ')
+const withCsp = (html: string, scriptSrc: string): string => {
+  const policy = [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:", // data: — AG Grid ships its icon font as a data: URI
+    "img-src 'self' data: https://*.finnhub.io", // company logos (Finnhub profile2 `logo`)
+    "connect-src 'self' https://finnhub.io https://api.schwabapi.com https://generativelanguage.googleapis.com https://openrouter.ai",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'"
+  ].join('; ')
+  return html.replace(
+    '<meta charset="UTF-8">',
+    `<meta charset="UTF-8">\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`
+  )
+}
 
 function injectCsp(): import('vite').Plugin {
   let base = '/app/'
@@ -150,10 +157,7 @@ function injectCsp(): import('vite').Plugin {
     },
     transformIndexHtml(html) {
       if (base === './' || base === '') return html
-      return html.replace(
-        '<meta charset="UTF-8">',
-        `<meta charset="UTF-8">\n    <meta http-equiv="Content-Security-Policy" content="${CSP_POLICY}">`
-      )
+      return withCsp(html, "'self'")
     },
   }
 }

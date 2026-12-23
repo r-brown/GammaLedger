@@ -77,7 +77,7 @@ export function initializeFinnhubControls(this: FinnhubSettingsContext) {
 
         const encrypted = await this.encryptAndStoreFinnhubApiKey(cryptoApi);
         if (encrypted) {
-            this.updateFinnhubStatus('Finnhub API key saved securely.', 'success', 5000);
+            this.updateFinnhubStatus('Finnhub API key saved in this browser.', 'success', 5000);
         } else {
             this.saveFinnhubConfigToStorage();
             this.updateFinnhubStatus('Finnhub API key saved (unencrypted fallback).', 'neutral', 6000);
@@ -320,6 +320,11 @@ export async function loadFinnhubConfigFromStorage(this: FinnhubSettingsContext)
 
         if (typeof parsed.apiKey === 'string') {
             this.finnhub.apiKey = parsed.apiKey;
+            // Stored readable when encryption was not possible. Encrypt it now if it is.
+            const cryptoApi = this.getCrypto();
+            if (cryptoApi?.subtle) {
+                await this.encryptAndStoreFinnhubApiKey(cryptoApi);
+            }
         }
     } catch (error) {
         console.warn('Failed to load Finnhub configuration:', error);

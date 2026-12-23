@@ -6,6 +6,7 @@
  *   node scripts/verify-app-artifact.mjs --mode=pages   (build with --base /app/)
  */
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -87,6 +88,16 @@ function verifyLocal() {
     pass('index.html contains inline <script> content')
   } else {
     fail('index.html does not appear to contain any inline script content')
+  }
+
+  // The page may run its own inlined scripts and no others.
+  const policy = html.match(/<meta[^>]+http-equiv="Content-Security-Policy"[^>]+content="([^"]+)"/i)?.[1] || ''
+  const scriptSrc = policy.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || ''
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi)].filter(([, attrs, code]) => !/ld\+json/.test(attrs) && code.trim())
+  if (scripts.length && scripts.every(([, , code]) => scriptSrc.includes(`'sha256-${createHash('sha256').update(code).digest('base64')}'`)) && !scriptSrc.includes('unsafe')) {
+    pass('CSP allows the inlined scripts by hash and nothing else')
+  } else {
+    fail('CSP is missing, or does not list the hash of every inlined script')
   }
 
   // index.html and 404.html must be identical for local builds

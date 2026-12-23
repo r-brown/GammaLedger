@@ -90,7 +90,7 @@ Keep a list of tickers you're watching. Rate them, write a thesis, set a watch p
 - **Quick reviews:** Portfolio health, Risk check, Strategy ideas and a Watchlist scan that ranks your whole list in a table.
 - **Answers you can check.** Numbers in the canned reviews are matched against your real data ("Numbers checked: 14/14"). Replies can include tables and charts.
 - **AI verdict:** each position gets a calibrated Favorable / Neutral / Unfavorable call next to its scores.
-- **Your choice of model.** Google Gemini, or hundreds of models (Claude, GPT, Gemini and more) through one OpenRouter key. Replies stream in, and each one shows its token count and cost. Keys are encrypted in the browser, and an option to avoid providers that train on your data is on by default.
+- **Your choice of model.** Google Gemini, or hundreds of models (Claude, GPT, Gemini and more) through one OpenRouter key. Replies stream in, and each one shows its token count and cost. Keys stay in your browser: they are encrypted, but anyone who can use or copy your browser profile can read them, so set a spending limit at the provider. An option to avoid providers that train on your data is on by default.
 - **MCP server.** Prefer your own AI client? The [GammaLedger MCP server](mcp/README.md) gives Claude Desktop and other MCP clients read-only, local access to your saved database.
 
 ### 📥 Import, export and storage

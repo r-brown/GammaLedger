@@ -470,12 +470,13 @@ export function exportToCSV(this: PersistContext): void {
             return '';
         }
 
-        const text = String(value);
-        if (text === '') {
-            return '';
+        let text = String(value);
+        // A spreadsheet runs text that starts like a formula. The apostrophe makes it plain text; amounts stay numbers.
+        if (/^[=+\-@\t\r\n]/.test(text) && !/^[+-]\$?[\d,]*\.?\d+%?$/.test(text)) {
+            text = `'${text}`;
         }
 
-        if (/[",\n]/.test(text)) {
+        if (/[",\r\n]/.test(text)) {
             return `"${text.replace(/"/g, '""')}"`;
         }
 
