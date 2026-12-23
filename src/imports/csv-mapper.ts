@@ -72,6 +72,14 @@ function guessColumn(headers: string[], { hints, not }: FieldSpec): number {
     return -1
 }
 
+/** The column that holds only Put and Call (or P and C), whatever its name. */
+function findOptionTypeColumn(headers: string[], rows: string[][]): number {
+    return headers.findIndex((_, column) => {
+        const values = rows.map(row => (row[column] ?? '').trim()).filter(Boolean)
+        return values.length > 0 && values.every(value => /^(puts?|calls?|p|c)$/i.test(value))
+    })
+}
+
 export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context: ImportContext = {}) {
     const lines = (raw || '').split(/\r?\n/)
     const headerIndex = lines.findIndex((l) => l.trim())
@@ -152,7 +160,8 @@ export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context
             opt.textContent = h
             select.appendChild(opt)
         })
-        const guess = guessColumn(headers, field)
+        let guess = guessColumn(headers, field)
+        if (guess === -1 && field.key === 'optionType') guess = findOptionTypeColumn(headers, dataRows)
         if (guess !== -1) select.value = String(guess)
         fieldSelects.set(field.key, select)
         wrap.appendChild(select)
@@ -231,7 +240,8 @@ export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context
 
         const { transactions, unreadable } = buildMappedTransactions.call(this, dataRows, mapping, actionMap)
         if (!transactions.length) {
-            this.showNotification('No importable rows after mapping — check the Action value assignments.', 'error')
+            const check = unreadable ? 'Action values and the columns for date, quantity, option type, strike and expiration' : 'Action value assignments'
+            this.showNotification(`No importable rows after mapping — check the ${check}.`, 'error')
             return
         }
         dialog.close()
@@ -280,8 +290,8 @@ function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mappi
         const strike = this.parseRobinhoodNumber(cell(row, 'strike'))
         const expirationIso = this.normalizeRobinhoodDate(cell(row, 'expiration'))
         const isOption = Boolean(optionType && strike && expirationIso)
-        // An option without its strike or expiration must not become shares.
-        if (optionType && !isOption) {
+        // An option with a part of its contract missing must not become shares.
+        if (!isOption && (optionType || (strike && expirationIso))) {
             unreadable += 1
             return
         }

@@ -32,6 +32,16 @@ describe('the first guess', () => {
         expect(['Trade date', 'Action', 'Symbol', 'Quantity', 'Price', 'Amount', 'Fees', 'Strike', 'Expiration'].map(chosen)).toEqual(['Trade Date', 'Side', 'Ticker', 'Qty', 'Price', 'Net Amount', 'Commission', 'Strike Price', 'Expiration Date'])
     })
 
+    it('finds the option type by what the column holds', () => {
+        open(HEADER, '2026-11-02,2027-02-19,50,Put,Sell to Open,XYZ,1,2.00,,', '2026-11-02,,,,Buy to Open,ABC,10,20,,', '2026-11-02,2027-02-19,50,c,Sell to Open,XYZ,1,2.00,,')
+        expect(chosen('Option type')).toBe('Type')
+    })
+
+    it.each([['Limit', 'Market'], ['', '']])('does not take another column for the option type (%j, %j)', (one, two) => {
+        open(HEADER, `2026-11-02,,,${one},Buy,XYZ,1,2.00,,`, `2026-11-02,,,${two},Buy,XYZ,1,2.00,,`)
+        expect(chosen('Option type')).toBe('— not present —')
+    })
+
     it('knows the usual words for orders and leaves the others to the user', () => {
         const words = ['Sold to Open', 'BTO', 'Bought to close', 'STC', 'Buy', 'SOLD', 'Dividend']
         open('Date,Action,Symbol,Quantity,Price', ...words.map(word => `2026-11-02,${word},XYZ,1,1`))
@@ -71,6 +81,14 @@ describe('importing', () => {
         press('Import')
         expect(app.trades).toHaveLength(1)
         expect(app.importLog.map((entry: { message: string }) => entry.message)).toContain('CSV import: 3 rows were left out because the date, ticker, quantity or option contract is missing or unreadable.')
+    })
+
+    it('does not make shares of a row with a strike and an expiration', () => {
+        const app = open(HEADER, '2026-11-02,2027-02-19,50,Put,Sell to Open,XYZ,1,2.00,,')
+        pick('Option type', '— not present —')
+        press('Import')
+        expect(app.trades).toEqual([])
+        expect(app.notices).toEqual(['error: No importable rows after mapping — check the Action values and the columns for date, quantity, option type, strike and expiration.'])
     })
 
     it('reads values of several lines', () => {
