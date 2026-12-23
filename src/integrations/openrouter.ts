@@ -125,7 +125,7 @@ async function saveApiKey(this: OpenRouterSettingsContext, value: string): Promi
         try {
             const aesKey = await ensureEncryptionKey.call(this, cryptoApi)
             writeConfig(this.openRouter, { payload: await encryptString(key, cryptoApi, aesKey) })
-            this.updateOpenRouterStatus('OpenRouter API key saved securely.', 'success', 5000)
+            this.updateOpenRouterStatus('OpenRouter API key saved in this browser.', 'success', 5000)
         } catch (error) {
             console.warn('Failed to encrypt OpenRouter API key:', error)
             writeConfig(this.openRouter, { apiKey: key })

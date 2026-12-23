@@ -77,7 +77,7 @@ export function initializeFinnhubControls(this: FinnhubSettingsContext) {
 
         const encrypted = await this.encryptAndStoreFinnhubApiKey(cryptoApi);
         if (encrypted) {
-            this.updateFinnhubStatus('Finnhub API key saved securely.', 'success', 5000);
+            this.updateFinnhubStatus('Finnhub API key saved in this browser.', 'success', 5000);
         } else {
             this.saveFinnhubConfigToStorage();
             this.updateFinnhubStatus('Finnhub API key saved (unencrypted fallback).', 'neutral', 6000);

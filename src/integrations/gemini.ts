@@ -141,7 +141,7 @@ export function initializeGeminiControls(this: GeminiSettingsContext) {
 
         const encrypted = await this.encryptAndStoreGeminiApiKey(cryptoApi);
         if (encrypted) {
-            this.updateGeminiStatus('Gemini API key saved securely.', 'success', 5000);
+            this.updateGeminiStatus('Gemini API key saved in this browser.', 'success', 5000);
         } else {
             this.saveGeminiConfigToStorage({ includeApiKey: true });
             this.updateGeminiStatus('Gemini API key saved (unencrypted fallback).', 'neutral', 6000);
@@ -447,7 +447,7 @@ export async function loadGeminiConfigFromStorage(this: GeminiSettingsContext) {
         readableCopy = Boolean(loadedApiKey && (parsed.fallback || parsed.apiKey));
         if (loadedApiKey && pendingStatus) {
             pendingStatus = {
-                message: 'Gemini API key loaded from local backup. Save it again to refresh secure storage when possible.',
+                message: 'Gemini API key loaded from local backup. Save it again to store it encrypted.',
                 variant: 'neutral',
                 autoClearMs: 9000
             };
