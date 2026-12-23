@@ -59,11 +59,29 @@ function rowKeyboardActivation<TData>(options: GridOptions<TData>): GridOptions<
   };
 }
 
+/**
+ * A grid created in a hidden tab measures its scrollbar as 0 px high and keeps it that way, so
+ * the columns that do not fit look missing. Once it has a width, it is told to size it again.
+ */
+function scrollbarSizing<TData>(gridRoot: HTMLElement, options: GridOptions<TData>): GridOptions<TData>['onGridSizeChanged'] {
+  let pending = gridRoot.clientWidth === 0;
+  return event => {
+    if (pending && event.clientWidth > 0) {
+      pending = false;
+      // Changing this option is the public way to make the grid lay out its scrollbar again.
+      event.api.setGridOption('suppressHorizontalScroll', true);
+      event.api.setGridOption('suppressHorizontalScroll', false);
+    }
+    options.onGridSizeChanged?.(event);
+  };
+}
+
 function createGrid<TData>(gridRoot: HTMLElement, options: GridOptions<TData>): GridApi<TData> {
   return createAgGrid(gridRoot, {
     theme: 'legacy',
     ...options,
-    onCellKeyDown: rowKeyboardActivation(options)
+    onCellKeyDown: rowKeyboardActivation(options),
+    onGridSizeChanged: scrollbarSizing(gridRoot, options)
   });
 }
 

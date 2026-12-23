@@ -49,3 +49,16 @@ test.describe('in a narrow window', () => {
         await expect(cells(page, 'currentPrice')).toContainText(['$53.20', '$53.20', '$53.20'])
     })
 })
+
+test.describe('when not all columns fit', () => {
+    test.use({ viewport: { width: 1200, height: 900 } })
+
+    test('the tracker has a scrollbar that reaches the last column', async ({ page }) => {
+        await openWithQuotes(page)
+        await page.getByRole('tab', { name: 'Wheel / PMCC Tracker' }).click()
+        const bar = page.locator('#assigned-positions-table .ag-body-horizontal-scroll-viewport')
+        await expect.poll(() => bar.evaluate(element => element.clientHeight)).toBeGreaterThan(0)
+        await bar.evaluate(element => { element.scrollLeft = 5000 })
+        await expect(page.locator('#assigned-positions-table .ag-header-cell[col-id="notes"]')).toBeInViewport()
+    })
+})
