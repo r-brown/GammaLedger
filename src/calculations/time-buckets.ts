@@ -114,7 +114,7 @@ export function rollUpNestedBuckets(
  *  Weekends are omitted at day granularity — options do not settle on weekends.
  *
  *  Callers must pass concrete dates. `getCumulativePLRangeWindow` returns
- *  { start: null, end: null } for the ALL range (src/ui/share-card.ts:139-141);
+ *  { start: null, end: null } for the ALL range (src/ui/profit-ranges.ts);
  *  substitute the data extent before calling. */
 export function enumerateBuckets(
     start: Date,

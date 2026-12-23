@@ -1,0 +1,506 @@
+/* Tables and the trades list. */
+
+/* Table Styles */
+.table-container {
+  overflow-x: auto;
+  border-radius: var(--radius-base);
+  border: 1px solid var(--color-border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: var(--color-surface);
+}
+
+th,
+td {
+  padding: var(--space-12) var(--space-16);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.stackable-table td {
+  white-space: normal;
+}
+
+.form-help-text {
+  display: block;
+  margin-top: var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.ticker-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-4);
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-full);
+  background-color: rgba(var(--color-teal-500-rgb), 0.16);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+  border: none;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ticker-pill:hover,
+.ticker-pill:focus-visible {
+  background-color: rgba(var(--color-teal-500-rgb), 0.24);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.ticker-pill:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.ticker-pill:active {
+  transform: translateY(0);
+}
+
+.cell-metric__label {
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-4);
+}
+
+.cell-metric__subtext {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+#trades-table th,
+#trades-table td {
+  vertical-align: middle;
+}
+
+#trades-table td.actions-cell {
+  width: 170px;
+  min-width: 170px;
+  text-align: center;
+  padding-top: var(--space-16);
+}
+
+#trades-table td.actions-cell {
+  justify-content: center;
+}
+
+.trades-grid-container {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.trades-grid-toolbar {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 36px;
+}
+
+.trades-grid-toolbar.is-hidden {
+  display: none;
+}
+
+.trades-grid-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+/* The legacy theme does not define this variable, which AG Grid 37 reads. */
+.ag-theme-quartz {
+  --ag-auto-height-max-body-height: none;
+}
+
+.trades-grid {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  --ag-font-family: var(--font-family-base);
+  --ag-font-size: var(--font-size-sm);
+  --ag-background-color: var(--color-surface);
+  --ag-foreground-color: var(--color-text);
+  --ag-header-background-color: var(--color-bg-1);
+  --ag-header-foreground-color: var(--color-text);
+  --ag-border-color: var(--color-card-border);
+  --ag-row-hover-color: rgba(var(--color-teal-500-rgb), 0.08);
+  --ag-selected-row-background-color: rgba(var(--color-teal-500-rgb), 0.12);
+  --ag-odd-row-background-color: transparent;
+  --ag-wrapper-border-radius: var(--radius-base);
+  --ag-cell-horizontal-padding: 10px;
+}
+
+.trades-grid .ag-root-wrapper {
+  border-color: var(--color-card-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.trades-grid .ag-header-cell-label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.trades-grid .ag-row {
+  cursor: pointer;
+}
+
+.trades-grid .ag-cell {
+  display: flex;
+  align-items: center;
+}
+
+.trades-grid .trade-select-cell {
+  justify-content: center;
+}
+
+.trades-grid .trade-merge-checkbox {
+  margin: 0;
+}
+
+.trades-grid__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.trades-grid__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+.trades-grid__actions .action-btn {
+  white-space: nowrap;
+}
+
+.dashboard-grid-container {
+  display: block;
+}
+
+.dashboard-ag-grid {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  --ag-font-family: var(--font-family-base);
+  --ag-font-size: var(--font-size-sm);
+  --ag-background-color: var(--color-surface);
+  --ag-foreground-color: var(--color-text);
+  --ag-header-background-color: var(--color-bg-1);
+  --ag-header-foreground-color: var(--color-text);
+  --ag-border-color: var(--color-card-border);
+  --ag-row-hover-color: rgba(var(--color-teal-500-rgb), 0.08);
+  --ag-wrapper-border-radius: var(--radius-base);
+  --ag-cell-horizontal-padding: 10px;
+}
+
+.dashboard-ag-grid--assigned {
+  height: auto;
+}
+
+.dashboard-ag-grid .ag-root-wrapper {
+  border-color: var(--color-card-border);
+}
+
+.dashboard-ag-grid .ag-cell {
+  display: flex;
+  align-items: center;
+}
+
+.dashboard-ag-grid .notes-cell,
+.dashboard-ag-grid .notes-col {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credit-playbook-grid {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  --ag-font-family: var(--font-family-base);
+  --ag-font-size: var(--font-size-sm);
+  --ag-background-color: var(--color-surface);
+  --ag-foreground-color: var(--color-text);
+  --ag-header-background-color: var(--color-bg-1);
+  --ag-header-foreground-color: var(--color-text);
+  --ag-border-color: var(--color-card-border);
+  --ag-row-hover-color: rgba(var(--color-teal-500-rgb), 0.08);
+  --ag-wrapper-border-radius: 0;
+  --ag-cell-horizontal-padding: 10px;
+}
+
+.credit-playbook-grid .ag-root-wrapper {
+  border: none;
+}
+
+.credit-playbook-grid .ag-cell {
+  display: flex;
+  align-items: center;
+}
+
+th {
+  background-color: var(--color-bg-1);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  font-size: var(--font-size-sm);
+}
+
+.sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.sortable:hover {
+  background-color: var(--color-bg-2);
+}
+
+.sortable::after {
+  content: '↕';
+  position: absolute;
+  right: var(--space-8);
+  opacity: 0.5;
+  font-size: var(--font-size-sm);
+}
+
+.sortable.asc::after {
+  content: '↑';
+  opacity: 1;
+}
+
+.sortable.desc::after {
+  content: '↓';
+  opacity: 1;
+}
+
+tr:hover {
+  background-color: var(--color-bg-1);
+}
+
+/* Trades List Specific */
+.trades-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-bottom: var(--space-20);
+}
+
+.trades-header__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+}
+
+.trades-filters-toggle {
+  display: none;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.trades-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  flex: 1;
+}
+
+.trades-filters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-12);
+}
+
+.trades-filters-grid--compact {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.trades-filters-grid .form-control,
+.trades-filters-search .form-control {
+  width: 100%;
+}
+
+.trades-filters-grid .form-control[multiple] {
+  min-height: 8.75rem;
+  padding: var(--space-8);
+}
+
+.trades-filters-hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin-top: calc(-1 * var(--space-6));
+}
+
+.trades-filters-search {
+  display: flex;
+}
+
+.trades-actions {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.trades-actions .btn {
+  white-space: nowrap;
+}
+
+.trades-merge-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-16);
+  margin-bottom: var(--space-20);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  box-shadow: var(--shadow-xs);
+}
+
+.trades-merge-panel.is-collapsed {
+  display: none;
+}
+
+.trades-merge-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+}
+
+.trades-merge-panel__title {
+  margin: 0 0 var(--space-4) 0;
+  font-size: var(--font-size-xl);
+}
+
+.trades-merge-panel__summary {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.trades-merge-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-12);
+}
+
+.trades-merge-groups__empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.trades-merge-group {
+  border: 1px dashed var(--color-card-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-12);
+  background: rgba(var(--color-slate-500-rgb), 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.trades-merge-group__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.trades-merge-group__ticker {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-lg);
+}
+
+.trades-merge-group__count {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.trades-merge-group__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.trades-merge-group__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.trade-select-header {
+  width: 40px;
+  text-align: center;
+}
+
+.trade-merge-checkbox {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.trade-merge-checkbox:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+.trade-select-cell {
+  text-align: center;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* Link-style buttons */
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  color: var(--color-primary-hover);
+}
+
+.link-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  margin: 0 calc(var(--space-2) * -1);
+}
+
+.link-button--inline {
+  font-size: var(--font-size-sm);
+}

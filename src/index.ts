@@ -14,7 +14,6 @@ declare global {
         showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>
     }
 }
-import { watchThemeChanges } from './ui/charts/chart-theme'
 import {
     APP_CONFIG,
     DEFAULT_GEMINI_MODEL,
@@ -22,7 +21,6 @@ import {
     DEFAULT_FINNHUB_RATE_LIMIT,
     DEFAULT_OPENROUTER_MODEL
 } from './core/config.js';
-import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js';
 import * as dates from './utils/dates.js';
 import * as dom from './utils/dom.js';
 import * as fmt from './utils/formatting.js';
@@ -35,15 +33,25 @@ import { getActiveLLMProvider as resolveActiveLLMProvider } from './integrations
 import type { LLMProvider, LLMProviderId } from './integrations/llm/types.js';
 import type { AIStatusVariant, FinnhubState, GeminiState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
 import * as legsModule from './trades/legs.js';
+import * as legSummaryModule from './trades/leg-summary.js';
+import * as lifecycleModule from './trades/lifecycle.js';
+import * as enrichModule from './trades/enrich.js';
 import * as pnlModule from './calculations/pnl.js';
 import * as legRealizationModule from './calculations/leg-realization.js';
 import * as positionsModule from './trades/positions.js';
 import * as wheelModule from './trades/wheel.js';
 import * as statsModule from './calculations/stats.js';
+import * as assignmentStatsModule from './calculations/assignment-stats.js';
 import * as monteCarloModule from './calculations/monte-carlo.js';
 import * as riskModule from './trades/risk.js';
 import * as spreadsModule from './trades/spreads.js';
-import * as finnhubModule from './integrations/finnhub.js';
+import * as finnhubRequestsModule from './integrations/finnhub/requests.js';
+import * as finnhubSettingsModule from './integrations/finnhub/settings.js';
+import * as pricesModule from './integrations/finnhub/prices.js';
+import * as priceRefreshModule from './integrations/finnhub/price-refresh.js';
+import * as priceCellModule from './integrations/finnhub/price-cell.js';
+import * as marketStatusModule from './integrations/finnhub/market-status.js';
+import * as companyDataModule from './integrations/finnhub/company-data.js';
 import * as schwabModule from './integrations/schwab.js';
 import * as geminiIntegrationModule from './integrations/gemini.js';
 import * as aiProviderModule from './integrations/ai-provider.js';
@@ -62,9 +70,15 @@ import * as importLogModule from './imports/log.js';
 import * as importMergeModule from './imports/merge.js';
 import * as importPositionKeysModule from './imports/position-keys.js';
 import * as importRobinhoodModule from './imports/robinhood.js';
+import * as csvOrdersModule from './imports/csv-orders.js';
 import * as importSchwabModule from './imports/schwab.js';
 import * as csvMapperModule from './imports/csv-mapper.js';
 import * as importOfxModule from './imports/ofx.js';
+import * as ofxOrdersModule from './imports/ofx-orders.js';
+import * as startupModule from './startup.js';
+import * as bindEventsModule from './ui/bind-events.js';
+import * as tickerPLToggleModule from './ui/dashboard/ticker-pl-toggle.js';
+import { CREDIT_PLAYBOOK_STRATEGIES } from './ui/credit-playbook/strategies.js';
 import * as notificationsModule from './ui/notifications.js';
 import * as sidebarModule from './ui/sidebar.js';
 import * as disclaimerModule from './ui/modals/disclaimer.js';
@@ -90,7 +104,8 @@ import type { AssignedGridRow } from './ui/tables/assigned-positions.js';
 import type { WatchlistRow } from './ui/watchlist.js';
 import type { ShareCardElements } from './ui/share-card.js';
 import type { SidebarState } from './ui/sidebar.js';
-import type { AIDraftImportState, ChatMessage } from './ai/chat.js';
+import type { AIDraftImportState } from './ai/screenshot-import.js';
+import type { ChatMessage } from './ai/chat.js';
 import type { EnrichedTrade } from '@types-gl/trade';
 import type { ToastVariant } from '@types-gl/common';
 import type { LegSummary } from '@types-gl/leg-summary';
@@ -98,9 +113,13 @@ import type { Stats, TickerPLRow, TickerPLStats } from '@types-gl/stats';
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook';
 import type { ImportContext, ImportLogEntry, ImportSummary, ImportSummaryDetails, ImportTransaction } from '@types-gl/imports';
 import * as creditPlaybookDataModule from './ui/credit-playbook/data.js';
-import * as creditPlaybookRenderModule from './ui/credit-playbook/render.js';
+import * as creditPlaybookEntriesModule from './ui/credit-playbook/entries.js';
+import * as creditPlaybookMetricsModule from './ui/credit-playbook/metrics.js';
+import * as creditPlaybookTableModule from './ui/credit-playbook/table.js';
 import * as shareCardModule from './ui/share-card.js';
+import * as profitRangesModule from './ui/profit-ranges.js';
 import * as aiChatModule from './ai/chat.js';
+import * as screenshotImportModule from './ai/screenshot-import.js';
 import * as dashboardModule from './ui/dashboard.js';
 import * as persistModule from './database/persist.js';
 import * as legFormModule from './trades/leg-form.js';
@@ -117,7 +136,6 @@ import * as shortcutsModule from './ui/shortcuts.js';
 import * as themeModule from './ui/theme.js';
 import type { ThemePreference } from './ui/theme.js';
 import * as commandPaletteModule from './ui/command-palette.js';
-import { initDashboardTabs } from './ui/dashboard/tabs.js';
 import * as watchlistModule from './ui/watchlist.js';
 import * as askCoachModule from './ai/ask-coach.js';
 import * as marketResearchModule from './ai/market-research.js';
@@ -426,73 +444,7 @@ class GammaLedger {
         this.creditPlaybookEntries = [];
         this.creditPlaybookNeedsRefresh = true;
         this.creditPlaybookInitialized = false;
-        this.creditPlaybookStrategyOptions = [
-            'Bear Call Ladder',
-            'Bear Call Spread',
-            'Bear Put Ladder',
-            'Bear Put Spread',
-            'Box Spread',
-            'Bull Call Ladder',
-            'Bull Call Spread',
-            'Bull Put Ladder',
-            'Bull Put Spread',
-            'Calendar Call Spread',
-            'Calendar Put Spread',
-            'Calendar Straddle',
-            'Calendar Strangle',
-            'Call Broken Wing',
-            'Call Ratio Backspread',
-            'Call Ratio Spread',
-            'Cash-Secured Put',
-            'Collar',
-            'Covered Call',
-            'Covered Put',
-            'Covered Short Straddle',
-            'Covered Short Strangle',
-            'Diagonal Call Spread',
-            'Diagonal Put Spread',
-            'Double Diagonal',
-            'Guts',
-            'Inverse Call Broken Wing',
-            'Inverse Iron Butterfly',
-            'Inverse Iron Condor',
-            'Inverse Put Broken Wing',
-            'Iron Albatross',
-            'Iron Butterfly',
-            'Iron Condor',
-            'Jade Lizard',
-            'Long Call',
-            'Long Call Butterfly',
-            'Long Call Condor',
-            'Long Put',
-            'Long Put Butterfly',
-            'Long Put Condor',
-            'Long Straddle',
-            'Long Strangle',
-            "Poor Man's Covered Call",
-            'Protective Put',
-            'Put Broken Wing',
-            'Put Ratio Backspread',
-            'Put Ratio Spread',
-            'Reverse Jade Lizard',
-            'Short Call',
-            'Short Call Butterfly',
-            'Short Call Condor',
-            'Short Guts',
-            'Short Put',
-            'Short Put Butterfly',
-            'Short Put Condor',
-            'Short Straddle',
-            'Short Strangle',
-            'Straddle',
-            'Strangle',
-            'Strap',
-            'Strip',
-            'Synthetic Long Stock',
-            'Synthetic Short Stock',
-            'Synthetic Put',
-            'Wheel'
-        ];
+        this.creditPlaybookStrategyOptions = [...CREDIT_PLAYBOOK_STRATEGIES];
 
         this.assignedPositionsStatusFilter = 'open';
 
@@ -621,112 +573,7 @@ class GammaLedger {
         }
     }
 
-    async init() {
-        try {
-            this.initializeThemeControls();
-            watchThemeChanges(() => this.updateAllCharts());
-            this.loadStartupBehaviorFromStorage();
-            await this.loadSchwabConfigFromStorage();
-            if (this.startupBehavior === 'manual') {
-                this.currentFileHandle = null;
-                this.currentFileLastModified = null;
-                this.currentFileName = 'Unsaved Database';
-                this.hasUnsavedChanges = false;
-                this.updateUnsavedIndicator();
-            }
-            // True whenever a database is stored, even an empty or unreadable one.
-            const hadStoredDatabase = this.startupBehavior !== 'manual' && await this.loadFromStorage();
-            await this.loadFinnhubConfigFromStorage();
-            // Saved Finnhub research (metrics, signals, earnings) and the last scan's verdicts.
-            this.hydrateMarketResearch();
-            this.loadWatchlistScanHistory();
-            await this.loadGeminiConfigFromStorage();
-            await this.loadOpenRouterConfigFromStorage();
-            this.loadActiveAIProvider();
-            this.loadAccountSizeFromStorage();
-            if (this.startupBehavior === 'manual') {
-                this.updateFileNameDisplay();
-            } else if (!hadStoredDatabase) {
-                // First run only: the sample would overwrite a stored (even empty "New Database") copy.
-                await this.loadDefaultDatabase();
-            } else {
-                this.updateFileNameDisplay();
-                this.updateDashboard();
-            }
-            this.bindEvents();
-            this.initializeGeminiControls();
-            this.initializeOpenRouterControls();
-            this.initializeJevControls();
-            this.initializeAIProviderControls();
-            this.initializeAccountSizeControls();
-            this.initializeAIChat();
-            this.initializeFinnhubControls();
-            this.initializeSchwabControls();
-            this.initMarketStatus();
-            // Fetch earnings calendar once — covers all open position expiration windows
-            if (this.finnhub?.apiKey && Array.isArray(this.trades) && this.trades.length > 0) {
-                const openTrades = this.trades.filter(t =>
-                    t.status === 'Open' || t.status === 'Rolling'
-                );
-                const tickers = [
-                    ...new Set(
-                        openTrades
-                            .map(t => String(t.ticker || ''))
-                            .filter(Boolean)
-                    )
-                ] as string[];
-                const maxExpiration = openTrades
-                    .map(t => String(t.expirationDate || ''))
-                    .filter(Boolean)
-                    .sort()
-                    .slice(-1)[0];
-                if (tickers.length && maxExpiration) {
-                    this.fetchEarningsCalendar(tickers, maxExpiration).then(() => {
-                        // Refresh the active positions table after earnings data is available
-                        // so that earnings badges appear on the DTE cells.
-                        this.updateActivePositionsTable();
-                    }).catch(() => { /* ignore fetch errors — table already rendered without badges */ });
-                }
-            }
-            this.initializeFinnhubRateLimitControls();
-            this.initializeDefaultFeeControls();
-            this.initializeExternalAnalyticsControls();
-            this.initializeStartupBehaviorControls();
-            this.initializeSettingsPage();
-            this.initializeAnnouncementBanner();
-            this.setupSampleDataBannerActions();
-            this.initializeDisclaimerBanner();
-            this.initializeAICoachConsent();
-            this.initializeSidebarToggle();
-            this.initializeShareCard();
-            this.updateFileNameDisplay();
-            this.checkBrowserCompatibility();
-
-            // Wait for DOM to be ready before updating dashboard
-            setTimeout(() => {
-                this.updateDashboard();
-                this.showView('dashboard');
-            }, 100);
-        } catch (error) {
-            console.error('Failed to initialize application:', error);
-            // Show user-friendly error message
-            const notice = document.getElementById('compatibility-notice');
-            if (notice) {
-                const content = notice.querySelector('.notice-content');
-                if (content) {
-                    // Use DOM methods instead of innerHTML
-                    content.textContent = '';
-                    const heading = document.createElement('h4');
-                    heading.textContent = '⚠️ Initialization Error';
-                    const paragraph = document.createElement('p');
-                    paragraph.textContent = 'Failed to load the application. Please refresh the page or contact support if the issue persists.';
-                    content.appendChild(heading);
-                    content.appendChild(paragraph);
-                }
-                notice.classList.remove('hidden');
-            }
-        }
-    }
+    init() { return startupModule.init.call(this); }
 
     computeAutoRefreshInterval() {
         // Refresh interval derived directly from user's rate limit setting
@@ -735,42 +582,9 @@ class GammaLedger {
         return Math.ceil(60_000 / Math.max(limit, 1));
     }
 
-    checkBrowserCompatibility() {
-        if (!this.supportsFileSystemAccess) {
-            const notice = document.getElementById('compatibility-notice');
-            if (notice) {
-                notice.classList.remove('hidden');
-            }
-            console.log('File System Access API not supported, using fallback methods');
-        }
-    }
+    checkBrowserCompatibility() { return startupModule.checkBrowserCompatibility.call(this); }
 
-    async loadDefaultDatabase() {
-        try {
-            if (!BUILTIN_SAMPLE_DATA || !Array.isArray(BUILTIN_SAMPLE_DATA.trades)) {
-                throw new Error('Built-in sample data unavailable.');
-            }
-
-            const data = JSON.parse(JSON.stringify(BUILTIN_SAMPLE_DATA));
-            this.processLoadedData(data, {
-                fileName: 'Sample Database (Built-in)',
-                source: 'default-sample'
-            });
-            this.currentFileHandle = null;
-            this.currentFileLastModified = null;
-        } catch (error) {
-            console.warn('Default database not loaded:', error);
-            this.trades = [];
-            this.currentFileName = 'Unsaved Database';
-            this.currentFileHandle = null;
-            this.currentFileLastModified = null;
-            this.hasUnsavedChanges = false;
-            this.updateUnsavedIndicator();
-            this.saveToStorage({ fileName: this.currentFileName });
-            this.updateFileNameDisplay();
-            this.updateDashboard();
-        }
-    }
+    loadDefaultDatabase() { return startupModule.loadDefaultDatabase.call(this); }
 
     // --- Leg helpers (delegates to src/trades/legs.js) --------------------
 
@@ -787,9 +601,9 @@ class GammaLedger {
     normalizeLeg(leg: Record<string, unknown>, index = 0) { return legsModule.normalizeLeg.call(this, leg, index); }
     calculateLegCashFlow(leg: Record<string, unknown>) { return legsModule.calculateLegCashFlow.call(this, leg); }
 
-    summarizeLegs(legs: Parameters<typeof legsModule.summarizeLegs>[0] = []) { return legsModule.summarizeLegs.call(this, legs); }
+    summarizeLegs(legs: Parameters<typeof legSummaryModule.summarizeLegs>[0] = []) { return legSummaryModule.summarizeLegs.call(this, legs); }
 
-    hasNetOpenOptionLegs(trade: Record<string, unknown> = {}) { return legsModule.hasNetOpenOptionLegs.call(this, trade); }
+    hasNetOpenOptionLegs(trade: Record<string, unknown> = {}) { return legSummaryModule.hasNetOpenOptionLegs.call(this, trade); }
 
     /**
      * Check whether a trade has any SHORT option legs that are both net-open AND not yet expired.
@@ -798,16 +612,16 @@ class GammaLedger {
      * Used to hide "uncovered" Wheel/PMCC trades from Active Positions when all
      * short options have been closed, expired, or assigned.
      */
-    hasNonExpiredOpenShortOptions(trade: Record<string, unknown> = {}) { return legsModule.hasNonExpiredOpenShortOptions.call(this, trade); }
+    hasNonExpiredOpenShortOptions(trade: Record<string, unknown> = {}) { return legSummaryModule.hasNonExpiredOpenShortOptions.call(this, trade); }
 
-    getNetOpenOptionContracts(legs: Parameters<typeof legsModule.getNetOpenOptionContracts>[0] = []) { return legsModule.getNetOpenOptionContracts.call(this, legs); }
+    getNetOpenOptionContracts(legs: Parameters<typeof legSummaryModule.getNetOpenOptionContracts>[0] = []) { return legSummaryModule.getNetOpenOptionContracts.call(this, legs); }
 
     /**
      * Calculate net open short call contracts for a trade.
      * Returns the number of short call contracts currently open (sold but not yet closed/expired).
      * Used for Wheel/PMCC coverage tracking.
      */
-    getNetOpenShortCalls(legs: Parameters<typeof legsModule.getNetOpenShortCalls>[0] = []) { return legsModule.getNetOpenShortCalls.call(this, legs); }
+    getNetOpenShortCalls(legs: Parameters<typeof legSummaryModule.getNetOpenShortCalls>[0] = []) { return legSummaryModule.getNetOpenShortCalls.call(this, legs); }
 
     computeMaxRiskUsingFormula(trade: Record<string, unknown> = {}, summary: Record<string, unknown> | null = null) { return riskModule.computeMaxRiskUsingFormula.call(this, trade, summary); }
 
@@ -958,9 +772,9 @@ class GammaLedger {
 
     getNormalizedLegOrderType(leg: Record<string, unknown> = {}) { return legsModule.getNormalizedLegOrderType.call(this, leg); }
 
-    determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary) { return legsModule.determineTradeLifecycleStatus.call(this, trade, summary); }
+    determineTradeLifecycleStatus(trade: Record<string, unknown>, summary: LegSummary) { return lifecycleModule.determineTradeLifecycleStatus.call(this, trade, summary); }
 
-    enrichTradeData(trade: Record<string, unknown>) { return legsModule.enrichTradeData.call(this, trade); }
+    enrichTradeData(trade: Record<string, unknown>) { return enrichModule.enrichTradeData.call(this, trade); }
 
     // Fixed date format conversion for form fields
     formatDateForInput(dateString: string | null | undefined) { return dates.formatDateForInput(dateString); }
@@ -1030,219 +844,7 @@ class GammaLedger {
      */
     computeWheelEffectiveCostBasis(trade: Record<string, unknown> = {}) { return wheelModule.computeWheelEffectiveCostBasis.call(this, trade); }
 
-    bindEvents() {
-        // Navigation
-        document.querySelectorAll('.nav-item').forEach(item => {
-            item.addEventListener('click', () => {
-                const view = item.getAttribute('data-view');
-                if (view) {
-                    this.showView(view);
-                }
-            });
-        });
-
-        // File management
-        const saveButton = document.getElementById('save-database-btn');
-        if (saveButton) {
-            saveButton.addEventListener('click', async (e) => {
-                e.preventDefault();
-                await this.saveDatabase();
-            });
-        }
-
-        const loadButton = document.getElementById('load-database-btn');
-        if (loadButton) {
-            loadButton.addEventListener('click', async (e) => {
-                e.preventDefault();
-                await this.loadDatabase();
-            });
-        }
-
-        const newButton = document.getElementById('new-database-btn');
-        if (newButton) {
-            newButton.addEventListener('click', (e) => {
-                e.preventDefault();
-                this.newDatabase();
-            });
-        }
-
-        this.setupImportControls();
-        this.setupTradesMergeControls();
-
-        // Add trade form
-        const addTradeForm = document.getElementById('add-trade-form');
-        if (addTradeForm) {
-            addTradeForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                this.handleTradeSubmit();
-            });
-        }
-
-        const addLegButton = document.getElementById('add-leg-button');
-        if (addLegButton) {
-            addLegButton.addEventListener('click', () => this.addLegFormRow());
-        }
-
-        this.initializeLegPasteControls();
-
-        const cancelTradeButton = document.getElementById('cancel-trade');
-        if (cancelTradeButton) {
-            cancelTradeButton.addEventListener('click', (event) => {
-                event.preventDefault();
-                this.resetAddTradeForm();
-                this.showView('trades-list');
-            });
-        }
-
-        // Ticker preview
-        const tickerInput = document.getElementById('ticker');
-        if (tickerInput) {
-            tickerInput.addEventListener('input', (e) => {
-                this.updateTickerPreview((e.target as HTMLInputElement).value);
-            });
-
-            tickerInput.addEventListener('change', () => {
-                this.autoFillUnderlyingPricesForLegs();
-            });
-
-            tickerInput.addEventListener('blur', () => {
-                this.autoFillUnderlyingPricesForLegs();
-            });
-        }
-
-        const underlyingTypeSelect = document.getElementById('underlyingType');
-        if (underlyingTypeSelect) {
-            underlyingTypeSelect.addEventListener('change', () => {
-                this.applyUnderlyingTypeToLegMultipliers({ force: false });
-            });
-        }
-
-        // Strategy picker: ⭐ templates + type-ahead filter
-        this.setupStrategyPicker();
-
-        // Global keyboard shortcuts + `?` help dialog
-        this.setupKeyboardShortcuts();
-
-        // ⌘K command palette
-        this.setupCommandPalette();
-
-        // Dashboard tab groups (analytics charts, positions tables)
-        initDashboardTabs();
-        this.initTickerPLToggle();
-
-        // Trades list filters
-        ['filter-strategy', 'filter-status'].forEach(filterId => {
-            const filterElement = document.getElementById(filterId) as HTMLSelectElement | null;
-            if (filterElement) {
-                filterElement.addEventListener('change', () => {
-                    this.normalizeFilterSelect(filterElement);
-                    this.filterTrades();
-                });
-                this.normalizeFilterSelect(filterElement);
-            }
-        });
-
-        const tickerSearch = document.getElementById('search-ticker');
-        if (tickerSearch) {
-            tickerSearch.addEventListener('input', () => this.filterTrades());
-        }
-
-        // Export CSV
-        const exportButton = document.getElementById('export-csv');
-        if (exportButton) {
-            exportButton.addEventListener('click', () => this.exportToCSV());
-        }
-
-        // Sortable columns
-        document.querySelectorAll('.sortable').forEach(header => {
-            header.addEventListener('click', () => {
-                const sortBy = header.getAttribute('data-sort');
-                if (!sortBy) {
-                    return;
-                }
-
-                const context = header.getAttribute('data-sort-context') || 'trades';
-                if (context === 'credit-playbook') {
-                    this.sortCreditPlaybook(sortBy);
-                } else {
-                    this.sortTrades(sortBy);
-                }
-            });
-        });
-
-        const aiChatToggle = document.getElementById('ai-chat-toggle');
-        if (aiChatToggle) {
-            aiChatToggle.addEventListener('click', () => this.toggleAIChat());
-        }
-
-        const aiChatClose = document.getElementById('ai-chat-close');
-        if (aiChatClose) {
-            aiChatClose.addEventListener('click', () => this.toggleAIChat(false));
-        }
-
-        const aiChatForm = document.getElementById('ai-chat-form');
-        if (aiChatForm) {
-            aiChatForm.addEventListener('submit', (event) => {
-                event.preventDefault();
-                this.handleAIChatSubmit();
-            });
-        }
-        document.getElementById('ai-chat-stop')?.addEventListener('click', () => this.stopAIChatRequest());
-
-        document.querySelectorAll('.ai-chat__quick-btn').forEach(button => {
-            button.addEventListener('click', () => {
-                const prompt = button.getAttribute('data-ai-prompt');
-                const promptType = button.getAttribute('data-ai-prompt-type') || null;
-                if (promptType === 'watchlist_scan') {
-                    if (this.aiChatPendingRequest || button.getAttribute('aria-busy') === 'true') return;
-                    // Missing market data is collected first (with progress and a "Scan now" choice), then JEV pre-grades.
-                    button.setAttribute('aria-busy', 'true');
-                    void this.askCoachWatchlistScan().finally(() => button.removeAttribute('aria-busy'));
-                    return;
-                }
-                if (prompt) {
-                    this.handleAIQuickPrompt(prompt, { promptType });
-                }
-            });
-        });
-
-        const aiChatRoot = document.getElementById('ai-chat');
-        if (aiChatRoot) {
-            aiChatRoot.addEventListener('click', (event) => {
-                const target = event.target instanceof Element ? event.target : null;
-                const anchor = target?.closest('a[href="#settings"]');
-                if (!anchor) {
-                    return;
-                }
-
-                event.preventDefault();
-                this.showView('settings');
-                this.openSettingsSection('ai');
-                this.toggleAIChat(false);
-
-                const keyField = document.getElementById(this.aiProvider.active === 'openrouter' ? 'openrouter-api-key' : 'gemini-api-key');
-                if (keyField) {
-                    setTimeout(() => keyField.focus(), 120);
-                }
-            });
-        }
-
-        // Ensure the trade form starts with at least one leg row
-        this.renderLegForms([]);
-
-        this.setupAIChatResizeHandle();
-        this.setupAIChatDraftImport();
-
-        // Set default entry date to today
-        this.setTodayDate();
-
-        // Responsive enhancements for trades filters
-        this.setupResponsiveFilters();
-        this.initializeCumulativePLControls();
-        this.initializeGranularityControls();
-        this.initializeAssignedPositionsStatusFilter();
-        this.initializeCreditPlaybookControls();
-    }
+    bindEvents() { return bindEventsModule.bindEvents.call(this); }
 
     setupResponsiveFilters() { return filtersModule.setupResponsiveFilters.call(this); }
 
@@ -1268,7 +870,7 @@ class GammaLedger {
 
     setupAIChatResizeHandle() { return aiChatModule.setupAIChatResizeHandle.call(this); }
 
-    setupAIChatDraftImport() { return aiChatModule.setupAIChatDraftImport.call(this); }
+    setupAIChatDraftImport() { return screenshotImportModule.setupAIChatDraftImport.call(this); }
 
     initializeAIChat() { return aiChatModule.initializeAIChat.call(this); }
 
@@ -1278,16 +880,16 @@ class GammaLedger {
 
     async handleAIQuickPrompt(prompt: string, options: { promptType?: string | null; displayText?: string | null; consent?: import('./core/consent.js').ConsentRequirement } = {}) { return aiChatModule.handleAIQuickPrompt.call(this, prompt, options); }
 
-    async handleAIChatImageFile(file: File) { return aiChatModule.handleAIChatImageFile.call(this, file); }
+    async handleAIChatImageFile(file: File) { return screenshotImportModule.handleAIChatImageFile.call(this, file); }
 
-    async extractAIDraftLegsFromScreenshot() { return aiChatModule.extractAIDraftLegsFromScreenshot.call(this); }
+    async extractAIDraftLegsFromScreenshot() { return screenshotImportModule.extractAIDraftLegsFromScreenshot.call(this); }
 
-    clearAIDraftImport() { return aiChatModule.clearAIDraftImport.call(this); }
+    clearAIDraftImport() { return screenshotImportModule.clearAIDraftImport.call(this); }
 
-    renderAIDraftImport() { return aiChatModule.renderAIDraftImport.call(this); }
+    renderAIDraftImport() { return screenshotImportModule.renderAIDraftImport.call(this); }
 
-    importAIDraftTrades() { return aiChatModule.importAIDraftTrades.call(this); }
-    applyAIDraftLegsToTradeForm() { return aiChatModule.applyAIDraftLegsToTradeForm.call(this); }
+    importAIDraftTrades() { return screenshotImportModule.importAIDraftTrades.call(this); }
+    applyAIDraftLegsToTradeForm() { return screenshotImportModule.applyAIDraftLegsToTradeForm.call(this); }
 
     appendAIChatMessage(sender: string, text: string, options: Parameters<typeof aiChatModule.appendAIChatMessage>[2] = {}) { return aiChatModule.appendAIChatMessage.call(this, sender, text, options); }
 
@@ -1365,7 +967,7 @@ class GammaLedger {
 
     calculateAdvancedStats() { return statsModule.calculateAdvancedStats.call(this); }
 
-    calculateAssignmentStats(assignedTrades: Parameters<typeof statsModule.calculateAssignmentStats>[0]) { return statsModule.calculateAssignmentStats.call(this, assignedTrades); }
+    calculateAssignmentStats(assignedTrades: Parameters<typeof assignmentStatsModule.calculateAssignmentStats>[0]) { return assignmentStatsModule.calculateAssignmentStats.call(this, assignedTrades); }
 
     calculateTickerPerformance(trades: Parameters<typeof statsModule.calculateTickerPerformance>[0] = []) { return statsModule.calculateTickerPerformance.call(this, trades); }
 
@@ -1375,7 +977,7 @@ class GammaLedger {
 
     updateAssignedPositionsTable() { return assignedPositionsModule.updateAssignedPositionsTable.call(this); }
 
-    refreshAssignedPositionsQuotes(options: Parameters<typeof finnhubModule.refreshAssignedPositionsQuotes>[0] = {}) { return finnhubModule.refreshAssignedPositionsQuotes.call(this, options); }
+    refreshAssignedPositionsQuotes(options: Parameters<typeof priceRefreshModule.refreshAssignedPositionsQuotes>[0] = {}) { return priceRefreshModule.refreshAssignedPositionsQuotes.call(this, options); }
 
     updateAssignedPositionMetrics(entry: Record<string, unknown>, quote: Record<string, unknown>) { return assignedPositionsModule.updateAssignedPositionMetrics.call(this, entry, quote); }
 
@@ -1403,29 +1005,29 @@ class GammaLedger {
 
     getCreditPlaybookEntries() { return creditPlaybookModule.getCreditPlaybookEntries.call(this); }
 
-    isCreditStrategyTrade(trade: Parameters<typeof creditPlaybookRenderModule.isCreditStrategyTrade>[0] = {}) { return creditPlaybookRenderModule.isCreditStrategyTrade.call(this, trade); }
+    isCreditStrategyTrade(trade: Parameters<typeof creditPlaybookEntriesModule.isCreditStrategyTrade>[0] = {}) { return creditPlaybookEntriesModule.isCreditStrategyTrade.call(this, trade); }
 
-    mapCreditTradeToEntry(trade: Parameters<typeof creditPlaybookRenderModule.mapCreditTradeToEntry>[0] = {}) { return creditPlaybookRenderModule.mapCreditTradeToEntry.call(this, trade); }
+    mapCreditTradeToEntry(trade: Parameters<typeof creditPlaybookEntriesModule.mapCreditTradeToEntry>[0] = {}) { return creditPlaybookEntriesModule.mapCreditTradeToEntry.call(this, trade); }
 
-    resolveCreditPlaybookOpenedAt(trade: Parameters<typeof creditPlaybookRenderModule.resolveCreditPlaybookOpenedAt>[0] = {}, summary: Record<string, unknown> = {}) { return creditPlaybookRenderModule.resolveCreditPlaybookOpenedAt.call(this, trade, summary); }
+    resolveCreditPlaybookOpenedAt(trade: Parameters<typeof creditPlaybookEntriesModule.resolveCreditPlaybookOpenedAt>[0] = {}, summary: Record<string, unknown> = {}) { return creditPlaybookEntriesModule.resolveCreditPlaybookOpenedAt.call(this, trade, summary); }
 
-    deriveCreditPlaybookPrice(trade: Parameters<typeof creditPlaybookRenderModule.deriveCreditPlaybookPrice>[0] = {}) { return creditPlaybookRenderModule.deriveCreditPlaybookPrice.call(this, trade); }
+    deriveCreditPlaybookPrice(trade: Parameters<typeof creditPlaybookEntriesModule.deriveCreditPlaybookPrice>[0] = {}) { return creditPlaybookEntriesModule.deriveCreditPlaybookPrice.call(this, trade); }
 
-    filterCreditPlaybookEntries(entries: Parameters<typeof creditPlaybookRenderModule.filterCreditPlaybookEntries>[0] = []) { return creditPlaybookRenderModule.filterCreditPlaybookEntries.call(this, entries); }
+    filterCreditPlaybookEntries(entries: Parameters<typeof creditPlaybookEntriesModule.filterCreditPlaybookEntries>[0] = []) { return creditPlaybookEntriesModule.filterCreditPlaybookEntries.call(this, entries); }
 
-    filterCreditPlaybookLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.filterCreditPlaybookLegPairs>[0] = []) { return creditPlaybookRenderModule.filterCreditPlaybookLegPairs.call(this, legPairs); }
+    filterCreditPlaybookLegPairs(legPairs: Parameters<typeof creditPlaybookEntriesModule.filterCreditPlaybookLegPairs>[0] = []) { return creditPlaybookEntriesModule.filterCreditPlaybookLegPairs.call(this, legPairs); }
 
-    applyCreditPlaybookSort(entries: Parameters<typeof creditPlaybookRenderModule.applyCreditPlaybookSort>[0] = []) { return creditPlaybookRenderModule.applyCreditPlaybookSort.call(this, entries); }
+    applyCreditPlaybookSort(entries: Parameters<typeof creditPlaybookEntriesModule.applyCreditPlaybookSort>[0] = []) { return creditPlaybookEntriesModule.applyCreditPlaybookSort.call(this, entries); }
 
-    applyCreditPlaybookSortToLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.applyCreditPlaybookSortToLegPairs>[0] = []) { return creditPlaybookRenderModule.applyCreditPlaybookSortToLegPairs.call(this, legPairs); }
+    applyCreditPlaybookSortToLegPairs(legPairs: Parameters<typeof creditPlaybookEntriesModule.applyCreditPlaybookSortToLegPairs>[0] = []) { return creditPlaybookEntriesModule.applyCreditPlaybookSortToLegPairs.call(this, legPairs); }
 
-    applyCreditPlaybookSortIndicators() { return creditPlaybookRenderModule.applyCreditPlaybookSortIndicators.call(this); }
+    applyCreditPlaybookSortIndicators() { return creditPlaybookTableModule.applyCreditPlaybookSortIndicators.call(this); }
 
-    renderCreditPlaybookMetrics(legPairs: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookMetrics>[0] = []) { return creditPlaybookRenderModule.renderCreditPlaybookMetrics.call(this, legPairs); }
+    renderCreditPlaybookMetrics(legPairs: Parameters<typeof creditPlaybookMetricsModule.renderCreditPlaybookMetrics>[0] = []) { return creditPlaybookMetricsModule.renderCreditPlaybookMetrics.call(this, legPairs); }
 
-    renderCreditPlaybookTableFromLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookTableFromLegPairs>[0] = []) { return creditPlaybookRenderModule.renderCreditPlaybookTableFromLegPairs.call(this, legPairs); }
+    renderCreditPlaybookTableFromLegPairs(legPairs: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookTableFromLegPairs>[0] = []) { return creditPlaybookTableModule.renderCreditPlaybookTableFromLegPairs.call(this, legPairs); }
 
-    releaseCreditPlaybookGrid() { return creditPlaybookRenderModule.releaseCreditPlaybookGrid.call(this); }
+    releaseCreditPlaybookGrid() { return creditPlaybookTableModule.releaseCreditPlaybookGrid.call(this); }
 
     extractCreditPlaybookLegPairs(entries: Parameters<typeof creditPlaybookDataModule.extractCreditPlaybookLegPairs>[0] = []) { return creditPlaybookDataModule.extractCreditPlaybookLegPairs.call(this, entries); }
 
@@ -1445,9 +1047,9 @@ class GammaLedger {
 
     extractSingleLegPair(trade: Record<string, unknown>, groupLegs: Record<string, unknown>[], strike: number, type: string, expiration: string, now: Date, pairs: Parameters<typeof spreadsModule.extractSingleLegPair>[6]) { return spreadsModule.extractSingleLegPair.call(this, trade, groupLegs, strike, type, expiration, now, pairs); }
 
-    renderCreditPlaybookDetailCell(cell: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookDetailCell>[0], entry: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookDetailCell>[1]) { return creditPlaybookRenderModule.renderCreditPlaybookDetailCell.call(this, cell, entry); }
+    renderCreditPlaybookDetailCell(cell: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookDetailCell>[0], entry: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookDetailCell>[1]) { return creditPlaybookTableModule.renderCreditPlaybookDetailCell.call(this, cell, entry); }
 
-    createCreditStage(label: string, variant = 'default') { return creditPlaybookRenderModule.createCreditStage.call(this, label, variant); }
+    createCreditStage(label: string, variant = 'default') { return creditPlaybookTableModule.createCreditStage.call(this, label, variant); }
 
     sortCreditPlaybook(sortKey: string) { return creditPlaybookDataModule.sortCreditPlaybook.call(this, sortKey); }
 
@@ -1476,35 +1078,7 @@ class GammaLedger {
     renderTickerPLTable(stats: Stats | null = null) { return renderTickerPLTable.call(this, this.tickerPLStatsForRange(stats)); }
 
     /** Chart/Table switch inside the Ticker P&L analytics panel. Idempotent. */
-    initTickerPLToggle() {
-        const controls = document.getElementById('tickerpl-view-toggle');
-        if (!controls || controls.dataset.initialized === 'true') {
-            return;
-        }
-        controls.addEventListener('click', (event) => {
-            const target = event.target instanceof HTMLElement
-                ? event.target.closest<HTMLElement>('button[data-tickerpl-view]')
-                : null;
-            if (!target) {
-                return;
-            }
-            const view = target.dataset.tickerplView;
-            controls.querySelectorAll<HTMLElement>('button[data-tickerpl-view]').forEach(button => {
-                const active = button.dataset.tickerplView === view;
-                button.classList.toggle('is-active', active);
-                button.setAttribute('aria-pressed', String(active));
-            });
-            document.querySelectorAll<HTMLElement>('[data-tickerpl-panel]').forEach(panel => {
-                panel.hidden = panel.dataset.tickerplPanel !== view;
-            });
-            if (view === 'table') {
-                this.renderTickerPLTable();
-            } else {
-                this.renderTickerPLChart();
-            }
-        });
-        controls.dataset.initialized = 'true';
-    }
+    initTickerPLToggle() { return tickerPLToggleModule.initTickerPLToggle.call(this); }
 
     updateTimeInTradeChart() { return dashboardChartsModule.updateTimeInTradeChart.call(this); }
 
@@ -1587,7 +1161,7 @@ class GammaLedger {
 
     async encryptAndStoreGeminiApiKey(cryptoApi = this.getCrypto()) { return geminiIntegrationModule.encryptAndStoreGeminiApiKey.call(this, cryptoApi); }
 
-    initializeFinnhubControls() { return finnhubModule.initializeFinnhubControls.call(this); }
+    initializeFinnhubControls() { return finnhubSettingsModule.initializeFinnhubControls.call(this); }
 
     async loadSchwabConfigFromStorage() { return schwabModule.loadSchwabConfigFromStorage.call(this); }
 
@@ -1609,9 +1183,9 @@ class GammaLedger {
 
     cleanupSchwab() { return schwabModule.cleanupSchwab.call(this); }
 
-    initializeFinnhubRateLimitControls() { return finnhubModule.initializeFinnhubRateLimitControls.call(this); }
+    initializeFinnhubRateLimitControls() { return finnhubSettingsModule.initializeFinnhubRateLimitControls.call(this); }
 
-    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return finnhubModule.updateFinnhubRateStatus.call(this, element, message, variant); }
+    updateFinnhubRateStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return finnhubSettingsModule.updateFinnhubRateStatus.call(this, element, message, variant); }
 
     initializeDefaultFeeControls() { return defaultFeeModule.initializeDefaultFeeControls.call(this); }
 
@@ -1635,11 +1209,11 @@ class GammaLedger {
     updateExternalAnalyticsStatus(element: HTMLElement | null, message?: string | null, variant?: string, duration?: number) { return externalAnalyticsModule.updateExternalAnalyticsStatus.call(this, element, message, variant, duration); }
 
     // Finnhub rate limit storage methods
-    loadFinnhubRateLimitFromStorage() { return finnhubModule.loadFinnhubRateLimitFromStorage.call(this); }
+    loadFinnhubRateLimitFromStorage() { return finnhubSettingsModule.loadFinnhubRateLimitFromStorage.call(this); }
 
-    saveFinnhubRateLimitToStorage() { return finnhubModule.saveFinnhubRateLimitToStorage.call(this); }
+    saveFinnhubRateLimitToStorage() { return finnhubSettingsModule.saveFinnhubRateLimitToStorage.call(this); }
 
-    removeFinnhubRateLimitFromStorage() { return finnhubModule.removeFinnhubRateLimitFromStorage.call(this); }
+    removeFinnhubRateLimitFromStorage() { return finnhubSettingsModule.removeFinnhubRateLimitFromStorage.call(this); }
 
     // Gemini max tokens storage methods
     loadGeminiMaxTokensFromStorage() { return geminiIntegrationModule.loadGeminiMaxTokensFromStorage.call(this); }
@@ -1720,17 +1294,17 @@ class GammaLedger {
 
     initializeShareCard() { return shareCardModule.initializeShareCard.call(this); }
 
-    normalizeCumulativePLRange(range: unknown) { return shareCardModule.normalizeCumulativePLRange.call(this, range); }
+    normalizeCumulativePLRange(range: unknown) { return profitRangesModule.normalizeCumulativePLRange.call(this, range); }
 
-    getCumulativePLRangeLabel(range = this.cumulativePLRange) { return shareCardModule.getCumulativePLRangeLabel.call(this, range); }
+    getCumulativePLRangeLabel(range = this.cumulativePLRange) { return profitRangesModule.getCumulativePLRangeLabel.call(this, range); }
 
-    getClosedTradesInRange(range = this.cumulativePLRange) { return shareCardModule.getClosedTradesInRange.call(this, range); }
+    getClosedTradesInRange(range = this.cumulativePLRange) { return profitRangesModule.getClosedTradesInRange.call(this, range); }
 
-    getCumulativePLRangeWindow(range: string) { return shareCardModule.getCumulativePLRangeWindow.call(this, range); }
+    getCumulativePLRangeWindow(range: string) { return profitRangesModule.getCumulativePLRangeWindow.call(this, range); }
 
     updateShareCardRangeLabel(range = this.cumulativePLRange) { return shareCardModule.updateShareCardRangeLabel.call(this, range); }
 
-    computeCumulativePLSeries(range = this.cumulativePLRange) { return shareCardModule.computeCumulativePLSeries.call(this, range); }
+    computeCumulativePLSeries(range = this.cumulativePLRange) { return profitRangesModule.computeCumulativePLSeries.call(this, range); }
 
     updateShareCard(stats: Parameters<typeof shareCardModule.updateShareCard>[0]) { return shareCardModule.updateShareCard.call(this, stats); }
 
@@ -1740,25 +1314,25 @@ class GammaLedger {
 
     async downloadShareCard() { return shareCardModule.downloadShareCard.call(this); }
 
-    updateFinnhubStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return finnhubModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
+    updateFinnhubStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return finnhubSettingsModule.updateFinnhubStatus.call(this, message, variant, autoClearMs); }
 
-    setFinnhubApiKey(value: string, options: Parameters<typeof finnhubModule.setFinnhubApiKey>[1] = {}) { return finnhubModule.setFinnhubApiKey.call(this, value, options); }
+    setFinnhubApiKey(value: string, options: Parameters<typeof finnhubSettingsModule.setFinnhubApiKey>[1] = {}) { return finnhubSettingsModule.setFinnhubApiKey.call(this, value, options); }
 
-    getFinnhubStorageKey() { return finnhubModule.getFinnhubStorageKey.call(this); }
+    getFinnhubStorageKey() { return finnhubSettingsModule.getFinnhubStorageKey.call(this); }
 
-    async loadFinnhubConfigFromStorage() { return finnhubModule.loadFinnhubConfigFromStorage.call(this); }
+    async loadFinnhubConfigFromStorage() { return finnhubSettingsModule.loadFinnhubConfigFromStorage.call(this); }
 
-    saveFinnhubConfigToStorage() { return finnhubModule.saveFinnhubConfigToStorage.call(this); }
+    saveFinnhubConfigToStorage() { return finnhubSettingsModule.saveFinnhubConfigToStorage.call(this); }
 
-    removeFinnhubConfigFromStorage() { return finnhubModule.removeFinnhubConfigFromStorage.call(this); }
+    removeFinnhubConfigFromStorage() { return finnhubSettingsModule.removeFinnhubConfigFromStorage.call(this); }
 
     arrayBufferToBase64(buffer: Parameters<typeof cryptoUtil.arrayBufferToBase64>[0]) { return cryptoUtil.arrayBufferToBase64(buffer); }
 
     base64ToArrayBuffer(base64: string) { return cryptoUtil.base64ToArrayBuffer(base64); }
 
-    getFinnhubSecretStorageKey() { return finnhubModule.getFinnhubSecretStorageKey.call(this); }
+    getFinnhubSecretStorageKey() { return finnhubSettingsModule.getFinnhubSecretStorageKey.call(this); }
 
-    async ensureFinnhubEncryptionKey(cryptoApi = this.getCrypto()) { return finnhubModule.ensureFinnhubEncryptionKey.call(this, cryptoApi); }
+    async ensureFinnhubEncryptionKey(cryptoApi = this.getCrypto()) { return finnhubSettingsModule.ensureFinnhubEncryptionKey.call(this, cryptoApi); }
 
     async encryptString(plainText: string, cryptoApi: Parameters<typeof cryptoUtil.encryptString>[1], cryptoKey: Parameters<typeof cryptoUtil.encryptString>[2]) { return cryptoUtil.encryptString(plainText, cryptoApi, cryptoKey); }
 
@@ -1766,66 +1340,66 @@ class GammaLedger {
 
     async decryptString(payload: Parameters<typeof cryptoUtil.decryptString>[0], cryptoApi: Parameters<typeof cryptoUtil.decryptString>[1], cryptoKey: Parameters<typeof cryptoUtil.decryptString>[2]) { return cryptoUtil.decryptString(payload, cryptoApi, cryptoKey); }
 
-    async encryptAndStoreFinnhubApiKey(cryptoApi = this.getCrypto()) { return finnhubModule.encryptAndStoreFinnhubApiKey.call(this, cryptoApi); }
+    async encryptAndStoreFinnhubApiKey(cryptoApi = this.getCrypto()) { return finnhubSettingsModule.encryptAndStoreFinnhubApiKey.call(this, cryptoApi); }
 
-    getQuoteEntryKey(trade: Parameters<typeof finnhubModule.getQuoteEntryKey>[0]) { return finnhubModule.getQuoteEntryKey.call(this, trade); }
+    getQuoteEntryKey(trade: Parameters<typeof priceRefreshModule.getQuoteEntryKey>[0]) { return priceRefreshModule.getQuoteEntryKey.call(this, trade); }
 
-    rebuildQuoteRefreshSchedule() { return finnhubModule.rebuildQuoteRefreshSchedule.call(this); }
+    rebuildQuoteRefreshSchedule() { return priceRefreshModule.rebuildQuoteRefreshSchedule.call(this); }
 
-    startQuoteAutoRefreshIfNeeded() { return finnhubModule.startQuoteAutoRefreshIfNeeded.call(this); }
+    startQuoteAutoRefreshIfNeeded() { return priceRefreshModule.startQuoteAutoRefreshIfNeeded.call(this); }
 
-    stopQuoteAutoRefresh() { return finnhubModule.stopQuoteAutoRefresh.call(this); }
+    stopQuoteAutoRefresh() { return priceRefreshModule.stopQuoteAutoRefresh.call(this); }
 
     /**
      * Recalculates and restarts the quote auto-refresh with the current rate limit.
      * Called when the Finnhub rate limit setting is changed.
      */
-    restartQuoteRefreshWithNewRate() { return finnhubModule.restartQuoteRefreshWithNewRate.call(this); }
+    restartQuoteRefreshWithNewRate() { return priceRefreshModule.restartQuoteRefreshWithNewRate.call(this); }
 
-    refreshActivePositionsQuotes(options: Parameters<typeof finnhubModule.refreshActivePositionsQuotes>[0] = {}) { return finnhubModule.refreshActivePositionsQuotes.call(this, options); }
+    refreshActivePositionsQuotes(options: Parameters<typeof priceRefreshModule.refreshActivePositionsQuotes>[0] = {}) { return priceRefreshModule.refreshActivePositionsQuotes.call(this, options); }
 
-    refreshCreditPlaybookQuotes(options: Parameters<typeof finnhubModule.refreshCreditPlaybookQuotes>[0] = {}) { return finnhubModule.refreshCreditPlaybookQuotes.call(this, options); }
+    refreshCreditPlaybookQuotes(options: Parameters<typeof priceRefreshModule.refreshCreditPlaybookQuotes>[0] = {}) { return priceRefreshModule.refreshCreditPlaybookQuotes.call(this, options); }
 
-    populateQuoteCell(cell: HTMLElement | null, trade: Parameters<typeof finnhubModule.populateQuoteCell>[1], row: HTMLElement | null, options: Parameters<typeof finnhubModule.populateQuoteCell>[3] = {}) { return finnhubModule.populateQuoteCell.call(this, cell, trade, row, options); }
+    populateQuoteCell(cell: HTMLElement | null, trade: Parameters<typeof priceCellModule.populateQuoteCell>[1], row: HTMLElement | null, options: Parameters<typeof priceCellModule.populateQuoteCell>[3] = {}) { return priceCellModule.populateQuoteCell.call(this, cell, trade, row, options); }
 
-    renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.renderQuoteValue>[2], quote: Parameters<typeof finnhubModule.renderQuoteValue>[3]) { return finnhubModule.renderQuoteValue.call(this, cell, row, trade, quote); }
+    renderQuoteValue(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof priceCellModule.renderQuoteValue>[2], quote: Parameters<typeof priceCellModule.renderQuoteValue>[3]) { return priceCellModule.renderQuoteValue.call(this, cell, row, trade, quote); }
 
-    getQuoteChangePercent(quote: Parameters<typeof finnhubModule.getQuoteChangePercent>[0]) { return finnhubModule.getQuoteChangePercent(quote); }
+    getQuoteChangePercent(quote: Parameters<typeof priceCellModule.getQuoteChangePercent>[0]) { return priceCellModule.getQuoteChangePercent(quote); }
 
-    getQuoteChangeValue(quote: Parameters<typeof finnhubModule.getQuoteChangeValue>[0]) { return finnhubModule.getQuoteChangeValue(quote); }
+    getQuoteChangeValue(quote: Parameters<typeof priceCellModule.getQuoteChangeValue>[0]) { return priceCellModule.getQuoteChangeValue(quote); }
 
-    setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof finnhubModule.setQuoteCellError>[2], message: string) { return finnhubModule.setQuoteCellError.call(this, cell, row, trade, message); }
+    setQuoteCellError(cell: HTMLElement | null, row: HTMLElement | null, trade: Parameters<typeof priceCellModule.setQuoteCellError>[2], message: string) { return priceCellModule.setQuoteCellError.call(this, cell, row, trade, message); }
 
-    getQuoteErrorMessage(error: unknown) { return finnhubModule.getQuoteErrorMessage.call(this, error); }
+    getQuoteErrorMessage(error: unknown) { return pricesModule.getQuoteErrorMessage.call(this, error); }
 
-    getCachedQuote(ticker: string) { return finnhubModule.getCachedQuote.call(this, ticker); }
+    getCachedQuote(ticker: string) { return pricesModule.getCachedQuote.call(this, ticker); }
 
-    setCachedQuote(ticker: string, value: Parameters<typeof finnhubModule.setCachedQuote>[1]) { return finnhubModule.setCachedQuote.call(this, ticker, value); }
+    setCachedQuote(ticker: string, value: Parameters<typeof pricesModule.setCachedQuote>[1]) { return pricesModule.setCachedQuote.call(this, ticker, value); }
 
-    async getCurrentPrice(ticker: string, options: Parameters<typeof finnhubModule.getCurrentPrice>[1] = {}) { return finnhubModule.getCurrentPrice.call(this, ticker, options); }
+    async getCurrentPrice(ticker: string, options: Parameters<typeof pricesModule.getCurrentPrice>[1] = {}) { return pricesModule.getCurrentPrice.call(this, ticker, options); }
 
-    enqueueFinnhubRequest(symbol: string, options: Parameters<typeof finnhubModule.enqueueFinnhubRequest>[1] = {}) { return finnhubModule.enqueueFinnhubRequest.call(this, symbol, options); }
+    enqueueFinnhubRequest(symbol: string, options: Parameters<typeof pricesModule.enqueueFinnhubRequest>[1] = {}) { return pricesModule.enqueueFinnhubRequest.call(this, symbol, options); }
 
-    async performFinnhubFetch(symbol: string, signal?: AbortSignal) { return finnhubModule.performFinnhubFetch.call(this, symbol, signal); }
+    async performFinnhubFetch(symbol: string, signal?: AbortSignal) { return pricesModule.performFinnhubFetch.call(this, symbol, signal); }
 
-    getRequestScheduler() { return finnhubModule.getRequestScheduler.call(this); }
+    getRequestScheduler() { return finnhubRequestsModule.getRequestScheduler.call(this); }
 
-    isQuoteScopeVisible(scope: string) { return finnhubModule.isQuoteScopeVisible.call(this, scope); }
+    isQuoteScopeVisible(scope: string) { return finnhubRequestsModule.isQuoteScopeVisible.call(this, scope); }
 
-    syncQuoteScopesToActiveView() { return finnhubModule.syncQuoteScopesToActiveView.call(this); }
+    syncQuoteScopesToActiveView() { return priceRefreshModule.syncQuoteScopesToActiveView.call(this); }
 
-    initMarketStatus() { return finnhubModule.initMarketStatus.call(this); }
+    initMarketStatus() { return marketStatusModule.initMarketStatus.call(this); }
 
-    async fetchMarketStatus() { return finnhubModule.fetchMarketStatus.call(this); }
+    async fetchMarketStatus() { return marketStatusModule.fetchMarketStatus.call(this); }
 
-    async fetchEarningsCalendar(tickers: string[], toDate: string) { return finnhubModule.fetchEarningsCalendar.call(this, tickers, toDate); }
-    async fetchStockMetrics(ticker: string) { return finnhubModule.fetchStockMetrics.call(this, ticker); }
-    async fetchSignalsData(ticker: string) { return finnhubModule.fetchSignalsData.call(this, ticker); }
-    async fetchDividendCalendar(from: string, to: string) { return finnhubModule.fetchDividendCalendar.call(this, from, to); }
-    async fetchCompanyProfile(ticker: string) { return finnhubModule.fetchCompanyProfile.call(this, ticker); }
-    async fetchEarningsDate(ticker: string, toDate: string) { return finnhubModule.fetchEarningsDate.call(this, ticker, toDate); }
-    async fetchEarningsSurprise(ticker: string) { return finnhubModule.fetchEarningsSurprise.call(this, ticker); }
-    getEarningsDateForTrade(trade: Record<string, unknown>) { return finnhubModule.getEarningsDateForTrade.call(this, trade); }
+    async fetchEarningsCalendar(tickers: string[], toDate: string) { return companyDataModule.fetchEarningsCalendar.call(this, tickers, toDate); }
+    async fetchStockMetrics(ticker: string) { return companyDataModule.fetchStockMetrics.call(this, ticker); }
+    async fetchSignalsData(ticker: string) { return companyDataModule.fetchSignalsData.call(this, ticker); }
+    async fetchDividendCalendar(from: string, to: string) { return companyDataModule.fetchDividendCalendar.call(this, from, to); }
+    async fetchCompanyProfile(ticker: string) { return companyDataModule.fetchCompanyProfile.call(this, ticker); }
+    async fetchEarningsDate(ticker: string, toDate: string) { return companyDataModule.fetchEarningsDate.call(this, ticker, toDate); }
+    async fetchEarningsSurprise(ticker: string) { return companyDataModule.fetchEarningsSurprise.call(this, ticker); }
+    getEarningsDateForTrade(trade: Record<string, unknown>) { return companyDataModule.getEarningsDateForTrade.call(this, trade); }
 
     applyPositionHighlight(row: Parameters<typeof highlightsModule.applyPositionHighlight>[0], trade: Parameters<typeof highlightsModule.applyPositionHighlight>[1], currentPrice: number | null = null) { return highlightsModule.applyPositionHighlight.call(this, row, trade, currentPrice); }
 
@@ -2048,7 +1622,7 @@ class GammaLedger {
 
     calculateRobinhoodFees(quantity: number, premium: number, total: number) { return importRobinhoodModule.calculateRobinhoodFees.call(this, quantity, premium, total); }
 
-    buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}) { return importRobinhoodModule.buildRobinhoodImportPayload.call(this, parsed, context); }
+    buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context: ImportContext = {}) { return csvOrdersModule.buildRobinhoodImportPayload.call(this, parsed, context); }
 
     /**
      * Consolidate multiple legs from split orders into aggregated legs.
@@ -2056,9 +1630,9 @@ class GammaLedger {
      */
     consolidateImportLegs(legs: Parameters<typeof importPositionKeysModule.consolidateImportLegs>[0] = []) { return importPositionKeysModule.consolidateImportLegs.call(this, legs); }
 
-    buildLegFromRobinhoodTransaction(transaction: Parameters<typeof importRobinhoodModule.buildLegFromRobinhoodTransaction>[0]) { return importRobinhoodModule.buildLegFromRobinhoodTransaction.call(this, transaction); }
+    buildLegFromRobinhoodTransaction(transaction: Parameters<typeof csvOrdersModule.buildLegFromRobinhoodTransaction>[0]) { return csvOrdersModule.buildLegFromRobinhoodTransaction.call(this, transaction); }
 
-    applyRobinhoodImportResult(importResult: Parameters<typeof importRobinhoodModule.applyRobinhoodImportResult>[0], context: ImportContext = {}) { return importRobinhoodModule.applyRobinhoodImportResult.call(this, importResult, context); }
+    applyRobinhoodImportResult(importResult: Parameters<typeof csvOrdersModule.applyRobinhoodImportResult>[0], context: ImportContext = {}) { return csvOrdersModule.applyRobinhoodImportResult.call(this, importResult, context); }
 
     parseOfx(raw: string) { return importOfxModule.parseOfx.call(this, raw); }
 
@@ -2092,9 +1666,9 @@ class GammaLedger {
 
     composeImportNotes(context: Parameters<typeof importPositionKeysModule.composeImportNotes>[0] = {}, options: Parameters<typeof importPositionKeysModule.composeImportNotes>[1] = {}) { return importPositionKeysModule.composeImportNotes.call(this, context, options); }
 
-    buildOfxImportPayload(parsed: Parameters<typeof importOfxModule.buildOfxImportPayload>[0], context: ImportContext = {}) { return importOfxModule.buildOfxImportPayload.call(this, parsed, context); }
+    buildOfxImportPayload(parsed: Parameters<typeof ofxOrdersModule.buildOfxImportPayload>[0], context: ImportContext = {}) { return ofxOrdersModule.buildOfxImportPayload.call(this, parsed, context); }
 
-    applyOfxImportResult(importResult: Parameters<typeof importOfxModule.applyOfxImportResult>[0], context: ImportContext = {}) { return importOfxModule.applyOfxImportResult.call(this, importResult, context); }
+    applyOfxImportResult(importResult: Parameters<typeof ofxOrdersModule.applyOfxImportResult>[0], context: ImportContext = {}) { return ofxOrdersModule.applyOfxImportResult.call(this, importResult, context); }
 
     processLoadedData(data: Record<string, unknown>, metadata: Record<string, unknown> = {}) { return persistModule.processLoadedData.call(this, data, metadata); }
 

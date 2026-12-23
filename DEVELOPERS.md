@@ -63,7 +63,7 @@ The dev server:
 gammaledger/
 ├── index.html          ← App shell; loads src/index.ts
 ├── vite.config.ts      ← Vite config and path aliases
-├── tsconfig.json       ← Root TypeScript config (seven src/ folders add strict mode)
+├── tsconfig.json       ← Root TypeScript config (strict)
 ├── src/
 │   ├── index.ts        ← GammaLedger class; wires the modules below as thin delegators
 │   ├── core/           ← Config, storage, schemas, migration, sample data
@@ -76,7 +76,8 @@ gammaledger/
 │   ├── ai/             ← AI coach, prompts, watchlist scans
 │   ├── database/       ← Loading and saving database files
 │   ├── settings/       ← User settings
-│   ├── styles/         ← app.css
+│   ├── startup.ts      ← Loads settings and data, prepares the page
+│   ├── styles/         ← app.css loads the other files; their order matters
 │   └── types/          ← Shared types (`@types-gl`)
 ├── public/             ← Static assets served as they are
 ├── scripts/            ← Checks and release helpers
@@ -115,7 +116,8 @@ The share-card PNG export uses browser-native Canvas APIs, not a CDN runtime:
 2. Export plain functions typed `this: SomeContext`, listing only the fields they need.
 3. Add a one-line delegator in `GammaLedger` (`src/index.ts`).
 4. Keep code outside `src/ui/` free of DOM references.
-5. Write the failing test first, in `tests/unit/`.
+5. Give each file one job and at most 900 lines (`npm run check:file-size`).
+6. Write the failing test first, in `tests/unit/`.
 
 See [AGENTS.md](./AGENTS.md) for the rules that apply to all code.
 

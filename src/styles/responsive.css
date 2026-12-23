@@ -1,0 +1,345 @@
+/* Smaller screens. */
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+  .app-header {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-12);
+    text-align: center;
+  }
+
+  .header-left {
+    width: 100%;
+  }
+
+  .header-right {
+    width: 100%;
+    align-items: center;
+  }
+
+  .file-management {
+    justify-content: center;
+  }
+
+  .file-info {
+    justify-content: center;
+  }
+
+  .strategy-analysis-row {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-tables {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-section {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    width: 200px;
+  }
+
+  .main-content {
+    margin-left: 200px;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-cards-row {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+
+  .trades-filters-toggle {
+    display: inline-flex;
+  }
+
+  .trades-header__controls {
+    align-items: center;
+  }
+
+  .trades-actions {
+    margin-left: auto;
+  }
+
+  .settings-card {
+    padding: var(--space-20);
+  }
+
+  .settings-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chart-full-width .echarts-chart {
+    min-width: 0;
+  }
+
+  .settings-section__header {
+    text-align: center;
+  }
+
+  .settings-section__header p {
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--duration-normal) var(--ease-standard), visibility 0s linear var(--duration-normal);
+    z-index: 1000;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--duration-normal) var(--ease-standard);
+  }
+
+  .main-content {
+    margin-left: 0;
+  }
+
+  .app-header {
+    padding: var(--space-16);
+  }
+
+  .trades-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .trades-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .trades-filters {
+    display: none;
+    opacity: 0;
+  }
+
+  .trades-filters.is-open {
+    display: flex;
+    opacity: 1;
+  }
+
+  .trades-filters-toggle {
+    display: inline-flex;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .trades-filters-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+
+  .trades-filters-search {
+    width: 100%;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .view {
+    padding: var(--space-16) var(--space-16) var(--ai-chat-safe-area);
+  }
+
+  .overview-cards-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .risk-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .file-management {
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .file-management .btn {
+    font-size: var(--font-size-sm);
+    padding: var(--space-6) var(--space-12);
+  }
+
+  .dashboard-tables {
+    grid-template-columns: 1fr;
+    gap: var(--space-20);
+  }
+
+  .chart-full-width .echarts-chart {
+    min-width: 0;
+  }
+
+  .settings-section {
+    gap: var(--space-16);
+  }
+
+  .settings-card {
+    padding: var(--space-16);
+  }
+}
+
+@media (max-width: 480px) {
+
+  .trades-filters-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trades-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .trades-actions .btn {
+    width: 100%;
+  }
+
+  .trades-filters-toggle {
+    font-size: var(--font-size-sm);
+  }
+
+  .overview-cards-row,
+  .risk-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .table-container {
+    font-size: var(--font-size-sm);
+  }
+
+  th,
+  td {
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .chart-full-width .echarts-chart {
+    min-width: 0;
+  }
+
+  .settings-card {
+    padding: var(--space-16);
+  }
+
+  .settings-input-row .form-control,
+  .settings-input-row .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .stackable-table-container {
+    border: none;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .stackable-table {
+    display: block;
+    width: 100%;
+  }
+
+  .stackable-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  .stackable-table tbody {
+    display: grid;
+    gap: var(--space-16);
+  }
+
+  .stackable-table tbody tr {
+    display: grid;
+    gap: var(--space-12);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-base);
+    background: var(--color-surface);
+    padding: var(--space-16);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .stackable-table td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding: var(--space-4) 0;
+  }
+
+  .stackable-table td::before {
+    content: attr(data-label);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: var(--font-size-xs);
+    opacity: 0.85;
+  }
+
+  .stackable-table td > * {
+    width: 100%;
+  }
+
+  .stackable-table .actions-cell {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .stackable-table .action-btn {
+    flex: 1 1 120px;
+    min-width: 120px;
+  }
+}
+
+/* Loading and empty states */
+.loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--space-32);
+  color: var(--color-text-secondary);
+}
+
+.empty-state {
+  text-align: center;
+  padding: var(--space-32);
+  color: var(--color-text-secondary);
+}
+
+.empty-state h3 {
+  margin-bottom: var(--space-8);
+}
+
+/* Chart responsiveness */
+.chart-container .echarts-chart {
+  max-width: 100%;
+}
+
+/* Focus states for accessibility */
+.nav-item:focus-visible,
+.action-btn:focus-visible,
+.ticker-link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}

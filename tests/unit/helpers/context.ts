@@ -3,6 +3,9 @@
 // against a different copy of a function than the app runs.
 import { readFileSync } from 'node:fs'
 import * as legsModule from '../../../src/trades/legs'
+import * as legSummaryModule from '../../../src/trades/leg-summary'
+import * as lifecycleModule from '../../../src/trades/lifecycle'
+import * as enrichModule from '../../../src/trades/enrich'
 import * as positionsModule from '../../../src/trades/positions'
 import * as wheelModule from '../../../src/trades/wheel'
 import * as pmccModule from '../../../src/trades/pmcc'
@@ -12,9 +15,13 @@ import * as legFormModule from '../../../src/trades/leg-form'
 import * as pnlModule from '../../../src/calculations/pnl'
 import * as legRealizationModule from '../../../src/calculations/leg-realization'
 import * as statsModule from '../../../src/calculations/stats'
+import * as assignmentStatsModule from '../../../src/calculations/assignment-stats'
 import * as shareCardModule from '../../../src/ui/share-card'
+import * as profitRangesModule from '../../../src/ui/profit-ranges'
 import * as mcpModule from '../../../src/integrations/mcp'
 import * as importOfxModule from '../../../src/imports/ofx'
+import * as ofxOrdersModule from '../../../src/imports/ofx-orders'
+import * as csvOrdersModule from '../../../src/imports/csv-orders'
 import * as importRobinhoodModule from '../../../src/imports/robinhood'
 import * as importSchwabModule from '../../../src/imports/schwab'
 import * as importPositionKeysModule from '../../../src/imports/position-keys'
@@ -26,9 +33,10 @@ import * as fmt from '../../../src/utils/formatting'
 
 type Fn = (...args: unknown[]) => unknown
 const modules: Record<string, Record<string, unknown>> = {
-    legsModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
-    legFormModule, pnlModule, legRealizationModule, statsModule, dates, dom, fmt,
-    shareCardModule, mcpModule, importOfxModule, importRobinhoodModule, importSchwabModule, importPositionKeysModule, importMergeModule
+    legsModule, legSummaryModule, lifecycleModule, enrichModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
+    legFormModule, pnlModule, legRealizationModule, statsModule, assignmentStatsModule, dates, dom, fmt,
+    shareCardModule, profitRangesModule, mcpModule,
+    importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule
 }
 
 const source = readFileSync(new URL('../../../src/index.ts', import.meta.url), 'utf8')

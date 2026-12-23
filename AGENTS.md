@@ -1,7 +1,7 @@
 # GammaLedger — AI Agent Code Context
 
 Privacy-first, local-first options trading journal and analytics dashboard. Single-page
-TypeScript + Vite app (~83 ES modules → one bundle in `dist/`), no backend. Live: https://gammaledger.com. AGPLv3.
+TypeScript + Vite app (~180 ES modules → one bundle in `dist/`), no backend. Live: https://gammaledger.com. AGPLv3.
 
 ## Commands
 ```bash
@@ -29,6 +29,10 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
   + subpaths) — see `tsconfig.json`/`vite.config.ts`.
 - One `tsconfig.json`, `strict: true`. No `any` in `src/` (`npm run check:no-any` fails on
   it): use a real type, or `unknown` plus a check.
+- One job per file, at most 900 lines (`npm run check:file-size` fails above that). Long functions
+  are lists of named steps. `src/index.ts` holds only fields and delegators; startup is in
+  `src/startup.ts`, page events in `src/ui/bind-events.ts`.
+- Styles: `src/styles/app.css` loads the other files. Their order matters.
 
 ## Data model
 - `Trade` (persisted, `src/types/trade.ts`) → `EnrichedTrade` (runtime) via

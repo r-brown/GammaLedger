@@ -28,7 +28,7 @@ export function parseCalendarDate(value: string | Date | null | undefined): Date
 /**
  * The calendar day of an expiration as a UTC day number. A date-only string is its literal day;
  * a Date is read by its UTC day, matching parseDateValue (date-only strings parse at UTC midnight)
- * and the market-close cutoff in trades/legs.ts.
+ * and the market-close cutoff in trades/lifecycle.ts.
  */
 function expirationDayUTC(expiration: string | Date | null | undefined): number | null {
     if (expiration instanceof Date) {

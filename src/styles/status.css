@@ -1,0 +1,360 @@
+/* Badges, profit colors and row highlights. */
+
+/* Status badges - NEW STYLING */
+.status-badge {
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  white-space: nowrap;
+}
+
+.status-badge.open {
+  background-color: rgba(17, 177, 103, 0.2);
+  color: #2ccf83;
+  border: 1px solid rgba(41, 168, 109, 0.481);
+}
+
+.status-badge.closed {
+  background-color: rgba(167, 167, 167, 0.183);
+  align-self: center;
+  border: 1px solid rgba(204, 204, 204, 0.4);
+}
+
+.status-badge.assigned {
+  background-color: rgba(244, 196, 45, 0.22);
+  color: #d39c00;
+  border: 1px solid rgba(211, 156, 0, 0.45);
+}
+
+.status-badge.expired {
+  background-color: rgba(208, 48, 78, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(208, 48, 78, 0.45);
+}
+
+.status-badge.rolling {
+  background-color: rgba(52, 120, 246, 0.16);
+  color: #3b82f6;
+  border: 1px solid rgba(52, 120, 246, 0.45);
+}
+
+/* Option type badges */
+.option-type-badge {
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  white-space: nowrap;
+}
+
+.option-type-badge.type-call {
+  background-color: rgba(34, 197, 94, 0.15);
+  color: #16a34a;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.option-type-badge.type-put {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.option-type-badge.type-multi {
+  background-color: rgba(139, 92, 246, 0.15);
+  color: #7c3aed;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+/* Status color classes for backward compatibility */
+.status-open {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-medium);
+}
+
+.status-closed {
+  color: var(--color-success);
+  font-weight: var(--font-weight-medium);
+}
+
+.status-expired {
+  color: var(--color-error);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Trade Type styling */
+.trade-type-bto {
+  color: var(--color-success);
+  font-weight: var(--font-weight-medium);
+}
+
+.trade-type-sto {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-medium);
+}
+
+.trade-type-stc {
+  color: var(--color-info);
+  font-weight: var(--font-weight-medium);
+}
+
+.trade-type-btc {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+/* P&L styling */
+.pl-positive {
+  color: var(--color-gain);
+  font-weight: var(--font-weight-medium);
+}
+
+.pl-negative {
+  color: var(--color-loss);
+  font-weight: var(--font-weight-medium);
+}
+
+.pl-warning {
+  color: var(--color-warning, #f59e0b);
+  font-weight: var(--font-weight-medium);
+}
+
+.pl-neutral {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Action buttons in tables */
+.action-btn {
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--font-size-sm);
+  border-radius: var(--radius-sm);
+  border: none;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.quote-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.quote-cell[data-price-state="loading"] {
+  color: var(--color-text-secondary);
+}
+
+.quote-cell[data-price-state="refreshing"] .quote-price {
+  opacity: 0.85;
+}
+
+.quote-cell.quote-error {
+  color: var(--color-text-secondary);
+}
+
+.quote-cell.quote-error .link-button {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.quote-cell.quote-error .link-button:hover,
+.quote-cell.quote-error .link-button:focus-visible {
+  color: var(--color-primary-hover);
+}
+
+.quote-cell .quote-price {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.quote-cell .quote-change {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.quote-cell .quote-change.is-up {
+  color: var(--color-trend-up);
+}
+
+.quote-cell .quote-change.is-down {
+  color: var(--color-trend-down);
+}
+
+.quote-cell .quote-change.is-flat {
+  color: var(--color-text-secondary);
+}
+
+.quote-cell .quote-age,
+.quote-cell[data-quote-state="stale"] {
+  color: var(--color-text-secondary);
+}
+
+.quote-cell .quote-age {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+}
+
+.feature-disabled {
+  opacity: 0.55;
+  filter: grayscale(10%);
+}
+
+.feature-disabled-note {
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.feature-disabled-label {
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+/* ITM position highlighting - entire row (HTML tables + AG Grid) */
+tr.position-itm td,
+.ag-row.position-itm .ag-cell {
+  background-color: #5900c611;
+}
+
+/* DTE number highlighting for expiration warnings - text only, no background */
+td.position-expiring-warning,
+.ag-cell.position-expiring-warning {
+  font-weight: 700;
+  color: #FF8800;
+}
+
+td.position-expiring-critical,
+.ag-cell.position-expiring-critical {
+  font-weight: 700;
+  color: #FF0000;
+}
+
+/* Combined ITM + expiring states */
+tr.position-itm.position-expiring-warning td,
+.ag-row.position-itm .ag-cell.position-expiring-warning {
+  background: linear-gradient(
+    90deg,
+    #E7D4FF 0%,
+    #fff2a8 100%
+  );
+}
+
+tr.position-itm.position-expiring-critical td,
+.ag-row.position-itm .ag-cell.position-expiring-critical {
+  background: linear-gradient(
+    90deg,
+    #E7D4FF 0%,
+    #ffd0d0 100%
+  );
+}
+
+.action-btn--edit {
+  background-color: var(--color-bg-3);
+  color: var(--color-text);
+  margin-right: 5px;
+}
+
+.action-btn--edit:hover {
+  background-color: var(--color-secondary);
+}
+
+.action-btn--delete {
+  background-color: var(--color-bg-4);
+  color: var(--color-error);
+}
+
+.action-btn--delete:hover {
+  background-color: rgba(var(--color-error-rgb), 0.1);
+}
+
+.action-btn--pl {
+  background-color: var(--color-bg-5);
+  color: var(--color-text);
+  margin-right: 5px;
+}
+
+.action-btn--pl:hover {
+  background-color: var(--color-secondary);
+}
+
+.action-btn--expand {
+  background-color: var(--color-secondary);
+  color: var(--color-text);
+}
+
+.action-btn--expand:hover {
+  background-color: var(--color-secondary-hover);
+}
+
+/* Market condition badges */
+.market-bullish {
+  background-color: var(--color-bg-3);
+  color: var(--color-success);
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.market-bearish {
+  background-color: var(--color-bg-4);
+  color: var(--color-error);
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.market-neutral {
+  background-color: var(--color-bg-2);
+  color: var(--color-warning);
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.market-high-vol,
+.market-low-vol,
+.market-defensive {
+  background-color: var(--color-bg-1);
+  color: var(--color-info);
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Utility classes */
+.hidden {
+  display: none !important;
+}

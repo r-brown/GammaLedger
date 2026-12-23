@@ -1,6 +1,6 @@
 // "3 of 4 beats" counts only quarters with a reported result.
 import { expect, it } from 'vitest'
-import { countEarningsBeats } from '../../src/ui/tables/position-detail-panel'
+import { countEarningsBeats } from '../../src/ui/position-detail/signals'
 
 const quarter = (surprisePercent: number | null) => ({ period: '', quarter: 1, year: 2026, actual: null, estimate: null, surprisePercent })
 

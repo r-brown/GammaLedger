@@ -1,0 +1,423 @@
+/* Positions, Wheel/PMCC tracker and Credit Playbook. */
+
+/* Dashboard Tables */
+.dashboard-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-24);
+}
+
+.active-positions,
+.recent-trades,
+.assigned-positions {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-20);
+}
+
+.active-positions h3,
+.recent-trades h3,
+.assigned-positions h3 {
+  margin-bottom: var(--space-16);
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+}
+
+.assigned-positions {
+  grid-column: 1 / -1; /* Span full width below the two-column layout */
+  margin-top: var(--space-24);
+}
+
+/* Wheel / PMCC tracker column sizing */
+/* Columns: Ticker, Strategy, Status, Coverage, Assigned Date, Shares, Strike, Assignment Cost Basis, Premium, Eff Cost Basis, Current Price, Market Value, Unrealized G/L, Notes */
+/* First 13 columns: equally distributed (81.25% / 13 = ~6.25% each), Notes: 25% */
+#assigned-positions-table th:nth-child(1),
+#assigned-positions-table td:nth-child(1),
+#assigned-positions-table th:nth-child(2),
+#assigned-positions-table td:nth-child(2),
+#assigned-positions-table th:nth-child(3),
+#assigned-positions-table td:nth-child(3),
+#assigned-positions-table th:nth-child(4),
+#assigned-positions-table td:nth-child(4),
+#assigned-positions-table th:nth-child(5),
+#assigned-positions-table td:nth-child(5),
+#assigned-positions-table th:nth-child(6),
+#assigned-positions-table td:nth-child(6),
+#assigned-positions-table th:nth-child(7),
+#assigned-positions-table td:nth-child(7),
+#assigned-positions-table th:nth-child(8),
+#assigned-positions-table td:nth-child(8),
+#assigned-positions-table th:nth-child(9),
+#assigned-positions-table td:nth-child(9),
+#assigned-positions-table th:nth-child(10),
+#assigned-positions-table td:nth-child(10),
+#assigned-positions-table th:nth-child(11),
+#assigned-positions-table td:nth-child(11),
+#assigned-positions-table th:nth-child(12),
+#assigned-positions-table td:nth-child(12),
+#assigned-positions-table th:nth-child(13),
+#assigned-positions-table td:nth-child(13) {
+  width: 6.25%;
+}
+
+#assigned-positions-table th:nth-child(14),
+#assigned-positions-table td:nth-child(14) {
+  width: 25%;
+}
+
+#assigned-positions-table td:nth-child(13) {
+  word-break: break-word;
+}
+
+/* Coverage indicator styling */
+.coverage-indicator-wrapper {
+  display: flex;
+  align-items: center;
+}
+
+.coverage-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-4);
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.coverage-badge.coverage-full {
+  background-color: rgba(var(--color-success-rgb, 33, 128, 141), 0.15);
+  color: var(--color-success);
+  border: 1px solid rgba(var(--color-success-rgb, 33, 128, 141), 0.3);
+}
+
+.coverage-badge.coverage-partial {
+  background-color: rgba(var(--color-warning-rgb, 168, 75, 47), 0.15);
+  color: var(--color-warning);
+  border: 1px solid rgba(var(--color-warning-rgb, 168, 75, 47), 0.3);
+}
+
+.coverage-badge.coverage-none {
+  background-color: rgba(var(--color-danger-rgb, 178, 56, 45), 0.15);
+  color: var(--color-danger);
+  border: 1px solid rgba(var(--color-danger-rgb, 178, 56, 45), 0.3);
+}
+
+.coverage-badge.coverage-na {
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  border: none;
+  padding: 0;
+}
+
+.coverage-warning-icon,
+.coverage-alert-icon {
+  font-size: var(--font-size-sm);
+}
+
+.coverage-warning-icon {
+  color: var(--color-warning);
+}
+
+.coverage-alert-icon {
+  color: var(--color-danger);
+}
+
+/* Market Value and Unrealized G/L cell styling */
+#assigned-positions-table .unrealized-gl-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.2;
+}
+
+#assigned-positions-table .gl-absolute {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+#assigned-positions-table .gl-percent {
+  font-size: var(--font-size-xs);
+  opacity: 0.85;
+}
+
+.section-help-text {
+  margin: calc(-1 * var(--space-8)) 0 var(--space-16) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+/* Credit Playbook View */
+.credit-playbook-header {
+  margin-bottom: var(--space-24);
+}
+
+.credit-playbook-metrics {
+  display: grid;
+  gap: var(--space-20);
+  width: 100%;
+  max-width: 100%;
+}
+
+.credit-playbook-metric-group {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.credit-playbook-metric-group__title {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.credit-playbook-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-12);
+}
+
+.credit-playbook-metric--featured {
+  border-color: rgba(var(--color-teal-500-rgb), 0.45);
+  box-shadow: 0 0 0 1px rgba(var(--color-teal-500-rgb), 0.12), var(--shadow-sm);
+}
+
+.credit-playbook-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+  align-items: end;
+  padding: var(--space-20);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-24);
+}
+
+.credit-playbook-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.credit-playbook-filter .filter-label {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.credit-playbook-filter--strategy {
+  flex: 1 1 100%;
+}
+
+.credit-playbook-filter--strategy .filter-chip-group {
+  margin-bottom: 0;
+  align-items: flex-start;
+}
+
+.credit-playbook-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  margin: calc(-1 * var(--space-8)) 0 var(--space-12);
+  padding: 0 var(--space-4);
+}
+
+.credit-playbook-table-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.credit-playbook-table-summary__label {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.credit-playbook-table-summary__detail {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.credit-playbook-table-summary__label.is-paused,
+.credit-playbook-table-summary__detail.is-paused {
+  color: var(--color-text-secondary);
+}
+
+.credit-playbook-refresh-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  align-items: flex-start;
+  flex: 0 0 auto;
+}
+
+#credit-playbook-refresh-quotes.is-refreshing {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.credit-playbook-table-container {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+#credit-playbook-table {
+  font-size: var(--font-size-sm);
+  height: clamp(500px, 68vh, 760px);
+}
+
+#credit-playbook-table th,
+#credit-playbook-table td {
+  white-space: nowrap;
+}
+
+#credit-playbook-table td.position-detail-cell {
+  white-space: normal;
+  max-width: 240px;
+  line-height: 1.45;
+}
+
+.credit-playbook-ticker-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  height: 100%;
+  width: 100%;
+}
+
+.credit-playbook-row-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: var(--font-size-base);
+}
+
+.credit-playbook-row-toggle:hover,
+.credit-playbook-row-toggle:focus-visible {
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.credit-playbook-trade-detail {
+  display: grid;
+  gap: var(--space-20);
+  padding: var(--space-16) var(--space-20) var(--space-20);
+  background: var(--color-background);
+  white-space: normal;
+}
+
+.credit-playbook-trade-detail__section {
+  min-width: 0;
+  padding: var(--space-16);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-base);
+  background: var(--color-surface);
+}
+
+.credit-stage-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.credit-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  background: rgba(var(--color-brown-600-rgb), 0.08);
+  color: var(--color-text);
+}
+
+.credit-stage--primary {
+  background: rgba(var(--color-teal-500-rgb), 0.12);
+  color: var(--color-teal-700);
+}
+
+.credit-stage--warning {
+  background: rgba(var(--color-warning-rgb), 0.18);
+  color: var(--color-warning);
+}
+
+.credit-playbook-detail-meta {
+  display: block;
+  margin-top: var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.credit-playbook-view .pl-positive {
+  color: var(--color-gain);
+  font-weight: var(--font-weight-medium);
+}
+
+.credit-playbook-view .pl-negative {
+  color: var(--color-loss);
+  font-weight: var(--font-weight-medium);
+}
+
+.credit-playbook-view .pl-neutral {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (max-width: 980px) {
+  .credit-playbook-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .credit-playbook-metrics {
+    width: 100%;
+  }
+
+  .credit-playbook-controls {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .credit-playbook-table-toolbar {
+    align-items: stretch;
+  }
+
+  .credit-playbook-table-container {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 620px) {
+  .credit-playbook-table-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-12);
+    margin-top: 0;
+  }
+}

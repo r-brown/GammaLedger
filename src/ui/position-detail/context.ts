@@ -1,0 +1,33 @@
+// What the detail panel of a ticker uses from the app.
+
+import type { StockMetrics, SignalsData, CompanyProfile, EarningsSurprise, CachedQuoteEntry } from '../../types/integrations.js'
+import type { AIReadView, AskCoachRequest } from '../../types/ai.js'
+
+/** AI members GammaLedger provides; optional so non-AI contexts still type-check. */
+export interface PanelAIHost {
+  isAIConfigured?(): boolean
+  askCoachAboutTicker?(request: AskCoachRequest): void | Promise<void>
+  requestAIRead?(ticker: string): Promise<AIReadView | null>
+  /** True when consent and a configured engine allow typed decisions (G2). */
+  isAIDecisionAvailable?(): boolean
+}
+
+export interface PositionDetailPanelContext extends PanelAIHost {
+  metricsCache: Map<string, StockMetrics | 'loading' | 'error'>
+  signalsCache: Map<string, SignalsData | 'loading' | 'error'>
+  profileCache: Map<string, CompanyProfile | 'loading' | 'error'>
+  earningsCache: Map<string, EarningsSurprise[] | 'loading' | 'error'>
+  metricsPromiseMap: Map<string, Promise<StockMetrics | null>>
+  signalsPromiseMap: Map<string, Promise<SignalsData | null>>
+  profilePromiseMap: Map<string, Promise<CompanyProfile | null>>
+  earningsPromiseMap: Map<string, Promise<EarningsSurprise[] | null>>
+  fetchSignalsData(ticker: string): Promise<SignalsData | null>
+  fetchStockMetrics(ticker: string): Promise<StockMetrics | null>
+  fetchCompanyProfile(ticker: string): Promise<CompanyProfile | null>
+  fetchEarningsSurprise(ticker: string): Promise<EarningsSurprise[] | null>
+  finnhub: { apiKey: string | null; cache: Map<string, CachedQuoteEntry> }
+  getCachedQuote(ticker: string): CachedQuoteEntry | null
+  formatCurrency(v: unknown): string
+  formatDate(v: unknown): string
+  formatNumber(v: unknown, opts?: { decimals?: number }): string | null
+}

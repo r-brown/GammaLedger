@@ -8,12 +8,9 @@ import {
   type GridOptions,
   type ICellRendererParams
 } from './ag-grid.js'
-import {
-  buildRowsWithDetail,
-  createAskCoachButton,
-  createPositionDetailPanelRenderer,
-  type PositionDetailPanelContext
-} from './position-detail-panel.js'
+import { buildRowsWithDetail, createPositionDetailPanelRenderer } from '../position-detail/panel.js'
+import { createAskCoachButton } from '../position-detail/ai-read.js'
+import { type PositionDetailPanelContext } from '../position-detail/context.js'
 import { computeAttentionByTrade, type AttentionItem } from '../attention.js'
 import type { EarningsCalendarEntry } from '../../types/integrations.js'
 import type { NormalizedLeg } from '@types-gl/leg'
