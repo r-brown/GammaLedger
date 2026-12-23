@@ -1,6 +1,7 @@
 // Reading a Robinhood CSV file.
 
 import type { ImportContext, ImportLogEntry, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { splitCsvRows } from '@utils/import-csv'
 
 interface RobinhoodContext {
     importRobinhoodCsvFile(file: File, context?: ImportContext): Promise<void>
@@ -94,13 +95,8 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
     }
 
     const transactions: ImportTransaction[] = [];
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) {
-            continue;
-        }
-
-        const values = this.parseCsvRow(line);
+    for (const { text, line } of splitCsvRows(lines, 1, headers.length)) {
+        const values = this.parseCsvRow(text);
         const activityDate = values[headerMap['Activity Date']] || '';
         const processDate = values[headerMap['Process Date']] || '';
         const description = values[headerMap['Description']] || '';
@@ -123,7 +119,7 @@ export function parseRobinhoodCsv(this: RobinhoodContext, raw: string) {
             quantity: quantityRaw,
             price: priceRaw,
             amount: amountRaw,
-            rowIndex: i
+            rowIndex: line
         });
 
         if (transaction) {
@@ -430,48 +426,30 @@ export function mapRobinhoodTransCode(transCode: unknown) {
     }
 }
 
-export function parseRobinhoodDate(value: string) {
-    if (!value) {
-        return null;
-    }
-
-    const match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (match) {
-        const month = parseInt(match[1], 10) - 1;
-        const day = parseInt(match[2], 10);
-        const year = parseInt(match[3], 10);
-        const date = new Date(year, month, day);
-        if (!isNaN(date.getTime())) {
-            return date;
-        }
-    }
-
-    const parsed = new Date(value);
-    return isNaN(parsed.getTime()) ? null : parsed;
+/** YYYY-MM-DD, or '' for a day that does not exist. */
+function isoDay(year: number, month: number, day: number): string {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : '';
 }
 
+/** The calendar day written in a file as YYYY-MM-DD, whatever the user's time zone; '' if it is none. */
 export function normalizeRobinhoodDate(value: unknown) {
-    // Returns YYYY-MM-DD without timezone shifts from MM/DD/YYYY or ISO-ish inputs
-    if (!value) {
+    const text = String(value ?? '').trim();
+    if (!text) {
         return '';
     }
 
-    const str = value.toString().trim();
-    const mdy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
     if (mdy) {
-        const month = String(parseInt(mdy[1], 10)).padStart(2, '0');
-        const day = String(parseInt(mdy[2], 10)).padStart(2, '0');
-        const year = mdy[3];
-        return `${year}-${month}-${day}`;
+        return isoDay(Number(mdy[3]), Number(mdy[1]), Number(mdy[2]));
+    }
+    const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/.exec(text);
+    if (ymd) {
+        return isoDay(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]));
     }
 
-    // Try Date parsing but convert back to ISO date-only
-    const parsed = new Date(str);
-    if (!isNaN(parsed.getTime())) {
-        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-    }
-
-    return '';
+    const parsed = new Date(text);
+    return isNaN(parsed.getTime()) ? '' : isoDay(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 export function parseRobinhoodNumber(value: unknown) {

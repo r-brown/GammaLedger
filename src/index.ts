@@ -1614,8 +1614,6 @@ class GammaLedger {
 
     mapRobinhoodTransCode(transCode: unknown) { return importRobinhoodModule.mapRobinhoodTransCode.call(this, transCode); }
 
-    parseRobinhoodDate(value: string) { return importRobinhoodModule.parseRobinhoodDate.call(this, value); }
-
     normalizeRobinhoodDate(value: unknown) { return importRobinhoodModule.normalizeRobinhoodDate.call(this, value); }
 
     parseRobinhoodNumber(value: unknown) { return importRobinhoodModule.parseRobinhoodNumber.call(this, value); }

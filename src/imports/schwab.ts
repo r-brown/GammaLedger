@@ -5,6 +5,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { ImportContext, ImportLogEntry, ImportResult, ImportTransaction, OrderType, ToastVariant } from '@types-gl'
+import { splitCsvRows } from '@utils/import-csv'
 
 /** One CSV row, as text. */
 export interface SchwabRow {
@@ -138,12 +139,14 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
     // The header row is not always the first line — exports open with a
     // '"Transactions for account …"' title line.
     let headerIndex = -1;
-    let headerMap: Record<string, number> = {};
+    let columnCount = 0;
+    const headerMap: Record<string, number> = {};
     for (let i = 0; i < Math.min(lines.length, 5); i++) {
         if (!lines[i].trim()) continue;
         const cells = this.parseCsvRow(lines[i]).map((c) => c.trim());
         if (SCHWAB_REQUIRED_HEADERS.every(h => cells.includes(h))) {
             headerIndex = i;
+            columnCount = cells.length;
             cells.forEach((cell, idx) => { headerMap[cell] = idx; });
             break;
         }
@@ -158,11 +161,8 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
     const transactions: ImportTransaction[] = [];
     const skipped: Array<{ action: string; rowIndex: number }> = [];
 
-    for (let i = headerIndex + 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-
-        const cells = this.parseCsvRow(line);
+    for (const { text, line } of splitCsvRows(lines, headerIndex + 1, columnCount)) {
+        const cells = this.parseCsvRow(text);
         const action = col(cells, 'Action');
         const dateRaw = cleanSchwabDate(col(cells, 'Date'));
         if (!action || !dateRaw || /^Transactions?\s+Total/i.test(cells[0] ?? '')) {
@@ -178,13 +178,13 @@ export function parseSchwabCsv(this: SchwabImportContext, raw: string) {
             price: col(cells, 'Price'),
             fees: col(cells, 'Fees & Comm'),
             amount: col(cells, 'Amount'),
-            rowIndex: i
+            rowIndex: line
         });
 
         if (tx) {
             transactions.push(tx);
         } else {
-            skipped.push({ action, rowIndex: i });
+            skipped.push({ action, rowIndex: line });
         }
     }
 

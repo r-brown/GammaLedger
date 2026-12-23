@@ -4,7 +4,8 @@
 // The dialog is built with DOM APIs (no innerHTML with file content).
 // Uses the .call(this, …) delegation pattern.
 
-import type { ImportContext, ImportResult, ImportTransaction, ToastVariant } from '@types-gl'
+import type { ImportContext, ImportLogEntry, ImportResult, ImportTransaction, ToastVariant } from '@types-gl'
+import { splitCsvRows } from '@utils/import-csv'
 
 interface CsvMapperContext {
     parseCsvRow(line: string): string[]
@@ -15,6 +16,7 @@ interface CsvMapperContext {
     importMappedCsvTransactions(transactions: ImportTransaction[], context?: ImportContext): Promise<void>
     buildRobinhoodImportPayload(parsed: { transactions: ImportTransaction[] }, context?: ImportContext): ImportResult
     applyRobinhoodImportResult(importResult: ImportResult, context?: ImportContext): void
+    appendImportLog(entry: Partial<ImportLogEntry>): void
 }
 
 const DIALOG_ID = 'csv-mapper-dialog'
@@ -25,14 +27,16 @@ interface FieldSpec {
     required: boolean
     /** header-name fragments used to prefill the column pick */
     hints: string[]
+    /** headers that contain a hint but are another field */
+    not?: RegExp
 }
 
 const FIELDS: FieldSpec[] = [
-    { key: 'date', label: 'Trade date', required: true, hints: ['date'] },
-    { key: 'action', label: 'Action / order type', required: true, hints: ['action', 'trans', 'type', 'side'] },
+    { key: 'date', label: 'Trade date', required: true, hints: ['date'], not: /expir|maturity|settle/ },
+    { key: 'action', label: 'Action / order type', required: true, hints: ['action', 'trans', 'side', 'type'] },
     { key: 'symbol', label: 'Symbol / ticker', required: true, hints: ['symbol', 'ticker', 'instrument'] },
     { key: 'quantity', label: 'Quantity', required: true, hints: ['quantity', 'qty', 'contracts', 'shares'] },
-    { key: 'price', label: 'Price / premium', required: true, hints: ['price', 'premium'] },
+    { key: 'price', label: 'Price / premium', required: true, hints: ['price', 'premium'], not: /strike/ },
     { key: 'amount', label: 'Amount (net cash)', required: false, hints: ['amount', 'net', 'total', 'value'] },
     { key: 'fees', label: 'Fees / commission', required: false, hints: ['fee', 'comm'] },
     { key: 'optionType', label: 'Option type (Call/Put)', required: false, hints: ['option type', 'call/put', 'put/call', 'right'] },
@@ -59,24 +63,25 @@ function guessOrderType(actionValue: string): string {
     return ''
 }
 
-function guessColumn(headers: string[], hints: string[]): number {
+function guessColumn(headers: string[], { hints, not }: FieldSpec): number {
     const lower = headers.map(h => h.toLowerCase())
     for (const hint of hints) {
-        const idx = lower.findIndex(h => h.includes(hint))
+        const idx = lower.findIndex(h => h.includes(hint) && !not?.test(h))
         if (idx !== -1) return idx
     }
     return -1
 }
 
 export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context: ImportContext = {}) {
-    const lines = (raw || '').split(/\r?\n/).filter((l) => l.trim())
-    if (lines.length < 2) {
+    const lines = (raw || '').split(/\r?\n/)
+    const headerIndex = lines.findIndex((l) => l.trim())
+    const headers = this.parseCsvRow(lines[headerIndex] ?? '').map((h) => h.trim())
+    const dataRows = splitCsvRows(lines, headerIndex + 1, headers.length).map(({ text }) => this.parseCsvRow(text))
+    if (!dataRows.length) {
         this.showNotification('CSV file has no data rows to map.', 'error')
         return
     }
 
-    const headers = this.parseCsvRow(lines[0]).map((h) => h.trim())
-    const dataRows: string[][] = lines.slice(1).map((l) => this.parseCsvRow(l))
     const previewRows = dataRows.slice(0, 5)
 
     document.getElementById(DIALOG_ID)?.remove()
@@ -147,7 +152,7 @@ export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context
             opt.textContent = h
             select.appendChild(opt)
         })
-        const guess = guessColumn(headers, field.hints)
+        const guess = guessColumn(headers, field)
         if (guess !== -1) select.value = String(guess)
         fieldSelects.set(field.key, select)
         wrap.appendChild(select)
@@ -224,7 +229,7 @@ export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context
         const actionMap: Record<string, string> = {}
         actionValueSelects.forEach((select, value) => { actionMap[value] = select.value })
 
-        const transactions = buildMappedTransactions.call(this, dataRows, mapping, actionMap)
+        const { transactions, unreadable } = buildMappedTransactions.call(this, dataRows, mapping, actionMap)
         if (!transactions.length) {
             this.showNotification('No importable rows after mapping — check the Action value assignments.', 'error')
             return
@@ -232,19 +237,27 @@ export function openCsvColumnMapper(this: CsvMapperContext, raw: string, context
         dialog.close()
         dialog.remove()
         this.importMappedCsvTransactions(transactions, context)
+        if (unreadable) {
+            this.appendImportLog({
+                type: 'error',
+                message: `CSV import: ${unreadable} row${unreadable === 1 ? ' was' : 's were'} left out because the date, ticker, quantity or option contract is missing or unreadable.`,
+                timestamp: new Date()
+            })
+        }
     })
 
     document.body.appendChild(dialog)
     dialog.showModal()
 }
 
-function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mapping: Record<string, number | null>, actionMap: Record<string, string>): ImportTransaction[] {
+function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mapping: Record<string, number | null>, actionMap: Record<string, string>): { transactions: ImportTransaction[]; unreadable: number } {
     const cell = (row: string[], key: string): string => {
         const idx = mapping[key]
         return idx === null || idx === undefined ? '' : (row[idx] ?? '').trim()
     }
 
     const transactions: ImportTransaction[] = []
+    let unreadable = 0
     rows.forEach((row, rowIndex) => {
         const actionValue = cell(row, 'action')
         const orderType = actionMap[actionValue] || ''
@@ -253,7 +266,10 @@ function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mappi
         const tradeDateIso = this.normalizeRobinhoodDate(cell(row, 'date'))
         const symbol = cell(row, 'symbol').toUpperCase()
         const qty = Math.abs(this.parseRobinhoodNumber(cell(row, 'quantity')) || 0)
-        if (!tradeDateIso || !symbol || !qty) return
+        if (!tradeDateIso || !symbol || !qty) {
+            unreadable += 1
+            return
+        }
 
         const price = Math.abs(this.parseRobinhoodNumber(cell(row, 'price')) || 0)
         const fees = Math.abs(this.parseRobinhoodNumber(cell(row, 'fees')) || 0)
@@ -264,6 +280,11 @@ function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mappi
         const strike = this.parseRobinhoodNumber(cell(row, 'strike'))
         const expirationIso = this.normalizeRobinhoodDate(cell(row, 'expiration'))
         const isOption = Boolean(optionType && strike && expirationIso)
+        // An option without its strike or expiration must not become shares.
+        if (optionType && !isOption) {
+            unreadable += 1
+            return
+        }
 
         const timeKey = tradeDateIso.replace(/-/g, '')
         const actionSide = this.mapOrderTypeToActionSide(orderType)
@@ -294,7 +315,7 @@ function buildMappedTransactions(this: CsvMapperContext, rows: string[][], mappi
             importSource: 'CSV'
         })
     })
-    return transactions
+    return { transactions, unreadable }
 }
 
 export async function importMappedCsvTransactions(this: CsvMapperContext, transactions: ImportTransaction[], context: ImportContext = {}) {

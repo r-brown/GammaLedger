@@ -29,6 +29,12 @@ export interface OfxSecurity {
     } | null
 }
 
+/** An amount as the OFX standard writes it: a point or a comma is the decimal sign. */
+const parseOfxAmount = (text: string): number => Number(text.replace(',', '.')) || 0;
+
+/** The costs of a trade that the OFX standard counts in its total. */
+const OFX_COST_TAGS = ['COMMISSION', 'TAXES', 'FEES', 'LOAD'];
+
 export function parseOfx(this: OfxContext, raw: string) {
     if (typeof raw !== 'string') {
         throw new Error('OFX payload is invalid.');
@@ -100,7 +106,7 @@ export function extractOfxSecurities(this: OfxContext, doc: OfxElementNode) {
             info.option = {
                 underlying: parsedSymbol?.underlying || (ticker ? ticker.split(' ')[0].trim() : ''),
                 type: (optTypeRaw || parsedSymbol?.type || '').toUpperCase(),
-                strike: strikeRaw ? Number(strikeRaw) : parsedSymbol?.strike ?? null,
+                strike: strikeRaw ? parseOfxAmount(strikeRaw) : parsedSymbol?.strike ?? null,
                 expiration: expirationDate ? expirationDate.toISOString().slice(0, 10) : parsedSymbol?.expiration || '',
                 multiplier: multiplierRaw ? Number(multiplierRaw) : parsedSymbol?.multiplier ?? 100
             };
@@ -212,10 +218,10 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
         const securityId = getText(detailNode, 'UNIQUEID');
         const security = securityId ? securities.get(securityId) : null;
 
-        const units = Number(getText(detailNode, 'UNITS') || '0');
-        const unitPrice = Number(getText(detailNode, 'UNITPRICE') || '0');
-        const total = Number(getText(detailNode, 'TOTAL') || '0');
-        const commissionRaw = Number(getText(detailNode, 'COMMISSION') || '0');
+        const units = parseOfxAmount(getText(detailNode, 'UNITS'));
+        const unitPrice = parseOfxAmount(getText(detailNode, 'UNITPRICE'));
+        const total = parseOfxAmount(getText(detailNode, 'TOTAL'));
+        const fees = OFX_COST_TAGS.reduce((sum, cost) => sum + Math.abs(parseOfxAmount(getText(detailNode, cost))), 0);
 
         const rawOrderType = tag === 'BUYOPT'
             ? getText(node, 'OPTBUYTYPE')
@@ -294,7 +300,7 @@ export function extractOfxTransactions(this: OfxContext, doc: OfxElementNode, se
             quantity: Math.abs(units),
             price: Math.abs(unitPrice),
             total,
-            fees: Math.abs(commissionRaw),
+            fees,
             category: isOption ? 'OPTION' : 'STOCK',
             securityId,
             memo: getText(invTran, 'MEMO') || '',
