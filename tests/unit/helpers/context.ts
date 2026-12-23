@@ -2,6 +2,7 @@
 // which module serves which method is read from src/index.ts, so a test cannot pass
 // against a different copy of a function than the app runs.
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import * as legsModule from '../../../src/trades/legs'
 import * as legSummaryModule from '../../../src/trades/leg-summary'
 import * as lifecycleModule from '../../../src/trades/lifecycle'
@@ -26,6 +27,10 @@ import * as importRobinhoodModule from '../../../src/imports/robinhood'
 import * as importSchwabModule from '../../../src/imports/schwab'
 import * as importPositionKeysModule from '../../../src/imports/position-keys'
 import * as importMergeModule from '../../../src/imports/merge'
+import * as importControlsModule from '../../../src/imports/controls'
+import * as importLogModule from '../../../src/imports/log'
+import * as csvMapperModule from '../../../src/imports/csv-mapper'
+import * as persistModule from '../../../src/database/persist'
 import { parseCsvRow } from '../../../src/utils/import-csv'
 import * as dates from '../../../src/utils/dates'
 import * as dom from '../../../src/utils/dom'
@@ -36,11 +41,12 @@ const modules: Record<string, Record<string, unknown>> = {
     legsModule, legSummaryModule, lifecycleModule, enrichModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
     legFormModule, pnlModule, legRealizationModule, statsModule, assignmentStatsModule, dates, dom, fmt,
     shareCardModule, profitRangesModule, mcpModule,
-    importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule
+    importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule,
+    importControlsModule, importLogModule, csvMapperModule, persistModule
 }
 
-const source = readFileSync(new URL('../../../src/index.ts', import.meta.url), 'utf8')
-const wiring = [...source.matchAll(/^ {4}(\w+)\(.*\{ return (\w+)\.(\w+)(\.call)?\(/gm)]
+const source = readFileSync(fileURLToPath(import.meta.resolve('../../../src/index.ts')), 'utf8')
+const wiring = [...source.matchAll(/^ {4}(?:async )?(\w+)\(.*\{ return (\w+)\.(\w+)(\.call)?\(/gm)]
     .filter(([, , moduleName]) => moduleName in modules)
     .map(([, method, moduleName, name, bound]) => ({ method, moduleName, name, bound: Boolean(bound) }))
 

@@ -506,6 +506,9 @@ export function exportToCSV(this: PersistContext): void {
     };
 
     const formatPercentValue = (value: unknown): string => {
+        if (value === null || value === undefined) {
+            return '';
+        }
         const numeric = Number(value);
         if (numeric === Number.POSITIVE_INFINITY) {
             return 'Infinite';
@@ -638,6 +641,11 @@ export function newDatabase(this: PersistContext): void {
     this.initializeAIChat();
 }
 
+function notSavedMessage(error?: unknown): string {
+    const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
+    return `Your changes were not saved in this browser${reason}. Use Save Database to keep them in a file.`;
+}
+
 export function saveToStorage(this: PersistContext, metadata: Record<string, unknown> = {}): void {
     try {
         const timestamp = new Date().toISOString();
@@ -650,8 +658,8 @@ export function saveToStorage(this: PersistContext, metadata: Record<string, unk
             mcpContext: this.buildMCPContext(),
             watchlist: this.watchlist
         });
-        const saved = safeLocalStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
-        if (!saved) {
+        if (!safeLocalStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload))) {
+            this.showNotification(notSavedMessage(), 'error');
             return;
         }
         LEGACY_STORAGE_KEYS.forEach(key => {
@@ -661,7 +669,58 @@ export function saveToStorage(this: PersistContext, metadata: Record<string, unk
         });
     } catch (e) {
         console.warn('Failed to save to localStorage:', e);
+        this.showNotification(notSavedMessage(e), 'error');
     }
+}
+
+const hasTradeList = (raw: unknown): boolean =>
+    Array.isArray(raw) || Boolean(raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).trades));
+
+/** Opens a stored database, or throws without changing anything when it cannot be read. */
+function openStoredDatabase(app: PersistContext, raw: unknown): void {
+    const parsed = parseStorageSchema(raw);
+    const repairedTradeIds = duplicateTradeIdRepairCount(parsed);
+    app.trades = parsed.trades.map(trade => {
+        const normalized = normalizeTradeAliasFields(trade as unknown as Record<string, unknown>);
+        if (normalized.tradeReasoning && !normalized.notes) {
+            normalized.notes = normalized.tradeReasoning;
+        }
+        delete normalized.tradeReasoning;
+        return app.enrichTradeData(normalized);
+    });
+
+    const metadata = parsed as unknown as Record<string, unknown>;
+    app.watchlist = normalizeWatchlist(metadata.watchlist);
+    if (metadata.fileName) {
+        app.currentFileName = String(metadata.fileName);
+    }
+    app.currentFileHandle = null;
+    app.currentFileLastModified = null;
+    app.hasUnsavedChanges = repairedTradeIds > 0;
+    app.updateUnsavedIndicator();
+    if (repairedTradeIds > 0) {
+        app.saveToStorage({ fileName: app.currentFileName, source: 'duplicate-id-repair' });
+        app.showNotification(
+            `${repairedTradeIds} duplicate trade ID${repairedTradeIds === 1 ? '' : 's'} repaired. Save Database to update the database file.`,
+            'warning'
+        );
+    }
+    app.updateFileNameDisplay();
+    app.updateDashboard();
+}
+
+/** Keeps the unreadable copy: the next save would otherwise overwrite the only copy of it. */
+function keepUnreadableDatabase(app: PersistContext, text: string, error: unknown): void {
+    const kept = safeLocalStorage.setItem(APP_CONFIG.STORAGE.LOCAL_DATABASE_RECOVERY, text);
+    app.trades = [];
+    app.currentFileName = 'Unsaved Database';
+    app.updateFileNameDisplay();
+    app.updateDashboard();
+    const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
+    app.showNotification(
+        `Your saved database could not be opened${reason}. ${kept ? 'A copy was kept in this browser. ' : ''}Use Load Database to open your database file.`,
+        'error'
+    );
 }
 
 /**
@@ -669,99 +728,39 @@ export function saveToStorage(this: PersistContext, metadata: Record<string, unk
  * with no trades or when it could not be read, so startup never replaces it with sample data.
  */
 export async function loadFromStorage(this: PersistContext): Promise<boolean> {
-    const stored = safeLocalStorage.getItem(LOCAL_STORAGE_KEY);
+    const current = safeLocalStorage.getItem(LOCAL_STORAGE_KEY);
+    let text = current;
     try {
-        if (stored) {
-            const raw = JSON.parse(stored);
-            const hasPrimaryTrades = Array.isArray(raw)
-                || (raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).trades));
-            if (hasPrimaryTrades) {
-                const parsed = parseStorageSchema(raw);
-                const repairedTradeIds = duplicateTradeIdRepairCount(parsed);
-                this.trades = parsed.trades.map(trade => {
-                    const normalized = normalizeTradeAliasFields(trade as unknown as Record<string, unknown>);
-                    if (normalized.tradeReasoning && !normalized.notes) {
-                        normalized.notes = normalized.tradeReasoning;
-                    }
-                    delete normalized.tradeReasoning;
-                    return this.enrichTradeData(normalized);
-                });
-
-                this.watchlist = normalizeWatchlist((parsed as unknown as Record<string, unknown>).watchlist);
-
-                const metadata = parsed as unknown as Record<string, unknown>;
-                if (metadata.fileName) {
-                    this.currentFileName = String(metadata.fileName);
-                }
-                this.currentFileHandle = null;
-                this.currentFileLastModified = null;
-                this.hasUnsavedChanges = repairedTradeIds > 0;
-                this.updateUnsavedIndicator();
-                if (repairedTradeIds > 0) {
-                    this.saveToStorage({ fileName: this.currentFileName, source: 'duplicate-id-repair' });
-                    this.showNotification(
-                        `${repairedTradeIds} duplicate trade ID${repairedTradeIds === 1 ? '' : 's'} repaired. Save Database to update the database file.`,
-                        'warning'
-                    );
-                }
-                this.updateFileNameDisplay();
-                this.updateDashboard();
+        if (current) {
+            const raw: unknown = JSON.parse(current);
+            if (hasTradeList(raw)) {
+                openStoredDatabase(this, raw);
                 return true;
             }
         }
 
         for (const key of LEGACY_STORAGE_KEYS) {
-            if (!key || key === LOCAL_STORAGE_KEY) {
+            text = safeLocalStorage.getItem(key);
+            if (!text) {
                 continue;
             }
-
-            const legacy = safeLocalStorage.getItem(key);
-            if (!legacy) {
-                continue;
-            }
-
-            const parsedTrades = JSON.parse(legacy);
-            if (Array.isArray(parsedTrades)) {
-                const migrated = parseStorageSchema(parsedTrades);
-                const repairedTradeIds = duplicateTradeIdRepairCount(migrated);
-                this.trades = migrated.trades.map(trade => {
-                    const normalized = normalizeTradeAliasFields(trade as unknown as Record<string, unknown>);
-                    if (normalized.tradeReasoning && !normalized.notes) {
-                        normalized.notes = normalized.tradeReasoning;
-                    }
-                    delete normalized.tradeReasoning;
-                    return this.enrichTradeData(normalized);
-                });
-                this.watchlist = [];
-                this.currentFileName = 'Unsaved Database';
-                this.hasUnsavedChanges = repairedTradeIds > 0;
-                this.updateUnsavedIndicator();
+            const raw: unknown = JSON.parse(text);
+            if (hasTradeList(raw)) {
+                openStoredDatabase(this, raw);
+                // Saving under the current key also removes the old one.
                 this.saveToStorage({ fileName: this.currentFileName });
-                this.updateFileNameDisplay();
-                this.updateDashboard();
-                if (repairedTradeIds > 0) {
-                    this.showNotification(
-                        `${repairedTradeIds} duplicate trade ID${repairedTradeIds === 1 ? '' : 's'} repaired. Save Database to persist the repair.`,
-                        'warning'
-                    );
-                }
                 return true;
             }
         }
+
+        text = current;
+        if (text) {
+            throw new Error('It holds no list of trades');
+        }
     } catch (e) {
         console.warn('Failed to load from localStorage:', e);
-        if (stored) {
-            // Keep the unreadable copy: the next save would otherwise overwrite the only copy of it.
-            const kept = safeLocalStorage.setItem(APP_CONFIG.STORAGE.LOCAL_DATABASE_RECOVERY, stored);
-            this.trades = [];
-            this.currentFileName = 'Unsaved Database';
-            this.updateFileNameDisplay();
-            this.updateDashboard();
-            const reason = e instanceof Error && e.message ? ` (${e.message})` : '';
-            this.showNotification(
-                `Your saved database could not be opened${reason}. ${kept ? 'A copy was kept in this browser. ' : ''}Use Load Database to open your database file.`,
-                'error'
-            );
+        if (text) {
+            keepUnreadableDatabase(this, text, e);
             return true;
         }
     }
