@@ -26,8 +26,16 @@ for (const [name, colorScheme, viewport] of [
 
         test(`every screen is readable and usable (${name})`, async ({ page }) => {
             test.setTimeout(60_000)
+            // Without animations: a text that is still fading in has too little contrast for a moment.
+            await page.emulateMedia({ reducedMotion: 'reduce' })
             await openApp(page) // the sample data: every kind of badge, profit and warning
             const found: string[] = []
+            const announcements = page.locator('.announcement-banner__slide')
+            for (let index = 0; index < await announcements.count(); index++) {
+                await expect(announcements.nth(index)).toBeVisible()
+                found.push(...await problems(page, `announcement ${index + 1}`))
+                await page.getByRole('button', { name: 'Next announcement' }).click()
+            }
             for (const view of VIEWS) {
                 await show(page, view)
                 if (view === 'trades-list' || view === 'credit-playbook') await expect(page.locator(`.${view}-view .ag-row`).first()).toBeVisible()
