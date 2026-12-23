@@ -1,0 +1,64 @@
+// The calculation functions wired together exactly as class GammaLedger wires them:
+// which module serves which method is read from src/index.ts, so a test cannot pass
+// against a different copy of a function than the app runs.
+import { readFileSync } from 'node:fs'
+import * as legsModule from '../../../src/trades/legs'
+import * as positionsModule from '../../../src/trades/positions'
+import * as wheelModule from '../../../src/trades/wheel'
+import * as pmccModule from '../../../src/trades/pmcc'
+import * as riskModule from '../../../src/trades/risk'
+import * as spreadsModule from '../../../src/trades/spreads'
+import * as legFormModule from '../../../src/trades/leg-form'
+import * as pnlModule from '../../../src/calculations/pnl'
+import * as legRealizationModule from '../../../src/calculations/leg-realization'
+import * as statsModule from '../../../src/calculations/stats'
+import * as dates from '../../../src/utils/dates'
+import * as dom from '../../../src/utils/dom'
+import * as fmt from '../../../src/utils/formatting'
+
+type Fn = (...args: unknown[]) => unknown
+const modules: Record<string, Record<string, unknown>> = {
+    legsModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
+    legFormModule, pnlModule, legRealizationModule, statsModule, dates, dom, fmt
+}
+
+const source = readFileSync(new URL('../../../src/index.ts', import.meta.url), 'utf8')
+const wiring = [...source.matchAll(/^ {4}(\w+)\(.*\{ return (\w+)\.(\w+)(\.call)?\(/gm)]
+    .filter(([, , moduleName]) => moduleName in modules)
+    .map(([, method, moduleName, name, bound]) => ({ method, moduleName, name, bound: Boolean(bound) }))
+
+export interface ContextOptions {
+    now?: string
+    /** Share price per ticker. */
+    quotes?: Record<string, number>
+    /** Current market value of a trade's open options, per trade id (short negative). */
+    optionValues?: Record<string, number>
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type TestContext = Record<string, any>
+
+export function createContext({ now = '2026-12-22T18:00:00Z', quotes = {}, optionValues = {} }: ContextOptions = {}): TestContext {
+    const context: TestContext = {
+        currentDate: new Date(now),
+        strategyRiskHandlersCache: null,
+        formulaDataCache: null,
+        _wheelPriceFallbackWarned: true,
+        trades: [],
+        schwab: {
+            quoteCache: new Map(),
+            tradeQuoteCache: new Map(Object.entries(optionValues).map(([id, marketValue]) => [id, { marketValue }]))
+        },
+        getSchwabTradeQuoteKey: (trade: { id: unknown }) => String(trade.id),
+        getCachedQuote: (ticker: string) => (ticker in quotes ? { value: { price: quotes[ticker] } } : null)
+    }
+    for (const { method, moduleName, name, bound } of wiring) {
+        const fn = modules[moduleName][name] as Fn
+        context[method] = bound ? (...args: unknown[]) => fn.apply(context, args) : fn
+    }
+    context.stats = (trades: Record<string, unknown>[]) => {
+        context.trades = trades.map(trade => context.enrichTradeData(trade))
+        return context.calculateAdvancedStats()
+    }
+    return context
+}

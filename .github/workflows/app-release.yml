@@ -122,6 +122,12 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Tests
+        run: npm run test:coverage
+
+      - name: Checks
+        run: npm run check:all
+
       - name: Build local application
         run: npx vite build --base ./
         env:
