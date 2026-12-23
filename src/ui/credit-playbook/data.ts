@@ -2,7 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import type { NormalizedLeg } from '@types-gl/leg'
-import { calendarDaysUntil } from '@utils/dates'
+import { calendarDaysHeld, calendarDaysUntil } from '@utils/dates'
 
 type TradeRecord = Record<string, unknown>
 
@@ -262,7 +262,7 @@ function buildCreditStrategyAggregate(
     const entryDate = entryDates[0] ?? null;
     const exitDate = isActive ? null : (exitDates[0] ?? null);
     const daysHeld = entryDate
-        ? Math.max(0, Math.ceil(((exitDate ?? now).getTime() - entryDate.getTime()) / (24 * 60 * 60 * 1000)))
+        ? calendarDaysHeld(entryDate, exitDate, now)
         : null;
 
     const premium = normalizedChildPairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.premium) ?? 0), 0);

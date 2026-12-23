@@ -2,39 +2,8 @@
 // Uses the .call(this, …) delegation pattern.
 
 interface PmccContext {
-  inferTradeDirection(trade: Record<string, unknown>): string
-  getTradeType(trade: Record<string, unknown>): string
   getLegAction(leg: Record<string, unknown>): string
   getLegSide(leg: Record<string, unknown>): string
-  isPmccBaseLeg(trade: Record<string, unknown>): boolean
-  isPmccShortCall(trade: Record<string, unknown>): boolean
-}
-
-export function isPmccBaseLeg(this: PmccContext, trade: Record<string, unknown> = {}): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'long' || tradeType === 'BTO');
-}
-
-export function isPmccShortCall(this: PmccContext, trade: Record<string, unknown> = {}): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'short' || tradeType === 'STO');
-}
-
-export function isPmccTrade(this: PmccContext, trade: Record<string, unknown> = {}): boolean {
-    if (!trade) {
-        return false;
-    }
-
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    if (strategy.includes('poor man') || strategy.includes('pmcc')) {
-        return true;
-    }
-
-    return this.isPmccBaseLeg(trade) || this.isPmccShortCall(trade);
 }
 
 /**

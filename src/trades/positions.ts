@@ -1,8 +1,9 @@
 // src/trades/positions.ts — Wave 3: Trade position helpers and status normalization.
 // Uses the .call(this, …) delegation pattern.
 
+import { UNDERLYING_TYPES } from '@core/schema'
+
 interface PositionsContext {
-  normalizeLeg(leg: Record<string, unknown>, index?: number): Record<string, unknown>
   getLegSide(leg: Record<string, unknown>): string
   getLegAction(leg: Record<string, unknown>): string
   getLegMultiplier(leg: Record<string, unknown>): number
@@ -21,82 +22,13 @@ interface PositionsContext {
   isAssignedStatus(status: unknown): boolean
   hasAssignedInventory(trade: Record<string, unknown>): boolean
   normalizeStatus(status: unknown): string
+  summarizeLegRealization(trade: Record<string, unknown>): { hasRealizedOptions: boolean }
   hasNetOpenOptionLegs(trade: Record<string, unknown>): boolean
   isAssignmentReason(reason: unknown): boolean
-  inferTradeDirection(trade: Record<string, unknown>): string
   getTradeType(trade: Record<string, unknown>): string
-  isWheelPut(trade: Record<string, unknown>): boolean
-  isCoveredCall(trade: Record<string, unknown>): boolean
-  isAwaitingCoverage(trade: Record<string, unknown>): boolean
   // Self-referential
-  getPrimaryLeg(trade: Record<string, unknown>): Record<string, unknown> | null
-  deriveTradeTypeFromLeg(leg: Record<string, unknown> | null): string
-  deriveTradeDirectionFromLeg(leg: Record<string, unknown> | null): string
   isAssignmentTrade(trade: Record<string, unknown>): boolean
   getTradeWheelCoverage(trade: Record<string, unknown>): string
-  calculateLegCashFlow(leg: Record<string, unknown>): number
-}
-
-export function getPrimaryLeg(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): Record<string, unknown> | null {
-    if (trade.primaryLeg && (trade.primaryLeg as Record<string, unknown>).id) {
-        return this.normalizeLeg(trade.primaryLeg as Record<string, unknown>);
-    }
-    if (Array.isArray(trade.legs) && trade.legs.length > 0) {
-        const candidates = (trade.legs as Record<string, unknown>[]).map((leg, index) => this.normalizeLeg(leg, index));
-        const firstOpen = candidates.find(leg => this.getLegSide(leg) === 'OPEN') || candidates[0];
-        return firstOpen;
-    }
-    return null;
-}
-
-export function deriveTradeTypeFromLeg(
-    this: PositionsContext,
-    leg: Record<string, unknown> | null
-): string {
-    if (!leg) {
-        return 'BTO';
-    }
-    const action = this.getLegAction(leg);
-    const side = this.getLegSide(leg);
-    if (action === 'BUY' && side === 'OPEN') return 'BTO';
-    if (action === 'SELL' && side === 'OPEN') return 'STO';
-    if (action === 'SELL' && side === 'CLOSE') return 'STC';
-    if (action === 'BUY' && side === 'CLOSE') return 'BTC';
-    // ROLL legs inherit previous action semantics
-    return action === 'SELL' ? 'STO' : 'BTO';
-}
-
-export function deriveTradeDirectionFromLeg(
-    this: PositionsContext,
-    leg: Record<string, unknown> | null
-): string {
-    if (!leg) {
-        return 'long';
-    }
-    const action = this.getLegAction(leg);
-    if (action === 'SELL') {
-        return 'short';
-    }
-    return 'long';
-}
-
-export function getTradeType(
-    this: PositionsContext,
-    trade: Record<string, unknown>
-): string {
-    const primaryLeg = this.getPrimaryLeg(trade);
-    return this.deriveTradeTypeFromLeg(primaryLeg);
-}
-
-export function inferTradeDirection(
-    this: PositionsContext,
-    trade: Record<string, unknown>
-): string {
-    const primaryLeg = this.getPrimaryLeg(trade);
-    return this.deriveTradeDirectionFromLeg(primaryLeg);
 }
 
 export function normalizeStatus(status: unknown): string {
@@ -168,21 +100,13 @@ export function isFullyRealizedTrade(
     const isPromotedToOpen = this.isWheelOrPmccTrade(trade)
         && trade.lifecycleStatus !== 'awaiting_coverage'
         && this.hasNetOpenOptionLegs(trade);
-    return !isPromotedToOpen;
+    // Shares bought outright, or a hedge on them, have not realized anything yet.
+    return !isPromotedToOpen && this.summarizeLegRealization(trade).hasRealizedOptions;
 }
 
 export function isAssignmentReason(reason: unknown): boolean {
     const normalized = ((reason as string) || '').toString().trim().toLowerCase();
     return normalized.includes('assign') || normalized.includes('cash settlement');
-}
-
-/**
- * Returns true when the exit reason specifically describes a cash settlement
- * (as opposed to a physical-delivery assignment).
- */
-export function isCashSettlementReason(reason: unknown): boolean {
-    const normalized = ((reason as string) || '').toString().trim().toLowerCase();
-    return normalized.includes('cash settlement');
 }
 
 /**
@@ -240,10 +164,7 @@ export function normalizeUnderlyingType(
     { fallback = 'Stock' }: { fallback?: string } = {}
 ): string {
     const normalized = ((type as string) || '').toString().trim().toLowerCase();
-    if (['stock', 'etf', 'index', 'future'].includes(normalized)) {
-        return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-    }
-    return fallback;
+    return UNDERLYING_TYPES.find(known => known.toLowerCase() === normalized) ?? fallback;
 }
 
 export function isAssignmentTrade(
@@ -280,6 +201,22 @@ export function getTradeOpenStockShares(
             shares -= qty;
         }
     });
+    return Math.max(0, Math.round(shares));
+}
+
+/** Shares sold short and not bought back. */
+export function getTradeShortShares(
+    this: PositionsContext,
+    trade: Record<string, unknown> = {}
+): number {
+    const legs = Array.isArray(trade?.legs) ? (trade.legs as Record<string, unknown>[]) : [];
+    const shares = legs
+        .filter(leg => this.normalizeLegType(leg.type) === 'STOCK')
+        .reduce((sum, leg) => {
+            const order = this.getNormalizedLegOrderType(leg);
+            const change = order === 'STO' ? 1 : order === 'BTC' ? -1 : 0;
+            return sum + change * Math.abs(Number(leg.quantity) || 0) * this.getLegMultiplier(leg);
+        }, 0);
     return Math.max(0, Math.round(shares));
 }
 
@@ -344,40 +281,9 @@ export function isCoveredCall(trade: Record<string, unknown> = {}): boolean {
     return strategy.includes('covered call');
 }
 
-export function isPmccBaseLeg(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'long' || tradeType === 'BTO');
-}
-
-export function isPmccShortCall(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    const tradeType = this.getTradeType(trade);
-    return strategy.includes('poor man') && (direction === 'short' || tradeType === 'STO');
-}
-
-export function isPmccTrade(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    if (!trade) {
-        return false;
-    }
-
-    const strategy = ((trade.strategy as string) || '').toLowerCase();
-    if (strategy.includes('poor man') || strategy.includes('pmcc')) {
-        return true;
-    }
-
-    return this.isPmccBaseLeg(trade) || this.isPmccShortCall(trade);
+export function isPmccTrade(trade: Record<string, unknown> | null = {}): boolean {
+    const strategy = ((trade?.strategy as string) || '').toLowerCase();
+    return strategy.includes('poor man') || strategy.includes('pmcc');
 }
 
 export function getTradeWheelCoverage(
@@ -388,9 +294,9 @@ export function getTradeWheelCoverage(
     if (!isWheelPmcc) return 'n/a';
 
     const isPmcc = this.isPmccTrade(trade);
-    const baseShares = isPmcc
-        ? this.getNetOpenLongCallContracts(trade) * 100
-        : this.getTradeOpenStockShares(trade);
+    // An exercised long call of a PMCC is held as shares from then on.
+    const baseShares = this.getTradeOpenStockShares(trade)
+        + (isPmcc ? this.getNetOpenLongCallContracts(trade) * 100 : 0);
     if (baseShares <= 0) return 'n/a';
 
     const legs = Array.isArray(trade?.legs) ? (trade.legs as Record<string, unknown>[]) : [];
@@ -399,31 +305,4 @@ export function getTradeWheelCoverage(
     if (coveredShares >= baseShares) return 'covered';
     if (coveredShares > 0) return 'partial';
     return 'uncovered';
-}
-
-export function isAwaitingCoverage(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): boolean {
-    const cov = this.getTradeWheelCoverage(trade);
-    return cov === 'uncovered' || cov === 'partial';
-}
-
-export function calculateOptionPremium(
-    this: PositionsContext,
-    trade: Record<string, unknown> = {}
-): number {
-    const quantity = Math.abs(Number(trade.quantity) || 0);
-    if (!quantity) {
-        return 0;
-    }
-    const entryPrice = Number(trade.entryPrice) || 0;
-    const exitPrice = Number(trade.exitPrice) || 0;
-    const fees = Number(trade.fees) || 0;
-    const gross = (entryPrice - exitPrice) * quantity * 100;
-    const direction = (trade.tradeDirection as string) || this.inferTradeDirection(trade);
-    if (direction === 'short') {
-        return gross - fees;
-    }
-    return (exitPrice - entryPrice) * quantity * 100 - fees;
 }

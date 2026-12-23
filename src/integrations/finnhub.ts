@@ -1042,7 +1042,8 @@ function updateLiveTradeSnapshotFromQuote(this: any, quoteTrade: AnyRecord, quot
         const heldLongCalls = this.isPmccTrade?.(candidate)
             ? Number(this.getNetOpenLongCallContracts?.(candidate)) || 0
             : 0;
-        if (heldShares <= 0 && heldLongCalls <= 0) {
+        const shortShares = Number(this.getTradeShortShares?.(candidate)) || 0;
+        if (heldShares <= 0 && heldLongCalls <= 0 && shortShares <= 0) {
             return false;
         }
 

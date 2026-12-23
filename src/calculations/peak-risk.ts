@@ -36,6 +36,7 @@
 //   expirations opened that day are left out. Shares bought and sold that day are
 //   checked against the contracts held that morning, less the assigned ones.
 
+import { isPastExpiryCutoff } from '../utils/dates.js'
 import { matchLots } from './lots'
 import { maxLoss, worstPayoff, type PayoffPosition } from './payoff'
 
@@ -77,12 +78,6 @@ const SAME_ORDER_MS = 60 * 1000
 const NEVER = '9999-12-31'
 
 const day = (value: string): string => (value || '').slice(0, 10)
-
-/** Options stop trading at 21:00 UTC on expiration day (same cutoff as utils/dates). */
-function pastCutoff(expiration: string, now: Date): boolean {
-    const time = Date.parse(`${day(expiration)}T21:00:00Z`)
-    return Number.isFinite(time) && now.getTime() > time
-}
 
 const typeOf = (leg: PeakRiskLeg): string => (leg.type || '').toUpperCase()
 const isStock = (leg: PeakRiskLeg): boolean => typeOf(leg) === 'STOCK'
@@ -286,7 +281,7 @@ export function computePeakRisk(recorded: PeakRiskLeg[], now: Date): PeakRisk | 
 
     const cycles = new Set(legs.filter(leg => leg.isOpening && !isStock(leg)).map(leg => day(leg.expirationDate))).size
     const openingDates = new Set(legs.filter(leg => leg.isOpening).map(leg => day(leg.executionDate))).size
-    const finished = [...contracts.values()].every(contract => contract.net === 0 || pastCutoff(contract.expiration, now))
+    const finished = [...contracts.values()].every(contract => contract.net === 0 || isPastExpiryCutoff(contract.expiration, now))
     return {
         maxLoss: unlimited ? 'unlimited' : Number(peak.toFixed(2)),
         cycles,

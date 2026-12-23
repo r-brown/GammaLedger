@@ -307,3 +307,29 @@ test('a price taken from an early-assigned put with no other evidence is marked 
     assert.equal(assumed(early().map(l => (l.type === 'STOCK' ? { ...l, isAssignment: true } : l))), false, 'flagged as assignment')
     assert.equal(assumed([...early(), leg('BTC', 'PUT', 105, 0, 1, '2026-05-15', '2026-04-11')]), false, '$0 buyback booked')
 })
+
+test('fewer shares than puts at one strike: only the covered contract is assigned, the nearest expiration first', async () => {
+    const { matchAssignments } = await import('../../src/trades/assignment')
+    const legs = [leg('STO', 'PUT', 50, 1, 1, '2026-06-19', '2026-05-01'), leg('STO', 'PUT', 50, 2, 1, '2026-07-17', '2026-05-01'), leg('BTO', 'STOCK', 50, 0, 100, '', '2026-06-19')]
+    assert.deepEqual([...matchAssignments(legs, keyOf).contracts], [[keyOf(legs[0]), 1]])
+})
+
+test('one position assigned in two steps ends on the later day', async () => {
+    const { matchAssignments, matchCalledAwayCalls } = await import('../../src/trades/assignment')
+    const put = leg('STO', 'PUT', 50, 1, 3, '2026-06-19', '2026-05-01')
+    const bought = matchAssignments([put, leg('BTO', 'STOCK', 50, 0, 100, '', '2026-06-10'), leg('BTO', 'STOCK', 50, 0, 200, '', '2026-06-12')], keyOf)
+    assert.deepEqual([...bought.contracts], [[keyOf(put), 3]])
+    assert.deepEqual([...bought.dates], [[keyOf(put), '2026-06-12']])
+    const call = leg('STO', 'CALL', 55, 1, 3, '2026-06-19', '2026-05-01')
+    const sold = matchCalledAwayCalls([call, leg('STC', 'STOCK', 55, 0, 100, '', '2026-06-10'), leg('STC', 'STOCK', 55, 0, 250, '', '2026-06-12')], keyOf)
+    assert.deepEqual([...sold.contracts], [[keyOf(call), 3]], '50 shares do not deliver a contract')
+    assert.deepEqual([...sold.dates], [[keyOf(call), '2026-06-12']])
+})
+
+test('shares booked without a date still end the put, at its expiration', async () => {
+    const { matchAssignments } = await import('../../src/trades/assignment')
+    const put = leg('STO', 'PUT', 50, 1, 1, '2026-06-19', '2026-05-01')
+    const { contracts, dates } = matchAssignments([put, leg('BTO', 'STOCK', 50, 0, 100, '', '')], keyOf)
+    assert.deepEqual([...contracts], [[keyOf(put), 1]])
+    assert.equal(dates.size, 0)
+})

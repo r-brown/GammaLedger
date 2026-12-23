@@ -257,10 +257,21 @@ export function matchCalledAwayCalls(
     }
 
     const calls = legs.filter(leg => leg.type === 'CALL');
+    // Assigned calls that have a $0 closing leg of their own; the shares sold for them end no other call.
+    const booked = calls
+        .filter(leg => leg.orderType === 'BTC' && !Number(leg.premium))
+        .map(leg => ({ leg, shares: Math.abs(leg.quantity) * leg.multiplier }));
     const contracts = new Map<string, number>();
     const dates = new Map<string, string>();
     for (const { price, date, day, shares, flagged } of [...sales.values()].sort((a, b) => a.date - b.date)) {
         let sharesLeft = shares;
+        for (const entry of booked) {
+            if (!flagged && Math.abs(Number(entry.leg.strike) - price) > 0.01) continue;
+            if (Math.abs(dayTime(entry.leg.executionDate) - date) > BOOKING_WINDOW_MS) continue;
+            const explained = Math.min(entry.shares, sharesLeft);
+            entry.shares -= explained;
+            sharesLeft -= explained;
+        }
         const candidates = openShortContracts(calls, keyOf, date, contracts).filter(candidate =>
             (flagged || Math.abs(candidate.strike - price) <= 0.01)
             && !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));

@@ -100,6 +100,8 @@ export interface Stats {
   }
   /** Net cash booked on open option groups — collected but not yet earned */
   pendingPremium: DollarAmount
+  /** Trades with a contract that expired without a closing leg, counted as worthless. */
+  assumedWorthlessTrades: number
   /** Data-integrity flags from the leg-realization engine */
   realizationAnomalies: {
     orphanCloseGroups: number
@@ -134,12 +136,12 @@ export interface Stats {
   /** Peak-to-trough dip of cumulative realized P&L in dollars */
   maxDrawdownDollars: DollarAmount
 
+  /** One daily return per closed trade for the projection; empty with fewer than 10 trades. */
   dailyReturns: number[]
-  meanDailyReturn: number
-  dailyStdDev: number
-  downsideDeviation: number
-  sharpeRatio: number
-  sortinoRatio: number
+  /** Null with fewer than 10 closed trades or no variation (see trade-returns.ts). */
+  sharpeRatio: number | null
+  /** Null with fewer than 10 closed trades; infinite when no trade lost money. */
+  sortinoRatio: number | null
 
   totalFees: DollarAmount
   totalInvestment: DollarAmount

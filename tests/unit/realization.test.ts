@@ -134,3 +134,18 @@ describe('drawdown', () => {
         expect(createContext().stats([winner(), partialLoss, small()]).maxDrawdownDollars).toBe(800)
     })
 })
+
+test('fills without any date count in the total but on no day', () => {
+    const summary = createContext().summarizeLegRealization(trade('Long Call', [
+        leg('BTO', 'CALL', 100, 2, 1, '', ''), leg('STC', 'CALL', 100, 3, 1, '', '')
+    ]))
+    expect(summary.realizedTotal).toBe(100)
+    expect([...summary.realizedByDate]).toEqual([])
+})
+
+test('a long index option is paid out in cash on the settlement day', () => {
+    const payout = { ...leg('STC', 'CALL', 5000, 12, 1, '2026-12-18', '2026-12-18'), type: 'CASH' as never, multiplier: 100 }
+    const summary = createContext().summarizeLegRealization(trade('Long Call', [leg('BTO', 'CALL', 5000, 5, 1, '2026-12-18'), payout]))
+    expect(summary.realizedTotal).toBe(700)
+    expect(summary.hasOpenGroups).toBe(false)
+})

@@ -56,6 +56,7 @@ interface PersistContext {
 
     isClosedStatus(status: unknown): boolean
     getTradeOpenStockShares(trade: TradeRecord): number
+    getTradeShortShares(trade: TradeRecord): number
     isPmccTrade(trade: TradeRecord): boolean
     getNetOpenLongCallContracts(trade: TradeRecord): number
     getCachedQuote?(ticker: string): CachedQuote | null | undefined
@@ -141,7 +142,7 @@ export function getStorageTrades(this: PersistContext): StorageSnapshot[] {
         if (this.isClosedStatus(t.status)) return false;
         const heldShares = this.getTradeOpenStockShares(t);
         const heldLeap = this.isPmccTrade(t) ? this.getNetOpenLongCallContracts(t) : 0;
-        return heldShares > 0 || heldLeap > 0;
+        return heldShares > 0 || heldLeap > 0 || this.getTradeShortShares(t) > 0;
     };
     this.trades.forEach((trade: TradeRecord) => {
         if (!needsSnapshot(trade)) return;

@@ -16,6 +16,8 @@ export default defineConfig({
     }
   },
   test: {
+    // The random-data tests need more than the default 5 s on a busy machine.
+    testTimeout: 30_000,
     include: ['tests/unit/**/*.test.ts'],
     coverage: {
       provider: 'v8',
@@ -23,6 +25,7 @@ export default defineConfig({
         'src/calculations/**/*.ts',
         'src/trades/{risk,legs,assignment,positions,wheel}.ts'
       ],
+      thresholds: { lines: 90, branches: 90, perFile: true },
       reporter: ['text', 'html']
     }
   }

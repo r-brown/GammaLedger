@@ -16,6 +16,8 @@ export interface LegRealizationSummary {
     realizedTotal: number
     /** True when any option contract has been closed, assigned, settled or has expired. */
     hasRealizedOptions: boolean
+    /** Contracts that expired without a closing leg, counted as worthless. */
+    expiredContracts: number
     /** 'YYYY-MM-DD' → everything realized that day, options and shares. Roll up to
      *  week/month via rollUpBuckets (@calculations/time-buckets). */
     realizedByDate: Map<string, number>
@@ -46,7 +48,6 @@ export interface LegRealizationContext {
     readonly currentDate: Date
     isClosedStatus(status: unknown): boolean
     summarizeLegs(legs: unknown[]): LegSummary
-    getNormalizedLegOrderType(leg: Record<string, unknown>): string
     buildLegLifecycleKey(leg: Record<string, unknown>): string
     calculateLegCashFlow(leg: Record<string, unknown>): number
 }
@@ -82,6 +83,7 @@ export function summarizeLegRealization(
         realizedStock: 0,
         realizedTotal: 0,
         hasRealizedOptions: false,
+        expiredContracts: 0,
         realizedByDate: new Map<string, number>(),
         openLots: [],
         hasOpenGroups: false,
@@ -91,9 +93,8 @@ export function summarizeLegRealization(
         orphanCloseGroups: 0,
         closeAfterExpiryLegs: 0
     }
-    const rawLegs = Array.isArray(trade?.legs) ? trade.legs : []
-    if (!trade || !rawLegs.length) return result
-    const legs = this.summarizeLegs(rawLegs)?.legs ?? []
+    if (!trade || !Array.isArray(trade.legs)) return result
+    const legs = this.summarizeLegs(trade.legs).legs
     const keyOf = (leg: NormalizedLeg) => this.buildLegLifecycleKey(leg as unknown as Record<string, unknown>)
 
     const options: Array<LotFill & { strike: number }> = []
@@ -101,16 +102,16 @@ export function summarizeLegRealization(
     const shares: LotFill[] = []
     for (const normalized of legs) {
         const leg = normalized as unknown as Record<string, unknown>
-        const type = String(leg.type ?? '').trim().toUpperCase()
+        const type: string = normalized.type
         const isOption = type === 'CALL' || type === 'PUT'
         const cash = this.calculateLegCashFlow(leg)
-        const quantity = Math.abs(Number(leg.quantity) || 0)
+        const quantity = Math.abs(normalized.quantity)
         const fill = {
             key: isOption ? keyOf(normalized) : type,
             type: isOption ? type : 'STOCK',
-            order: (this.getNormalizedLegOrderType(leg) || 'BTO') as LotFill['order'],
-            quantity: isOption || type === 'CASH' ? quantity : quantity * (Number(leg.multiplier) || 1),
-            cash: Number.isFinite(cash) ? cash : 0,
+            order: normalized.orderType,
+            quantity: isOption || type === 'CASH' ? quantity : quantity * normalized.multiplier,
+            cash,
             date: day(leg.executionDate),
             expiration: isOption ? day(leg.expirationDate) : '',
             strike: Number(leg.strike)
@@ -161,6 +162,7 @@ export function summarizeLegRealization(
             optionTotal += amount
             result.hasRealizedOptions = true
         }
+        if (kind === 'expired') result.expiredContracts += quantity
         if (kind === 'orphan' && quantity > 0) orphans.add(key)
         book(date, amount)
     }
