@@ -411,11 +411,13 @@ export function buildGridOptions(this: WatchlistContext): GridOptions<WatchlistR
         {
             colId: 'targetPrice', field: 'targetPrice', headerName: 'Watch price', headerTooltip: 'The price you are waiting for before acting (▼ drop to it, ▲ rise to it)', width: 110, sortable: true,
             editable: true,
+            cellEditor: 'agNumberCellEditor',
+            cellEditorParams: { min: 0 },
             valueSetter: (params) => {
                 if (params.data && params.newValue !== params.oldValue) {
-                    const parsed = parseFloat(params.newValue)
+                    const price = Number(params.newValue)
                     const ticker = String(params.data.ticker)
-                    updateWatchlistEntry.call(context, ticker, { targetPrice: isNaN(parsed) ? null : parsed })
+                    updateWatchlistEntry.call(context, ticker, { targetPrice: price > 0 ? price : null })
                     afterInlineEdit(context, ticker)
                     return true
                 }
