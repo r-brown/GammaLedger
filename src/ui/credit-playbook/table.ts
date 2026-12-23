@@ -1,38 +1,20 @@
-// src/ui/credit-playbook/render.ts — Wave 9: Credit playbook rendering.
-// Uses the .call(this, …) delegation pattern.
+// The Credit Playbook table: columns, prices and the detail row.
 
 import {
-  createGrid,
-  type ColumnState,
-  type ColDef,
-  type GridApi,
-  type GridOptions,
-  type ICellRendererParams,
-  type SortChangedEvent
+    createGrid,
+    type ColumnState,
+    type ColDef,
+    type GridApi,
+    type GridOptions,
+    type ICellRendererParams,
+    type SortChangedEvent
 } from '../tables/ag-grid.js'
 import { renderTradeBreakdownColumn, type BreakdownTrade } from '../tables/trade-breakdown-column.js'
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
+import { getPairStatus, type TradeRecord } from './entries'
 
-type TradeRecord = Record<string, unknown>
-type LegRecord = Record<string, unknown>
-const SORT_LOW_VALUE = -Number.MAX_SAFE_INTEGER
-const SORT_HIGH_VALUE = Number.MAX_SAFE_INTEGER
-
-function numericSortValue(value: unknown, fallback: number): number {
-    if (value === null || value === undefined || value === '') {
-        return fallback;
-    }
-    const numeric = Number(value);
-    return Number.isFinite(numeric) ? numeric : fallback;
-}
-
-interface CreditPlaybookRenderContext {
+interface PlaybookTableContext {
   trades: TradeRecord[]
-  currentDate: Date | unknown
-  creditPlaybookStatus: string
-  creditPlaybookStrategies: string[]
-  creditPlaybookHorizon: string
-  creditPlaybookSymbol: string
   creditPlaybookSort: { key: string; direction: string }
   creditPlaybookGridApi?: GridApi<LegPair> | null
   creditPlaybookGridState?: { filterModel: Record<string, unknown>; columnState: ColumnState[] } | null
@@ -48,41 +30,16 @@ interface CreditPlaybookRenderContext {
   createCreditStage(label: string, variant?: string): HTMLElement
   createTickerElement(ticker: unknown, className?: string, opts?: Record<string, unknown>): HTMLElement
   openTradesFilteredByTicker(ticker: unknown): void
-  normalizeCreditPlaybookStrategyValue(strategy: unknown): string | null
-  normalizeCreditPlaybookStrategyValue(strategy: string | null): string | null
-  normalizeStatus(status: unknown): string
-  isClosedStatus(status: unknown): boolean
-  getDisplayStatus(trade: TradeRecord): string
-  summarizeLegs(legs: unknown[]): Record<string, unknown>
-  parseInteger(value: unknown, fallback: unknown, opts?: { allowNegative?: boolean }): number | null
-  parseDecimal(value: unknown, fallback: unknown, opts?: { allowNegative?: boolean }): number | null
-  parseDateValue(value: unknown): Date | null
-  resolveCreditPlaybookOpenedAt(trade: TradeRecord, summary: Record<string, unknown>): Date | null
-  deriveCreditPlaybookPrice(trade: TradeRecord): number | null
-  getCapitalAtRisk(trade: TradeRecord | null | undefined): number | null
-  getNetOpenOptionContracts(legs: unknown[]): number
-  getSortableValue(entry: Record<string, unknown>, key: string): unknown
-  compareSortableValues(a: unknown, b: unknown): number
   populateQuoteCell(cell: HTMLElement | null, trade: TradeRecord, row: HTMLElement, opts: Record<string, unknown>): void
   updateExpirationHighlight(cell: HTMLElement, trade: TradeRecord): void
-  applyResponsiveLabels(row: HTMLTableRowElement, labels: string[]): void
   startQuoteAutoRefreshIfNeeded(): void
   refreshCreditPlaybookQuotes(opts: { force?: boolean; immediate?: boolean; manual?: boolean; prime?: boolean }): void
   renderSchwabTradeQuoteCell(cell: HTMLElement, trade: TradeRecord): HTMLElement
-  extractSpreadPair(trade: TradeRecord, legs: unknown[], now: Date, pairs: LegPair[]): void
-  extractIndividualLegPairs(trade: TradeRecord, legs: unknown[], now: Date, pairs: LegPair[]): void
-  filterCreditPlaybookEntries(entries: CreditPlaybookEntry[]): CreditPlaybookEntry[]
-  filterCreditPlaybookLegPairs(pairs: LegPair[]): LegPair[]
-  renderCreditPlaybookMetrics(pairs: LegPair[]): void
-  renderCreditPlaybookTableFromLegPairs(pairs: LegPair[]): void
-  applyCreditPlaybookSortIndicators(): void
-  applyCreditPlaybookSortToLegPairs(pairs: LegPair[]): LegPair[]
-  applyCreditPlaybookSort(entries: CreditPlaybookEntry[]): CreditPlaybookEntry[]
-  isCreditStrategyTrade(trade: TradeRecord): boolean
-  mapCreditTradeToEntry(trade: TradeRecord): CreditPlaybookEntry | null
 }
 
-export function renderCreditPlaybookDetailCell(this: CreditPlaybookRenderContext, cell: HTMLTableCellElement, entry: CreditPlaybookEntry): void {
+export type LegRecord = Record<string, unknown>
+
+export function renderCreditPlaybookDetailCell(this: PlaybookTableContext, cell: HTMLTableCellElement, entry: CreditPlaybookEntry): void {
     cell.innerHTML = '';
 
     const stageContainer = document.createElement('div');
@@ -199,361 +156,6 @@ export function createCreditStage(label: string, variant = 'default'): HTMLEleme
     return stage;
 }
 
-export function isCreditStrategyTrade(this: CreditPlaybookRenderContext, trade: TradeRecord): boolean {
-    const normalized = this.normalizeCreditPlaybookStrategyValue((trade.strategy || null) as string | null);
-    return Boolean(normalized);
-}
-
-export function mapCreditTradeToEntry(this: CreditPlaybookRenderContext, trade: TradeRecord = {}): CreditPlaybookEntry | null {
-    const ticker = ((trade.ticker || '') as string).toString().trim().toUpperCase();
-    if (!ticker) {
-        return null;
-    }
-
-    const strategy = this.normalizeCreditPlaybookStrategyValue((trade.strategy || null) as string | null) || ((trade.strategy || '') as string).toString().trim();
-    const normalizedStatus = this.normalizeStatus(trade.status);
-    const isOpen = !this.isClosedStatus(trade.status);
-
-    const summary = this.summarizeLegs((trade.legs as unknown[]) || []);
-    const openedAt = this.resolveCreditPlaybookOpenedAt(trade, summary);
-    const openedDate = openedAt ? openedAt.toISOString().slice(0, 10) : '';
-
-    const dte = this.parseInteger(trade.dte, null, { allowNegative: true });
-
-    const expiration = summary.nextShortCallExpiration
-        || summary.nearestShortCallExpiration
-        || summary.latestExpiration
-        || summary.earliestExpiration;
-    const expirationLabel = expiration instanceof Date
-        ? (expiration as Date).toISOString().slice(0, 10)
-        : '';
-
-    const netOptionContracts = this.getNetOpenOptionContracts(summary.legs as unknown[]);
-    const contracts = netOptionContracts > 0
-        ? netOptionContracts
-        : Number(summary.openBaseContracts || summary.openContracts || 0);
-    const netPremium = Number(summary.openCashFlow) || 0;
-    const capitalAtRisk = this.getCapitalAtRisk(trade);
-    const capitalValue = Number.isFinite(capitalAtRisk) && (capitalAtRisk as number) >= 0 ? capitalAtRisk : null;
-    const plValue = Number(trade.pl);
-    const roiValue = Number(trade.roi);
-
-    let derivedRoi: number | null = Number.isFinite(roiValue) ? roiValue : null;
-    if (derivedRoi === null && Number.isFinite(plValue) && Number.isFinite(capitalValue) && (capitalValue as number) > 0) {
-        derivedRoi = (plValue / (capitalValue as number)) * 100;
-    }
-
-    const currentPrice = this.deriveCreditPlaybookPrice(trade);
-
-    const premiumPerContract = contracts > 0 ? netPremium / contracts : null;
-    const capitalPerContract = Number.isFinite(capitalValue) && contracts > 0 ? (capitalValue as number) / contracts : null;
-
-    return {
-        trade,
-        ticker,
-        strategy: strategy || '—',
-        normalizedStatus,
-        status: this.getDisplayStatus(trade),
-        isOpen,
-        openedDate,
-        openedDateValue: openedAt,
-        expiration,
-        expirationLabel,
-        dte: Number.isFinite(dte) ? dte : null,
-        premium: Number.isFinite(netPremium) ? netPremium : 0,
-        capital: capitalValue,
-        capitalAtRisk: capitalValue,
-        premiumPerContract: Number.isFinite(premiumPerContract) ? premiumPerContract : null,
-        capitalPerContract: Number.isFinite(capitalPerContract) ? capitalPerContract : null,
-        contracts,
-        currentPrice: Number.isFinite(currentPrice) ? currentPrice : null,
-        pl: Number.isFinite(plValue) ? plValue : null,
-        roi: Number.isFinite(derivedRoi) ? derivedRoi : null,
-        position: strategy || ticker,
-        summary
-    };
-}
-
-export function resolveCreditPlaybookOpenedAt(this: CreditPlaybookRenderContext, trade: TradeRecord = {}, summary: Record<string, unknown> = {}): Date | null {
-    const candidates = [
-        this.parseDateValue(trade.openedDate),
-        this.parseDateValue(trade.tradeDate),
-        this.parseDateValue(trade.openDate),
-        summary?.openedDate instanceof Date ? summary.openedDate as Date : null
-    ];
-
-    for (const candidate of candidates) {
-        if (candidate instanceof Date && !Number.isNaN(candidate.getTime())) {
-            return candidate;
-        }
-    }
-
-    if (Array.isArray(trade.legs)) {
-        const dates = (trade.legs as LegRecord[])
-            .map((leg) => this.parseDateValue(leg?.executionDate))
-            .filter((date): date is Date => date instanceof Date && !Number.isNaN(date.getTime()))
-            .sort((a, b) => a.getTime() - b.getTime());
-        if (dates.length > 0) {
-            return dates[0];
-        }
-    }
-
-    return null;
-}
-
-export function deriveCreditPlaybookPrice(this: CreditPlaybookRenderContext, trade: TradeRecord = {}): number | null {
-    const candidates = [
-        trade.currentPrice,
-        trade.marketPrice,
-        trade.lastPrice,
-        trade.stockPrice,
-        trade.underlyingPrice,
-        trade.stockPriceAtEntry
-    ];
-
-    for (const candidate of candidates) {
-        const parsed = this.parseDecimal(candidate, null, { allowNegative: false });
-        if (Number.isFinite(parsed)) {
-            return parsed;
-        }
-    }
-
-    return null;
-}
-
-export function filterCreditPlaybookEntries(this: CreditPlaybookRenderContext, entries: CreditPlaybookEntry[] = []): CreditPlaybookEntry[] {
-    const statusFilter = this.creditPlaybookStatus;
-    const strategyFilters = this.creditPlaybookStrategies;
-    const horizonFilter = this.creditPlaybookHorizon;
-    const symbolFilter = this.creditPlaybookSymbol;
-    const now = this.currentDate instanceof Date ? this.currentDate as Date : new Date();
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    return entries.filter((entry) => {
-        if (statusFilter === 'active' && !entry.isOpen) {
-            return false;
-        }
-        if (statusFilter === 'closed' && entry.isOpen) {
-            return false;
-        }
-
-        if (strategyFilters.length > 0) {
-            const normalizedEntryStrategy = this.normalizeCreditPlaybookStrategyValue(entry.strategy);
-            if (!normalizedEntryStrategy || !strategyFilters.includes(normalizedEntryStrategy)) {
-                return false;
-            }
-        }
-
-        if (symbolFilter && (!entry.ticker || !entry.ticker.includes(symbolFilter))) {
-            return false;
-        }
-
-        if (horizonFilter !== 'all') {
-            const openedAt = (entry as Record<string, unknown>).openedDateValue instanceof Date
-                ? (entry as Record<string, unknown>).openedDateValue as Date
-                : null;
-            if (!openedAt) {
-                return false;
-            }
-
-            if (horizonFilter === 'ytd') {
-                if (openedAt.getUTCFullYear() !== now.getFullYear()) {
-                    return false;
-                }
-            } else if (horizonFilter === 'mtd') {
-                if (openedAt.getUTCFullYear() !== now.getFullYear() || openedAt.getUTCMonth() !== now.getMonth()) {
-                    return false;
-                }
-            } else {
-                const days = Number.parseInt(horizonFilter, 10);
-                if (Number.isFinite(days)) {
-                    const cutoff = new Date(now.getTime() - (days * dayMs));
-                    if (openedAt < cutoff) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        return true;
-    });
-}
-
-export function filterCreditPlaybookLegPairs(this: CreditPlaybookRenderContext, legPairs: LegPair[] = []): LegPair[] {
-    const statusFilter = this.creditPlaybookStatus;
-    const strategyFilters = this.creditPlaybookStrategies;
-    const horizonFilter = this.creditPlaybookHorizon;
-    const symbolFilter = this.creditPlaybookSymbol;
-    const now = this.currentDate instanceof Date ? this.currentDate as Date : new Date();
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    return legPairs.filter((pair) => {
-        const isActive = Boolean(pair.isOpen || pair.isAssigned);
-
-        if (statusFilter === 'active' && !isActive) {
-            return false;
-        }
-        if (statusFilter === 'closed' && isActive) {
-            return false;
-        }
-        if (strategyFilters.length > 0) {
-            const normalizedPairStrategy = this.normalizeCreditPlaybookStrategyValue((pair.strategy || null) as string | null);
-            if (!normalizedPairStrategy || !strategyFilters.includes(normalizedPairStrategy)) {
-                return false;
-            }
-        }
-
-        if (symbolFilter && (!pair.ticker || !pair.ticker.includes(symbolFilter))) {
-            return false;
-        }
-
-        if (horizonFilter !== 'all') {
-            const entryDate = pair.entryDate instanceof Date ? pair.entryDate as Date : null;
-            if (!entryDate) {
-                return false;
-            }
-
-            if (horizonFilter === 'ytd') {
-                if (entryDate.getUTCFullYear() !== now.getFullYear()) {
-                    return false;
-                }
-            } else if (horizonFilter === 'mtd') {
-                if (entryDate.getUTCFullYear() !== now.getFullYear() || entryDate.getUTCMonth() !== now.getMonth()) {
-                    return false;
-                }
-            } else {
-                const days = Number.parseInt(horizonFilter, 10);
-                if (Number.isFinite(days)) {
-                    const cutoff = new Date(now.getTime() - (days * dayMs));
-                    if (entryDate < cutoff) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        return true;
-    });
-}
-
-export function applyCreditPlaybookSort(this: CreditPlaybookRenderContext, entries: CreditPlaybookEntry[] = []): CreditPlaybookEntry[] {
-    const sortKey = this.creditPlaybookSort?.key || 'openedDate';
-    const direction = this.creditPlaybookSort?.direction === 'asc' ? 'asc' : 'desc';
-
-    return entries.slice().sort((a, b) => {
-        const aVal = this.getSortableValue(a as Record<string, unknown>, sortKey);
-        const bVal = this.getSortableValue(b as Record<string, unknown>, sortKey);
-        const comparison = this.compareSortableValues(aVal, bVal);
-        return direction === 'asc' ? comparison : -comparison;
-    });
-}
-
-export function applyCreditPlaybookSortToLegPairs(this: CreditPlaybookRenderContext, legPairs: LegPair[] = []): LegPair[] {
-    const sortKey = this.creditPlaybookSort?.key || 'entryDate';
-    const direction = this.creditPlaybookSort?.direction === 'asc' ? 'asc' : 'desc';
-
-    return legPairs.slice().sort((a, b) => {
-        let aVal: unknown;
-        let bVal: unknown;
-
-        switch (sortKey) {
-            case 'ticker':
-                aVal = a.ticker || '';
-                bVal = b.ticker || '';
-                break;
-            case 'strategy':
-                aVal = a.strategy || '';
-                bVal = b.strategy || '';
-                break;
-            case 'type':
-                aVal = a.type || '';
-                bVal = b.type || '';
-                break;
-            case 'strike':
-                if (typeof a.strike === 'string' && a.strike.includes('/')) {
-                    aVal = parseFloat(a.strike.split('/')[0]) || 0;
-                } else {
-                    aVal = Number(a.strike) || 0;
-                }
-                if (typeof b.strike === 'string' && b.strike.includes('/')) {
-                    bVal = parseFloat(b.strike.split('/')[0]) || 0;
-                } else {
-                    bVal = Number(b.strike) || 0;
-                }
-                break;
-            case 'status':
-                // Mirrors getPairStatus: assigned < rolling < open < expired < closed.
-                // `isExpired && isOpen` never held (isOpen already excludes expired),
-                // so the expired bucket was unreachable before expiredWithoutClose.
-                aVal = a.isAssigned ? -1 : (a.isRolling ? 0 : (a.isOpen ? 1 : (a.expiredWithoutClose ? 2 : 3)));
-                bVal = b.isAssigned ? -1 : (b.isRolling ? 0 : (b.isOpen ? 1 : (b.expiredWithoutClose ? 2 : 3)));
-                break;
-            case 'quantity':
-                aVal = numericSortValue(a.quantity, 0);
-                bVal = numericSortValue(b.quantity, 0);
-                break;
-            case 'pricePerContract':
-                aVal = numericSortValue(a.pricePerContract, 0);
-                bVal = numericSortValue(b.pricePerContract, 0);
-                break;
-            case 'fees':
-                aVal = numericSortValue(a.fees, 0);
-                bVal = numericSortValue(b.fees, 0);
-                break;
-            case 'premium':
-                aVal = numericSortValue(a.premium, 0);
-                bVal = numericSortValue(b.premium, 0);
-                break;
-            case 'optionPL':
-                aVal = numericSortValue(a.optionPL, 0);
-                bVal = numericSortValue(b.optionPL, 0);
-                break;
-            case 'stockPL':
-                aVal = numericSortValue(a.stockPL, 0);
-                bVal = numericSortValue(b.stockPL, 0);
-                break;
-            case 'pl':
-                aVal = numericSortValue(a.allInPL ?? a.pl, 0);
-                bVal = numericSortValue(b.allInPL ?? b.pl, 0);
-                break;
-            case 'roi':
-                aVal = numericSortValue(a.roi, SORT_LOW_VALUE);
-                bVal = numericSortValue(b.roi, SORT_LOW_VALUE);
-                break;
-            case 'currentPrice':
-                aVal = numericSortValue(a.currentPrice, 0);
-                bVal = numericSortValue(b.currentPrice, 0);
-                break;
-            case 'entryDate':
-                aVal = a.entryDate instanceof Date ? (a.entryDate as Date).getTime() : 0;
-                bVal = b.entryDate instanceof Date ? (b.entryDate as Date).getTime() : 0;
-                break;
-            case 'expirationDate':
-                aVal = a.expirationDate ? new Date(a.expirationDate as string).getTime() : 0;
-                bVal = b.expirationDate ? new Date(b.expirationDate as string).getTime() : 0;
-                break;
-            case 'dte':
-                aVal = numericSortValue(a.dte, SORT_HIGH_VALUE);
-                bVal = numericSortValue(b.dte, SORT_HIGH_VALUE);
-                break;
-            case 'exitDate':
-                aVal = a.exitDate instanceof Date ? (a.exitDate as Date).getTime() : 0;
-                bVal = b.exitDate instanceof Date ? (b.exitDate as Date).getTime() : 0;
-                break;
-            case 'daysHeld':
-                aVal = numericSortValue(a.daysHeld, 0);
-                bVal = numericSortValue(b.daysHeld, 0);
-                break;
-            default:
-                aVal = a[sortKey];
-                bVal = b[sortKey];
-        }
-
-        const comparison = this.compareSortableValues(aVal, bVal);
-        return direction === 'asc' ? comparison : -comparison;
-    });
-}
-
 function legPairRowKey(pair: LegPair): string {
     const parts = [
         pair.tradeId ?? pair.ticker ?? 'credit',
@@ -567,7 +169,7 @@ function legPairRowKey(pair: LegPair): string {
     return parts.map(value => String(value).replace(/[^a-zA-Z0-9_-]/g, '-')).join('-');
 }
 
-function formatSignedPercent(this: CreditPlaybookRenderContext, value: unknown): string {
+function formatSignedPercent(this: PlaybookTableContext, value: unknown): string {
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) {
         return '—';
@@ -609,7 +211,7 @@ function appendTextCell(row: HTMLTableRowElement, text: string, className = 'pdp
     row.appendChild(cell);
 }
 
-function renderCreditStrategyBreakdown(context: CreditPlaybookRenderContext, pair: LegPair): HTMLElement {
+function renderCreditStrategyBreakdown(context: PlaybookTableContext, pair: LegPair): HTMLElement {
     const section = document.createElement('section');
     section.className = 'credit-playbook-trade-detail__section';
 
@@ -676,7 +278,7 @@ function renderCreditStrategyBreakdown(context: CreditPlaybookRenderContext, pai
     return section;
 }
 
-function createCreditStrategyDetailRenderer(context: CreditPlaybookRenderContext) {
+function createCreditStrategyDetailRenderer(context: PlaybookTableContext) {
     return class {
         private container!: HTMLElement
         private resizeObserver: ResizeObserver | null = null
@@ -722,17 +324,6 @@ function createCreditStrategyDetailRenderer(context: CreditPlaybookRenderContext
             if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
         }
     };
-}
-
-function getPairStatus(pair: LegPair): { className: string; label: string } {
-    if (pair.isCreditAggregate && Number(pair.openCallContracts) > 0) return { className: 'open', label: 'Open' };
-    if (pair.isAssigned || pair.wasAssigned) return { className: 'assigned', label: 'Assigned' };
-    if (pair.isRolling) return { className: 'rolling', label: 'Rolling' };
-    // isExpired is date-only and stays true for positions closed before their
-    // expiration passed — those are Closed, not Expired.
-    if (pair.expiredWithoutClose) return { className: 'expired', label: 'Expired' };
-    if (pair.isOpen) return { className: 'open', label: 'Open' };
-    return { className: 'closed', label: 'Closed' };
 }
 
 function createOptionTypeBadge(pair: LegPair): HTMLElement {
@@ -834,7 +425,7 @@ function syncCreditQuoteEntries(
 }
 
 function createCreditQuoteRenderer(
-    this: CreditPlaybookRenderContext,
+    this: PlaybookTableContext,
     quoteEntries: Map<string, Record<string, unknown>>,
     params: ICellRendererParams<LegPair>
 ): HTMLElement {
@@ -865,7 +456,7 @@ function createCreditQuoteRenderer(
 }
 
 function createCreditTickerRenderer(
-    context: CreditPlaybookRenderContext,
+    context: PlaybookTableContext,
     params: ICellRendererParams<LegPair>
 ): HTMLElement {
     const wrapper = document.createElement('div');
@@ -924,7 +515,7 @@ function formatCreditExposure(pair: LegPair | undefined): string {
 }
 
 function buildCreditPlaybookColumnDefs(
-    this: CreditPlaybookRenderContext,
+    this: PlaybookTableContext,
     quoteEntries: Map<string, Record<string, unknown>>
 ): ColDef<LegPair>[] {
     return [
@@ -1007,7 +598,7 @@ function buildCreditPlaybookColumnDefs(
 }
 
 function createCreditPlaybookGridOptions(
-    this: CreditPlaybookRenderContext,
+    this: PlaybookTableContext,
     rows: LegPair[],
     quoteEntries: Map<string, Record<string, unknown>>
 ): GridOptions<LegPair> {
@@ -1042,7 +633,7 @@ function createCreditPlaybookGridOptions(
     };
 }
 
-export function applyCreditPlaybookSortIndicators(this: CreditPlaybookRenderContext): void {
+export function applyCreditPlaybookSortIndicators(this: PlaybookTableContext): void {
     const api = this.creditPlaybookGridApi;
     if (!api || api.isDestroyed() || !this.creditPlaybookSort?.key) {
         return;
@@ -1057,194 +648,7 @@ export function applyCreditPlaybookSortIndicators(this: CreditPlaybookRenderCont
     });
 }
 
-export function renderCreditPlaybookMetrics(this: CreditPlaybookRenderContext, legPairs: LegPair[] = []): void {
-    const container = document.getElementById('credit-playbook-metrics');
-    if (!container) {
-        return;
-    }
-
-    container.innerHTML = '';
-
-    const totalCount = legPairs.length;
-    const activePairs = legPairs.filter((pair) => pair.isOpen || pair.isAssigned);
-    const closedPairs = legPairs.filter((pair) => !pair.isOpen && !pair.isAssigned);
-    const openCount = activePairs.length;
-    const closedCount = closedPairs.length;
-
-    const totalPremium = legPairs.reduce((sum, pair) => sum + (Number(pair.premium) || 0), 0);
-    const totalCapital = activePairs.reduce((sum, pair) => sum + (Number(pair.capital) || 0), 0);
-
-    const realizedOptionPL = legPairs.reduce((sum, pair) => {
-        const optionPL = Number(pair.realizedOptionPL);
-        return Number.isFinite(optionPL) ? sum + optionPL : sum;
-    }, 0);
-    const realizedOptionGroupCount = legPairs.filter((pair) => !pair.isCreditAggregate && pair.hasRealizedOptionActivity).length;
-    const aggregateRealizedTradeCount = legPairs.filter((pair) => pair.isCreditAggregate && pair.hasRealizedOptionActivity).length;
-    const hasRealizedOptions = realizedOptionGroupCount > 0 || aggregateRealizedTradeCount > 0;
-    const realizedStockPL = legPairs.reduce((sum, pair) => {
-        const stockPL = Number(pair.realizedStockPL);
-        return Number.isFinite(stockPL) ? sum + stockPL : sum;
-    }, 0);
-    const unrealizedStockPL = legPairs.reduce((sum, pair) => {
-        const stockPL = Number(pair.unrealizedStockPL);
-        return Number.isFinite(stockPL) ? sum + stockPL : sum;
-    }, 0);
-    const unrealizedOptionPL = legPairs.reduce((sum, pair) => {
-        const optionPL = Number(pair.unrealizedOptionPL);
-        return Number.isFinite(optionPL) ? sum + optionPL : sum;
-    }, 0);
-    const markedOptionCount = legPairs.filter(pair => Number.isFinite(Number(pair.unrealizedOptionPL))).length;
-    const allInMarkedPL = realizedOptionPL + unrealizedOptionPL + realizedStockPL + unrealizedStockPL;
-
-    const winners = closedPairs.filter((p) => (Number(p.allInPL ?? p.pl) || 0) > 0).length;
-    const winRate = closedCount > 0 ? (winners / closedCount) * 100 : null;
-
-    const openDTEs = activePairs.map((p) => Number(p.dte)).filter(Number.isFinite);
-    const avgDTE = openDTEs.length > 0
-        ? Math.round(openDTEs.reduce((s, d) => s + d, 0) / openDTEs.length)
-        : null;
-
-    const metrics = [
-        {
-            group: 'overview',
-            label: 'Positions',
-            value: this.formatNumber(totalCount, { decimals: 0, useGrouping: true }) ?? String(totalCount),
-            sublabel: `${openCount} active · ${closedCount} closed`,
-            valueClass: undefined
-        },
-        {
-            group: 'accounting',
-            label: 'Net Premium',
-            value: this.formatCurrency(totalPremium),
-            sublabel: 'Total credit/debit across all legs',
-            valueClass: totalPremium >= 0 ? 'pl-positive' : 'pl-negative'
-        },
-        {
-            group: 'accounting',
-            label: 'All-in marked P&L',
-            value: this.formatCurrency(allInMarkedPL),
-            sublabel: 'Realized + unrealized options + stock P&L',
-            valueClass: allInMarkedPL > 0 ? 'pl-positive' : (allInMarkedPL < 0 ? 'pl-negative' : undefined)
-        },
-        {
-            group: 'accounting',
-            label: 'Unrealized option P&L',
-            value: markedOptionCount > 0 ? this.formatCurrency(unrealizedOptionPL) : '—',
-            sublabel: markedOptionCount > 0
-                ? `Current Schwab marks across ${markedOptionCount} position${markedOptionCount === 1 ? '' : 's'}`
-                : 'Refresh Schwab prices to mark open options',
-            valueClass: unrealizedOptionPL > 0 ? 'pl-positive' : (unrealizedOptionPL < 0 ? 'pl-negative' : undefined)
-        },
-        {
-            group: 'accounting',
-            label: 'Realized option P&L',
-            value: hasRealizedOptions ? this.formatCurrency(realizedOptionPL) : '—',
-            sublabel: aggregateRealizedTradeCount > 0
-                ? 'Across ' + aggregateRealizedTradeCount + ' parent trade' + (aggregateRealizedTradeCount === 1 ? '' : 's') + ' with terminated options'
-                : realizedOptionGroupCount > 0
-                    ? 'From ' + realizedOptionGroupCount + ' terminated option group' + (realizedOptionGroupCount === 1 ? '' : 's')
-                    : 'No terminated option groups',
-            valueClass: realizedOptionPL > 0 ? 'pl-positive' : (realizedOptionPL < 0 ? 'pl-negative' : undefined)
-        },
-        {
-            group: 'accounting',
-            label: 'Realized stock P&L',
-            value: this.formatCurrency(realizedStockPL),
-            sublabel: realizedStockPL !== 0 ? 'Sold or closed assigned shares' : 'No sold stock',
-            valueClass: realizedStockPL > 0 ? 'pl-positive' : (realizedStockPL < 0 ? 'pl-negative' : undefined)
-        },
-        {
-            group: 'accounting',
-            label: 'Unrealized stock P&L',
-            value: this.formatCurrency(unrealizedStockPL),
-            sublabel: unrealizedStockPL !== 0 ? 'Held assigned shares; not sold' : 'No held stock mark',
-            valueClass: unrealizedStockPL > 0 ? 'pl-positive' : (unrealizedStockPL < 0 ? 'pl-negative' : undefined)
-        },
-        {
-            group: 'overview',
-            label: 'Win Rate',
-            value: Number.isFinite(winRate)
-                ? `${(this.formatNumber(winRate as number, { decimals: 1, useGrouping: false }) ?? (winRate as number).toFixed(1))}%`
-                : '—',
-            sublabel: closedCount > 0 ? `${winners}W / ${closedCount - winners}L` : 'No closed positions',
-            valueClass: undefined
-        },
-        {
-            group: 'overview',
-            label: 'Active Risk',
-            value: this.formatCurrency(totalCapital),
-            sublabel: openCount > 0 ? `Across ${openCount} open position${openCount === 1 ? '' : 's'}` : 'No open positions',
-            valueClass: undefined
-        },
-        {
-            group: 'overview',
-            label: 'Avg DTE',
-            value: Number.isFinite(avgDTE) ? String(avgDTE) : '—',
-            sublabel: openDTEs.length > 0 ? `${openDTEs.length} open with expiration` : 'No active expirations',
-            valueClass: undefined
-        }
-    ];
-
-    const metricGroups = [
-        { key: 'accounting', label: 'P&L accounting' },
-        { key: 'overview', label: 'Position overview' }
-    ];
-
-    metricGroups.forEach((group, groupIndex) => {
-        const section = document.createElement('section');
-        section.className = 'credit-playbook-metric-group';
-        const headingId = 'credit-playbook-metric-group-' + groupIndex;
-        section.setAttribute('aria-labelledby', headingId);
-
-        const heading = document.createElement('h2');
-        heading.className = 'credit-playbook-metric-group__title';
-        heading.id = headingId;
-        heading.textContent = group.label;
-        section.appendChild(heading);
-
-        const grid = document.createElement('div');
-        grid.className = 'credit-playbook-metric-grid';
-
-        metrics.filter((metric) => metric.group === group.key).forEach((metric) => {
-            const card = document.createElement('div');
-            card.className = metric.label === 'All-in marked P&L'
-                ? 'card credit-playbook-metric--featured'
-                : 'card';
-
-            const body = document.createElement('div');
-            body.className = 'card__body';
-
-            const valueEl = document.createElement('div');
-            valueEl.className = 'card-value';
-            if (metric.valueClass) {
-                valueEl.classList.add(metric.valueClass);
-            }
-            valueEl.textContent = metric.value;
-
-            const labelEl = document.createElement('small');
-            labelEl.className = 'card-subtitle';
-            labelEl.textContent = metric.label;
-
-            body.appendChild(valueEl);
-            body.appendChild(labelEl);
-
-            if (metric.sublabel) {
-                const sublabelEl = document.createElement('span');
-                sublabelEl.className = 'credit-playbook-detail-meta';
-                sublabelEl.textContent = metric.sublabel;
-                body.appendChild(sublabelEl);
-            }
-
-            card.appendChild(body);
-            grid.appendChild(card);
-        });
-
-        section.appendChild(grid);
-        container.appendChild(section);
-    });
-}
-
-export function renderCreditPlaybookTableFromLegPairs(this: CreditPlaybookRenderContext, legPairs: LegPair[] = []): void {
+export function renderCreditPlaybookTableFromLegPairs(this: PlaybookTableContext, legPairs: LegPair[] = []): void {
     const gridRoot = document.getElementById('credit-playbook-table') as HTMLElement | null;
     if (!gridRoot) {
         return;
@@ -1298,7 +702,7 @@ export function renderCreditPlaybookTableFromLegPairs(this: CreditPlaybookRender
     }
 }
 
-export function releaseCreditPlaybookGrid(this: CreditPlaybookRenderContext): void {
+export function releaseCreditPlaybookGrid(this: PlaybookTableContext): void {
     const api = this.creditPlaybookGridApi;
     if (api && !api.isDestroyed()) {
         this.creditPlaybookGridState = {

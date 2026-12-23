@@ -17,6 +17,7 @@ import * as legRealizationModule from '../../../src/calculations/leg-realization
 import * as statsModule from '../../../src/calculations/stats'
 import * as assignmentStatsModule from '../../../src/calculations/assignment-stats'
 import * as shareCardModule from '../../../src/ui/share-card'
+import * as profitRangesModule from '../../../src/ui/profit-ranges'
 import * as mcpModule from '../../../src/integrations/mcp'
 import * as importOfxModule from '../../../src/imports/ofx'
 import * as ofxOrdersModule from '../../../src/imports/ofx-orders'
@@ -34,7 +35,7 @@ type Fn = (...args: unknown[]) => unknown
 const modules: Record<string, Record<string, unknown>> = {
     legsModule, legSummaryModule, lifecycleModule, enrichModule, positionsModule, wheelModule, pmccModule, riskModule, spreadsModule,
     legFormModule, pnlModule, legRealizationModule, statsModule, assignmentStatsModule, dates, dom, fmt,
-    shareCardModule, mcpModule,
+    shareCardModule, profitRangesModule, mcpModule,
     importOfxModule, ofxOrdersModule, importRobinhoodModule, csvOrdersModule, importSchwabModule, importPositionKeysModule, importMergeModule
 }
 

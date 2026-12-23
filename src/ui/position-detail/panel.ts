@@ -1,0 +1,293 @@
+// The detail panel below a table row: its frame, loading its data, and filling its columns.
+
+import type { SignalsData } from '../../types/integrations.js'
+import { renderTradeBreakdownColumn, type BreakdownTrade } from '../tables/trade-breakdown-column.js'
+import type { PositionDetailPanelContext } from './context'
+import { el, txt } from './dom'
+import { renderAIRead, renderAskCoachButton } from './ai-read'
+import { renderFundamentalsColumn } from './fundamentals'
+import { renderSignalsColumn } from './signals'
+import { renderNewsColumn } from './news'
+import { renderProfileHeader, renderScorePills } from './header'
+
+export function buildRowsWithDetail(
+  trades: Record<string, unknown>[],
+  expandedId: string | null
+): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = []
+  for (const trade of trades) {
+    rows.push(trade)
+    if (expandedId !== null && trade.id === expandedId) {
+      rows.push({ _isDetailRow: true, _parentTrade: trade })
+    }
+  }
+  return rows
+}
+
+export interface PanelSkeletonOptions {
+  threeCol?: boolean
+  tradeBreakdown?: boolean
+}
+
+export function buildPanelSkeleton(ticker: string, opts: PanelSkeletonOptions = {}): HTMLElement {
+  const { threeCol = false, tradeBreakdown = false } = opts
+  const panel = el('div', 'position-detail-panel')
+
+  const header = el('div', 'pdp-header')
+  const identity = el('div', 'pdp-header-identity')
+  identity.dataset.role = 'identity'
+  const tickerSpan = el('span', 'pdp-header-ticker')
+  tickerSpan.appendChild(txt(ticker))
+  identity.appendChild(tickerSpan)
+  const scores = el('div', 'pdp-header-scores')
+  scores.dataset.role = 'scores'
+  // The AI verdict sits in the score row, next to Risk / Own?; renderScorePills keeps it in place.
+  const aiRead = el('span', 'pdp-header-ai')
+  aiRead.dataset.role = 'ai-read'
+  scores.appendChild(aiRead)
+  const actions = el('div', 'pdp-header-actions')
+  actions.dataset.role = 'ai-actions'
+  header.appendChild(identity)
+  header.appendChild(scores)
+  header.appendChild(actions)
+
+  const fundCol = el('div', 'pdp-fund-col')
+  const fundCard = el('div', 'pdp-card')
+  fundCard.dataset.role = 'fundamentals'
+  const fundLoading = el('div', 'pdp-loading')
+  fundLoading.appendChild(txt('Loading…'))
+  fundCard.appendChild(fundLoading)
+  fundCol.appendChild(fundCard)
+
+  const sigCol = el('div', 'pdp-signals-col')
+  const sigCard = el('div', 'pdp-card')
+  sigCard.dataset.role = 'signals'
+  const sigLoading = el('div', 'pdp-loading')
+  sigLoading.appendChild(txt('Loading…'))
+  sigCard.appendChild(sigLoading)
+  sigCol.appendChild(sigCard)
+
+  panel.appendChild(header)
+  panel.appendChild(fundCol)
+  panel.appendChild(sigCol)
+
+  if (threeCol) {
+    const newsCol = el('div', 'pdp-news-col')
+    const newsCard = el('div', 'pdp-card')
+    newsCard.dataset.role = 'news'
+    const newsLoading = el('div', 'pdp-loading')
+    newsLoading.appendChild(txt('Loading…'))
+    newsCard.appendChild(newsLoading)
+    newsCol.appendChild(newsCard)
+    panel.appendChild(newsCol)
+  }
+
+  if (tradeBreakdown) {
+    const tbCol = el('div', 'pdp-trade-col')
+    const tbCard = el('div', 'pdp-card')
+    tbCard.dataset.role = 'trade-breakdown'
+    tbCol.appendChild(tbCard)
+    panel.appendChild(tbCol)
+  }
+
+  return panel
+}
+
+export function triggerDataFetch(
+  context: PositionDetailPanelContext,
+  ticker: string,
+  panelEl: HTMLElement,
+  activeStrike: number | null,
+  threeCol = false
+): void {
+  const fundCard = panelEl.querySelector('[data-role="fundamentals"]') as HTMLElement | null
+  const sigCard = panelEl.querySelector('[data-role="signals"]') as HTMLElement | null
+  const newsCard = threeCol ? panelEl.querySelector('[data-role="news"]') as HTMLElement | null : null
+  const identityEl = panelEl.querySelector('[data-role="identity"]') as HTMLElement | null
+  const scoresEl = panelEl.querySelector('[data-role="scores"]') as HTMLElement | null
+
+  // The cache holds `{ value, timestamp }` wrappers of NormalizedQuote, so the
+  // live price is `.value.price` — going through getCachedQuote also drops
+  // quotes past the TTL instead of rendering a stale one.
+  const cachedPrice = Number(context.getCachedQuote?.(ticker)?.value?.price)
+  const livePrice = Number.isFinite(cachedPrice) ? cachedPrice : null
+
+  function renderSignals(signals: SignalsData): void {
+    if (!sigCard) return
+    const earned = context.earningsCache.get(ticker)
+    const earnings = (earned && earned !== 'loading' && earned !== 'error') ? earned : null
+    renderSignalsColumn(sigCard, signals, livePrice, earnings, { skipNews: threeCol, skipInsiders: threeCol })
+    if (threeCol && newsCard) renderNewsColumn(newsCard, signals)
+  }
+
+  // Async results only paint panels that are still on screen. The synchronous cached path below
+  // calls renderSignals directly: the grid attaches the panel only after init returns, so it is
+  // not connected yet (which used to leave cached signals stuck on "Loading…").
+  function reRenderSignals(signals: SignalsData): void {
+    if (sigCard?.isConnected) renderSignals(signals)
+  }
+
+  // ── Fundamentals (metrics) ────────────────────────────────
+  const cachedMetrics = context.metricsCache.get(ticker)
+  if (cachedMetrics && cachedMetrics !== 'loading' && cachedMetrics !== 'error') {
+    if (fundCard) renderFundamentalsColumn(fundCard, cachedMetrics, livePrice, activeStrike)
+    if (scoresEl) renderScorePills(scoresEl, cachedMetrics)
+  } else if (cachedMetrics === 'loading') {
+    context.metricsPromiseMap.get(ticker)?.then(data => {
+      if (fundCard?.isConnected && data) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
+      if (scoresEl?.isConnected && data) renderScorePills(scoresEl, data)
+    })
+  } else {
+    context.metricsCache.set(ticker, 'loading')
+    const promise = context.fetchStockMetrics(ticker)
+    context.metricsPromiseMap.set(ticker, promise)
+    promise.then(data => {
+      context.metricsPromiseMap.delete(ticker)
+      if (data) {
+        context.metricsCache.set(ticker, data)
+        if (fundCard?.isConnected) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
+        if (scoresEl?.isConnected) renderScorePills(scoresEl, data)
+      } else {
+        context.metricsCache.set(ticker, 'error')
+        if (fundCard?.isConnected) {
+          fundCard.textContent = ''
+          const errEl = el('div', 'pdp-error')
+          errEl.appendChild(txt('Unavailable'))
+          fundCard.appendChild(errEl)
+        }
+      }
+    })
+  }
+
+  // ── Signals ───────────────────────────────────────────────
+  const cachedSignals = context.signalsCache.get(ticker)
+  if (cachedSignals && cachedSignals !== 'loading' && cachedSignals !== 'error') {
+    renderSignals(cachedSignals)
+  } else if (cachedSignals === 'loading') {
+    context.signalsPromiseMap.get(ticker)?.then(data => {
+      if (sigCard?.isConnected && data) reRenderSignals(data)
+    })
+  } else {
+    context.signalsCache.set(ticker, 'loading')
+    const promise = context.fetchSignalsData(ticker)
+    context.signalsPromiseMap.set(ticker, promise)
+    promise.then(data => {
+      context.signalsPromiseMap.delete(ticker)
+      if (data) {
+        context.signalsCache.set(ticker, data)
+        if (sigCard?.isConnected) reRenderSignals(data)
+      } else {
+        context.signalsCache.set(ticker, 'error')
+        if (sigCard?.isConnected) {
+          sigCard.textContent = ''
+          const errEl = el('div', 'pdp-error')
+          errEl.appendChild(txt('Unavailable'))
+          sigCard.appendChild(errEl)
+        }
+      }
+    })
+  }
+
+  // ── Company profile ───────────────────────────────────────
+  const cachedProfile = context.profileCache.get(ticker)
+  if (cachedProfile && cachedProfile !== 'loading' && cachedProfile !== 'error') {
+    if (identityEl) renderProfileHeader(identityEl, ticker, cachedProfile)
+  } else if (cachedProfile === 'loading') {
+    context.profilePromiseMap.get(ticker)?.then(data => {
+      if (identityEl?.isConnected && data) renderProfileHeader(identityEl, ticker, data)
+    })
+  } else {
+    context.profileCache.set(ticker, 'loading')
+    const promise = context.fetchCompanyProfile(ticker)
+    context.profilePromiseMap.set(ticker, promise)
+    promise.then(data => {
+      context.profilePromiseMap.delete(ticker)
+      if (data) {
+        context.profileCache.set(ticker, data)
+        if (identityEl?.isConnected) renderProfileHeader(identityEl, ticker, data)
+      } else {
+        context.profileCache.set(ticker, 'error')
+      }
+    })
+  }
+
+  // ── Earnings surprises ────────────────────────────────────
+  const cachedEarnings = context.earningsCache.get(ticker)
+  if (cachedEarnings && cachedEarnings !== 'loading' && cachedEarnings !== 'error') {
+    const cs = context.signalsCache.get(ticker)
+    if (cs && cs !== 'loading' && cs !== 'error' && sigCard?.isConnected) {
+      reRenderSignals(cs)
+    }
+  } else if (cachedEarnings === 'loading') {
+    context.earningsPromiseMap.get(ticker)?.then(data => {
+      if (!data || !sigCard?.isConnected) return
+      const cs = context.signalsCache.get(ticker)
+      if (cs && cs !== 'loading' && cs !== 'error') reRenderSignals(cs)
+    })
+  } else {
+    context.earningsCache.set(ticker, 'loading')
+    const promise = context.fetchEarningsSurprise(ticker)
+    context.earningsPromiseMap.set(ticker, promise)
+    promise.then(data => {
+      context.earningsPromiseMap.delete(ticker)
+      const result = data ?? 'error'
+      context.earningsCache.set(ticker, result)
+      if (data && sigCard?.isConnected) {
+        const cs = context.signalsCache.get(ticker)
+        if (cs && cs !== 'loading' && cs !== 'error') reRenderSignals(cs)
+      }
+    })
+  }
+}
+
+export function createPositionDetailPanelRenderer(
+  context: PositionDetailPanelContext,
+  opts: { threeCol?: boolean; tradeBreakdown?: boolean } = {}
+) {
+  const { threeCol = false, tradeBreakdown = false } = opts
+  return class {
+    private container!: HTMLElement
+    private ro: ResizeObserver | null = null
+
+    init(params: { node: { data: Record<string, unknown>; rowHeight?: number; setRowHeight(h: number): void }; api: { onRowHeightChanged(): void } }) {
+      const trade = params.node.data._parentTrade as Record<string, unknown>
+      const ticker = String(trade.ticker ?? '').toUpperCase()
+      this.container = buildPanelSkeleton(ticker, { threeCol, tradeBreakdown })
+      const activeStrike = typeof trade.activeStrikePrice === 'number'
+        ? trade.activeStrikePrice
+        : (typeof trade.strikePrice === 'number' ? trade.strikePrice : null)
+      triggerDataFetch(context, ticker, this.container, activeStrike, threeCol)
+      renderAskCoachButton(this.container, context, { ticker, trade })
+      renderAIRead(this.container, context, { ticker, trade })
+
+      if (tradeBreakdown) {
+        const tbCard = this.container.querySelector('[data-role="trade-breakdown"]') as HTMLElement | null
+        if (tbCard) {
+          renderTradeBreakdownColumn(tbCard, trade as BreakdownTrade, {
+            formatCurrency: (v: unknown) => context.formatCurrency(v),
+            formatDate: (v: unknown) => context.formatDate(v)
+          })
+        }
+      }
+
+      // Auto-size row height to actual rendered content.
+      // The panel has no fixed height (min-height only), so offsetHeight = actual content height.
+      this.ro = new ResizeObserver((entries) => {
+        const h = entries[0]?.contentRect.height ?? this.container.offsetHeight
+        if (h > 0) {
+          params.node.setRowHeight(Math.ceil(h))
+          params.api.onRowHeightChanged()
+        }
+      })
+      this.ro.observe(this.container)
+    }
+
+    getGui(): HTMLElement {
+      return this.container
+    }
+
+    destroy(): void {
+      this.ro?.disconnect()
+    }
+  }
+}

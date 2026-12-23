@@ -102,7 +102,8 @@ import type { AssignedGridRow } from './ui/tables/assigned-positions.js';
 import type { WatchlistRow } from './ui/watchlist.js';
 import type { ShareCardElements } from './ui/share-card.js';
 import type { SidebarState } from './ui/sidebar.js';
-import type { AIDraftImportState, ChatMessage } from './ai/chat.js';
+import type { AIDraftImportState } from './ai/screenshot-import.js';
+import type { ChatMessage } from './ai/chat.js';
 import type { EnrichedTrade } from '@types-gl/trade';
 import type { ToastVariant } from '@types-gl/common';
 import type { LegSummary } from '@types-gl/leg-summary';
@@ -110,9 +111,13 @@ import type { Stats, TickerPLRow, TickerPLStats } from '@types-gl/stats';
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook';
 import type { ImportContext, ImportLogEntry, ImportSummary, ImportSummaryDetails, ImportTransaction } from '@types-gl/imports';
 import * as creditPlaybookDataModule from './ui/credit-playbook/data.js';
-import * as creditPlaybookRenderModule from './ui/credit-playbook/render.js';
+import * as creditPlaybookEntriesModule from './ui/credit-playbook/entries.js';
+import * as creditPlaybookMetricsModule from './ui/credit-playbook/metrics.js';
+import * as creditPlaybookTableModule from './ui/credit-playbook/table.js';
 import * as shareCardModule from './ui/share-card.js';
+import * as profitRangesModule from './ui/profit-ranges.js';
 import * as aiChatModule from './ai/chat.js';
+import * as screenshotImportModule from './ai/screenshot-import.js';
 import * as dashboardModule from './ui/dashboard.js';
 import * as persistModule from './database/persist.js';
 import * as legFormModule from './trades/leg-form.js';
@@ -1280,7 +1285,7 @@ class GammaLedger {
 
     setupAIChatResizeHandle() { return aiChatModule.setupAIChatResizeHandle.call(this); }
 
-    setupAIChatDraftImport() { return aiChatModule.setupAIChatDraftImport.call(this); }
+    setupAIChatDraftImport() { return screenshotImportModule.setupAIChatDraftImport.call(this); }
 
     initializeAIChat() { return aiChatModule.initializeAIChat.call(this); }
 
@@ -1290,16 +1295,16 @@ class GammaLedger {
 
     async handleAIQuickPrompt(prompt: string, options: { promptType?: string | null; displayText?: string | null; consent?: import('./core/consent.js').ConsentRequirement } = {}) { return aiChatModule.handleAIQuickPrompt.call(this, prompt, options); }
 
-    async handleAIChatImageFile(file: File) { return aiChatModule.handleAIChatImageFile.call(this, file); }
+    async handleAIChatImageFile(file: File) { return screenshotImportModule.handleAIChatImageFile.call(this, file); }
 
-    async extractAIDraftLegsFromScreenshot() { return aiChatModule.extractAIDraftLegsFromScreenshot.call(this); }
+    async extractAIDraftLegsFromScreenshot() { return screenshotImportModule.extractAIDraftLegsFromScreenshot.call(this); }
 
-    clearAIDraftImport() { return aiChatModule.clearAIDraftImport.call(this); }
+    clearAIDraftImport() { return screenshotImportModule.clearAIDraftImport.call(this); }
 
-    renderAIDraftImport() { return aiChatModule.renderAIDraftImport.call(this); }
+    renderAIDraftImport() { return screenshotImportModule.renderAIDraftImport.call(this); }
 
-    importAIDraftTrades() { return aiChatModule.importAIDraftTrades.call(this); }
-    applyAIDraftLegsToTradeForm() { return aiChatModule.applyAIDraftLegsToTradeForm.call(this); }
+    importAIDraftTrades() { return screenshotImportModule.importAIDraftTrades.call(this); }
+    applyAIDraftLegsToTradeForm() { return screenshotImportModule.applyAIDraftLegsToTradeForm.call(this); }
 
     appendAIChatMessage(sender: string, text: string, options: Parameters<typeof aiChatModule.appendAIChatMessage>[2] = {}) { return aiChatModule.appendAIChatMessage.call(this, sender, text, options); }
 
@@ -1415,29 +1420,29 @@ class GammaLedger {
 
     getCreditPlaybookEntries() { return creditPlaybookModule.getCreditPlaybookEntries.call(this); }
 
-    isCreditStrategyTrade(trade: Parameters<typeof creditPlaybookRenderModule.isCreditStrategyTrade>[0] = {}) { return creditPlaybookRenderModule.isCreditStrategyTrade.call(this, trade); }
+    isCreditStrategyTrade(trade: Parameters<typeof creditPlaybookEntriesModule.isCreditStrategyTrade>[0] = {}) { return creditPlaybookEntriesModule.isCreditStrategyTrade.call(this, trade); }
 
-    mapCreditTradeToEntry(trade: Parameters<typeof creditPlaybookRenderModule.mapCreditTradeToEntry>[0] = {}) { return creditPlaybookRenderModule.mapCreditTradeToEntry.call(this, trade); }
+    mapCreditTradeToEntry(trade: Parameters<typeof creditPlaybookEntriesModule.mapCreditTradeToEntry>[0] = {}) { return creditPlaybookEntriesModule.mapCreditTradeToEntry.call(this, trade); }
 
-    resolveCreditPlaybookOpenedAt(trade: Parameters<typeof creditPlaybookRenderModule.resolveCreditPlaybookOpenedAt>[0] = {}, summary: Record<string, unknown> = {}) { return creditPlaybookRenderModule.resolveCreditPlaybookOpenedAt.call(this, trade, summary); }
+    resolveCreditPlaybookOpenedAt(trade: Parameters<typeof creditPlaybookEntriesModule.resolveCreditPlaybookOpenedAt>[0] = {}, summary: Record<string, unknown> = {}) { return creditPlaybookEntriesModule.resolveCreditPlaybookOpenedAt.call(this, trade, summary); }
 
-    deriveCreditPlaybookPrice(trade: Parameters<typeof creditPlaybookRenderModule.deriveCreditPlaybookPrice>[0] = {}) { return creditPlaybookRenderModule.deriveCreditPlaybookPrice.call(this, trade); }
+    deriveCreditPlaybookPrice(trade: Parameters<typeof creditPlaybookEntriesModule.deriveCreditPlaybookPrice>[0] = {}) { return creditPlaybookEntriesModule.deriveCreditPlaybookPrice.call(this, trade); }
 
-    filterCreditPlaybookEntries(entries: Parameters<typeof creditPlaybookRenderModule.filterCreditPlaybookEntries>[0] = []) { return creditPlaybookRenderModule.filterCreditPlaybookEntries.call(this, entries); }
+    filterCreditPlaybookEntries(entries: Parameters<typeof creditPlaybookEntriesModule.filterCreditPlaybookEntries>[0] = []) { return creditPlaybookEntriesModule.filterCreditPlaybookEntries.call(this, entries); }
 
-    filterCreditPlaybookLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.filterCreditPlaybookLegPairs>[0] = []) { return creditPlaybookRenderModule.filterCreditPlaybookLegPairs.call(this, legPairs); }
+    filterCreditPlaybookLegPairs(legPairs: Parameters<typeof creditPlaybookEntriesModule.filterCreditPlaybookLegPairs>[0] = []) { return creditPlaybookEntriesModule.filterCreditPlaybookLegPairs.call(this, legPairs); }
 
-    applyCreditPlaybookSort(entries: Parameters<typeof creditPlaybookRenderModule.applyCreditPlaybookSort>[0] = []) { return creditPlaybookRenderModule.applyCreditPlaybookSort.call(this, entries); }
+    applyCreditPlaybookSort(entries: Parameters<typeof creditPlaybookEntriesModule.applyCreditPlaybookSort>[0] = []) { return creditPlaybookEntriesModule.applyCreditPlaybookSort.call(this, entries); }
 
-    applyCreditPlaybookSortToLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.applyCreditPlaybookSortToLegPairs>[0] = []) { return creditPlaybookRenderModule.applyCreditPlaybookSortToLegPairs.call(this, legPairs); }
+    applyCreditPlaybookSortToLegPairs(legPairs: Parameters<typeof creditPlaybookEntriesModule.applyCreditPlaybookSortToLegPairs>[0] = []) { return creditPlaybookEntriesModule.applyCreditPlaybookSortToLegPairs.call(this, legPairs); }
 
-    applyCreditPlaybookSortIndicators() { return creditPlaybookRenderModule.applyCreditPlaybookSortIndicators.call(this); }
+    applyCreditPlaybookSortIndicators() { return creditPlaybookTableModule.applyCreditPlaybookSortIndicators.call(this); }
 
-    renderCreditPlaybookMetrics(legPairs: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookMetrics>[0] = []) { return creditPlaybookRenderModule.renderCreditPlaybookMetrics.call(this, legPairs); }
+    renderCreditPlaybookMetrics(legPairs: Parameters<typeof creditPlaybookMetricsModule.renderCreditPlaybookMetrics>[0] = []) { return creditPlaybookMetricsModule.renderCreditPlaybookMetrics.call(this, legPairs); }
 
-    renderCreditPlaybookTableFromLegPairs(legPairs: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookTableFromLegPairs>[0] = []) { return creditPlaybookRenderModule.renderCreditPlaybookTableFromLegPairs.call(this, legPairs); }
+    renderCreditPlaybookTableFromLegPairs(legPairs: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookTableFromLegPairs>[0] = []) { return creditPlaybookTableModule.renderCreditPlaybookTableFromLegPairs.call(this, legPairs); }
 
-    releaseCreditPlaybookGrid() { return creditPlaybookRenderModule.releaseCreditPlaybookGrid.call(this); }
+    releaseCreditPlaybookGrid() { return creditPlaybookTableModule.releaseCreditPlaybookGrid.call(this); }
 
     extractCreditPlaybookLegPairs(entries: Parameters<typeof creditPlaybookDataModule.extractCreditPlaybookLegPairs>[0] = []) { return creditPlaybookDataModule.extractCreditPlaybookLegPairs.call(this, entries); }
 
@@ -1457,9 +1462,9 @@ class GammaLedger {
 
     extractSingleLegPair(trade: Record<string, unknown>, groupLegs: Record<string, unknown>[], strike: number, type: string, expiration: string, now: Date, pairs: Parameters<typeof spreadsModule.extractSingleLegPair>[6]) { return spreadsModule.extractSingleLegPair.call(this, trade, groupLegs, strike, type, expiration, now, pairs); }
 
-    renderCreditPlaybookDetailCell(cell: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookDetailCell>[0], entry: Parameters<typeof creditPlaybookRenderModule.renderCreditPlaybookDetailCell>[1]) { return creditPlaybookRenderModule.renderCreditPlaybookDetailCell.call(this, cell, entry); }
+    renderCreditPlaybookDetailCell(cell: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookDetailCell>[0], entry: Parameters<typeof creditPlaybookTableModule.renderCreditPlaybookDetailCell>[1]) { return creditPlaybookTableModule.renderCreditPlaybookDetailCell.call(this, cell, entry); }
 
-    createCreditStage(label: string, variant = 'default') { return creditPlaybookRenderModule.createCreditStage.call(this, label, variant); }
+    createCreditStage(label: string, variant = 'default') { return creditPlaybookTableModule.createCreditStage.call(this, label, variant); }
 
     sortCreditPlaybook(sortKey: string) { return creditPlaybookDataModule.sortCreditPlaybook.call(this, sortKey); }
 
@@ -1732,17 +1737,17 @@ class GammaLedger {
 
     initializeShareCard() { return shareCardModule.initializeShareCard.call(this); }
 
-    normalizeCumulativePLRange(range: unknown) { return shareCardModule.normalizeCumulativePLRange.call(this, range); }
+    normalizeCumulativePLRange(range: unknown) { return profitRangesModule.normalizeCumulativePLRange.call(this, range); }
 
-    getCumulativePLRangeLabel(range = this.cumulativePLRange) { return shareCardModule.getCumulativePLRangeLabel.call(this, range); }
+    getCumulativePLRangeLabel(range = this.cumulativePLRange) { return profitRangesModule.getCumulativePLRangeLabel.call(this, range); }
 
-    getClosedTradesInRange(range = this.cumulativePLRange) { return shareCardModule.getClosedTradesInRange.call(this, range); }
+    getClosedTradesInRange(range = this.cumulativePLRange) { return profitRangesModule.getClosedTradesInRange.call(this, range); }
 
-    getCumulativePLRangeWindow(range: string) { return shareCardModule.getCumulativePLRangeWindow.call(this, range); }
+    getCumulativePLRangeWindow(range: string) { return profitRangesModule.getCumulativePLRangeWindow.call(this, range); }
 
     updateShareCardRangeLabel(range = this.cumulativePLRange) { return shareCardModule.updateShareCardRangeLabel.call(this, range); }
 
-    computeCumulativePLSeries(range = this.cumulativePLRange) { return shareCardModule.computeCumulativePLSeries.call(this, range); }
+    computeCumulativePLSeries(range = this.cumulativePLRange) { return profitRangesModule.computeCumulativePLSeries.call(this, range); }
 
     updateShareCard(stats: Parameters<typeof shareCardModule.updateShareCard>[0]) { return shareCardModule.updateShareCard.call(this, stats); }
 

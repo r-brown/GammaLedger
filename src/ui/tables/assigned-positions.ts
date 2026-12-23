@@ -8,10 +8,8 @@ import {
   type GridOptions,
   type ICellRendererParams
 } from './ag-grid.js'
-import {
-  createPositionDetailPanelRenderer,
-  type PositionDetailPanelContext
-} from './position-detail-panel.js'
+import { createPositionDetailPanelRenderer } from '../position-detail/panel.js'
+import { type PositionDetailPanelContext } from '../position-detail/context.js'
 
 type TradeRecord = Record<string, unknown>
 

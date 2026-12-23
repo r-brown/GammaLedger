@@ -9,12 +9,9 @@ import {
   type ICellRendererParams,
   type SortChangedEvent
 } from './ag-grid.js'
-import {
-  buildRowsWithDetail,
-  createAskCoachButton,
-  createPositionDetailPanelRenderer,
-  type PositionDetailPanelContext
-} from './position-detail-panel.js'
+import { buildRowsWithDetail, createPositionDetailPanelRenderer } from '../position-detail/panel.js'
+import { createAskCoachButton } from '../position-detail/ai-read.js'
+import { type PositionDetailPanelContext } from '../position-detail/context.js'
 import { toFiniteNumber } from '@utils/formatting'
 
 type TradeRecord = Record<string, unknown>
