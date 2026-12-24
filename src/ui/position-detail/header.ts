@@ -151,8 +151,8 @@ function balanceSheetBadge(metrics: StockMetrics, inputs: BadgeInputs): Badge {
   }
 }
 
-function valuationBadge(metrics: StockMetrics): Badge {
-  const score = computeValuationScore(metrics)
+function valuationBadge(metrics: StockMetrics, inputs: BadgeInputs): Badge {
+  const score = computeValuationScore(metrics, inputs)
   const looks: Record<ValuationGrade, [string, Tone]> = {
     cheap: ['💚 Cheap', 'bull'], fair: ['🟡 Fair Value', 'neut'], expensive: ['🔴 Expensive', 'bear'],
     none: [metrics.epsTTM !== null && metrics.epsTTM < 0 ? '⚪ No Earnings' : '⚪ Valuation: no data', 'neut']
@@ -165,7 +165,7 @@ function valuationBadge(metrics: StockMetrics): Badge {
       { label: '💚 Cheap', value: 'P/E higher than in at most a quarter of the last 5 years' },
       { label: '🟡 Fair Value', value: 'In between' },
       { label: '🔴 Expensive', value: 'P/E higher than in at least three quarters of them' },
-      { label: 'Fewer than 4 years', value: 'Forward P/E: below 13 cheap, above 25 expensive' }
+      { label: 'Fewer than 4 years, or gains outside the business', value: 'Forward P/E: below 13 cheap, above 25 expensive' }
     ]
   }
 }
@@ -186,7 +186,7 @@ export function renderScorePills(scoresEl: HTMLElement, metrics: StockMetrics, i
   scoresEl.appendChild(buildMomentumDots(metrics))
   // AI verdict first among the pills, right before Risk (the same element, so a pending read survives)
   if (aiSlot) scoresEl.appendChild(aiSlot)
-  for (const badge of [riskBadge(metrics, inputs), ownBadge(metrics, inputs), balanceSheetBadge(metrics, inputs), valuationBadge(metrics)]) {
+  for (const badge of [riskBadge(metrics, inputs), ownBadge(metrics, inputs), balanceSheetBadge(metrics, inputs), valuationBadge(metrics, inputs)]) {
     scoresEl.appendChild(buildBadge(badge))
   }
 }

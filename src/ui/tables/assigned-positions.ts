@@ -63,7 +63,6 @@ interface AssignedPositionsContext extends PositionDetailPanelContext {
   startQuoteAutoRefreshIfNeeded(): void
   refreshAssignedPositionsQuotes(opts: { force?: boolean; immediate?: boolean; prime?: boolean }): void
   updateAssignedPositionMetrics(entry: Record<string, unknown>, quote: Record<string, unknown>): void
-  schwab?: { tradeQuoteCache?: ReadonlyMap<string, { marketValue?: number | null }> }
   getSchwabTradeQuoteKey(trade: TradeRecord): string
 }
 

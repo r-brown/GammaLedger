@@ -41,6 +41,12 @@ const hasLoss = (m: StockMetrics) => m.epsTTM !== null && m.epsTTM < 0
 /** Banks and insurers live on borrowed money: debt and liquidity ratios say nothing about them. */
 const isFinancial = (industry: string | null | undefined) => /bank|insurance|financial/i.test(industry ?? '')
 
+/** Net profit far above operating profit: sold stakes, revalued investments or tax effects, which make the P/E look low. */
+export function hasOutsideGains(m: StockMetrics, industry?: string | null): boolean {
+  const { netMarginTTM: net, operatingMarginTTM: operating } = m
+  return !isFinancial(industry) && net !== null && operating !== null && operating > 0 && net > 1.2 * operating
+}
+
 /** The last `count` years, oldest first. */
 export function lastYears(series: StockMetrics['peAnnualSeries'], count: number): number[] {
   return [...series].sort((a, b) => a.period.localeCompare(b.period)).slice(-count).map(year => year.v)
@@ -53,13 +59,13 @@ export function computePreTradeRiskScore(m: StockMetrics, context: ScoreContext 
   const fell = (value: number | null, limit: number) => value !== null && value < -limit
 
   const red: string[] = []
-  if (over(beta, 1.5)) red.push(`beta ${number(beta!)} (limit 1.5)`)
+  if (over(beta, 1.5)) red.push(`beta ${number(beta!, 2)} (limit 1.5)`)
   if (over(hv, 50)) red.push(`volatility ${number(hv!, 0)}% (limit 50%)`)
   if (fell(r5d, 5) && fell(r52w, 15)) red.push(`down ${number(-r5d!)}% in 5 days and ${number(-r52w!)}% in 52 weeks`)
   if (fell(r13w, 30)) red.push(`down ${number(-r13w!)}% in 13 weeks (limit 30%)`)
 
   const yellow: string[] = []
-  if (over(beta, 1.2)) yellow.push(`beta ${number(beta!)} (limit 1.2)`)
+  if (over(beta, 1.2)) yellow.push(`beta ${number(beta!, 2)} (limit 1.2)`)
   if (over(hv, 30)) yellow.push(`volatility ${number(hv!, 0)}% (limit 30%)`)
   if (fell(r5d, 3)) yellow.push(`down ${number(-r5d!)}% in 5 days (limit 3%)`)
   if (over(r5d, 8)) yellow.push(`up ${number(r5d!)}% in 5 days (limit 8%)`)
@@ -122,7 +128,7 @@ export function computeBalanceSheetScore(m: StockMetrics, context: ScoreContext 
 }
 
 /** P/E against the company's own last 5 fiscal years, or forward P/E when that history is too short. */
-export function computeValuationScore(m: StockMetrics): Score<ValuationGrade> {
+export function computeValuationScore(m: StockMetrics, context: ScoreContext = {}): Score<ValuationGrade> {
   const { peTTM: pe, forwardPE } = m
   const facts: ScoreFact[] = [
     { label: 'P/E, last 12 months', value: pe === null ? '—' : times(pe) },
@@ -131,24 +137,32 @@ export function computeValuationScore(m: StockMetrics): Score<ValuationGrade> {
   if (hasLoss(m)) {
     return { grade: 'none', detail: `EPS ${m.epsTTM!.toFixed(2)}`, reason: 'A loss over the last 12 months, so there is no P/E to judge', facts }
   }
+  const outsideGains = hasOutsideGains(m, context.industry)
+  if (outsideGains) facts.push({ label: 'Net / operating margin', value: `${number(m.netMarginTTM!)}% / ${number(m.operatingMarginTTM!)}%` })
   const years = lastYears(m.peAnnualSeries, 5).filter(v => v > 0)
   if (years.length >= 4 && pe !== null && pe > 0) {
     const below = years.filter(v => v < pe).length
     const share = below / years.length
     const comparison = below === 0 ? 'lower than in all' : `higher than in ${below === years.length ? 'all' : below}`
     facts.push({ label: 'P/E in earlier years', value: `${times(Math.min(...years))} to ${times(Math.max(...years))}` })
-    return {
-      grade: share <= 0.25 ? 'cheap' : share >= 0.75 ? 'expensive' : 'fair',
+    const grade = share <= 0.25 ? 'cheap' : share >= 0.75 ? 'expensive' : 'fair'
+    if (!outsideGains || grade === 'expensive') return {
+      grade,
       detail: `P/E ${pe.toFixed(0)}× · above ${below} of last ${years.length} years`,
       reason: `P/E ${pe.toFixed(0)}× is ${comparison} of the last ${years.length} ${years.length < 5 ? 'profitable ' : ''}years`,
       facts
     }
   }
-  if (forwardPE === null || forwardPE <= 0) return { grade: 'none', detail: '—', reason: 'No P/E from Finnhub', facts }
+  const gains = outsideGains
+    ? `Net margin ${number(m.netMarginTTM!)}% is far above operating margin ${number(m.operatingMarginTTM!)}%: gains outside the business make the P/E look low`
+    : ''
+  if (forwardPE === null || forwardPE <= 0) return { grade: 'none', detail: '—', reason: gains || 'No P/E from Finnhub', facts }
   return {
     grade: forwardPE < 13 ? 'cheap' : forwardPE > 25 ? 'expensive' : 'fair',
     detail: `Fwd P/E ${forwardPE.toFixed(0)}×`,
-    reason: `Forward P/E ${forwardPE.toFixed(0)}× (cheap below 13, expensive above 25). Too few years to compare with`,
+    reason: gains
+      ? `${gains}. Forward P/E ${forwardPE.toFixed(0)}× (cheap below 13, expensive above 25)`
+      : `Forward P/E ${forwardPE.toFixed(0)}× (cheap below 13, expensive above 25). Too few years to compare with`,
     facts
   }
 }

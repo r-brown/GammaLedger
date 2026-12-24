@@ -1,6 +1,8 @@
 // What the detail panel of a ticker uses from the app.
 
-import type { StockMetrics, SignalsData, CompanyProfile, EarningsSurprise, CachedQuoteEntry } from '../../types/integrations.js'
+import type { StockMetrics, SignalsData, CompanyProfile, EarningsSurprise, CachedQuoteEntry, LiveQuote } from '../../types/integrations.js'
+import type { TradeQuoteLike } from '../../calculations/market-facts.js'
+import type { PayoffPosition } from '../../calculations/payoff.js'
 import type { AIReadView, AskCoachRequest } from '../../types/ai.js'
 
 /** AI members GammaLedger provides; optional so non-AI contexts still type-check. */
@@ -31,6 +33,14 @@ export interface PositionDetailPanelContext extends PanelAIHost {
   isClosedStatus?(status: unknown): boolean
   finnhub: { apiKey: string | null; cache: Map<string, CachedQuoteEntry> }
   getCachedQuote(ticker: string): CachedQuoteEntry | null
+  schwab?: {
+    quoteCache?: ReadonlyMap<string, { price: number; capturedAt: string }>
+    tradeQuoteCache?: ReadonlyMap<string, TradeQuoteLike>
+  }
+  /** The newest known price, or a fresh one. */
+  getCurrentPrice?(ticker: string): Promise<LiveQuote>
+  getOpenPosition?(trade: Record<string, unknown>): { positions: PayoffPosition[]; bookedCash: number } | null
+  calculateRealizedPL?(trade: unknown): number
   formatCurrency(v: unknown): string
   formatDate(v: unknown): string
   formatNumber(v: unknown, opts?: { decimals?: number }): string | null

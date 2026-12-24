@@ -27,12 +27,18 @@ function valueAt(position: PayoffPosition, price: number): number {
     return position.net * position.multiplier * perUnit
 }
 
+/** Value of the position at expiration for one share price. */
+export const payoffAt = (positions: PayoffPosition[], price: number): number =>
+    positions.reduce((sum, position) => sum + valueAt(position, price), 0)
+
+/** Dollars gained per $1 the shares rise once they are above every strike. */
+export const slopeAboveStrikes = (positions: PayoffPosition[]): number =>
+    positions.reduce((sum, position) => sum + (position.type === 'PUT' ? 0 : position.net * position.multiplier), 0)
+
 function worstSameDayPayoff(positions: PayoffPosition[]): number | null {
-    const slopeAboveStrikes = positions.reduce((sum, position) =>
-        sum + (position.type === 'PUT' ? 0 : position.net * position.multiplier), 0)
-    if (slopeAboveStrikes < 0) return null
+    if (slopeAboveStrikes(positions) < 0) return null
     const prices = [0, ...positions.filter(position => position.type !== 'STOCK').map(position => position.strike)]
-    return Math.min(...prices.map(price => positions.reduce((sum, position) => sum + valueAt(position, price), 0)))
+    return Math.min(...prices.map(price => payoffAt(positions, price)))
 }
 
 /** Lowest expiration value of the position (0 when nothing is open), or null when it has no floor. */

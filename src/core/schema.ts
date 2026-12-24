@@ -318,10 +318,12 @@ const SignalsDataSchema = z.object({
     news: z.array(z.object({
         headline: z.string(), datetime: z.number(), url: z.string(), source: z.string(), summary: z.string()
     }).strict()),
-    insiderTransactions: z.array(z.object({
-        transactionType: z.string(), transactionCode: z.string().nullable(), isDerivative: z.boolean(), name: z.string(),
-        share: NullableNumber, value: NullableNumber, filingDate: z.string()
-    }).strict())
+    insiders: z.object({
+        openMarket: z.array(z.object({
+            code: z.enum(['P', 'S']), name: z.string(), shares: NullableNumber, value: NullableNumber, date: z.string()
+        }).strict()),
+        others: z.number()
+    }).strict()
 }).strict();
 
 const EarningsSurpriseListSchema = z.array(z.object({

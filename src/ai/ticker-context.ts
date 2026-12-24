@@ -127,12 +127,11 @@ function summarizeSignals(signals: SignalsData, surprises: EarningsSurprise[] | 
     const analyst = r ? { buy: r.strongBuy + r.buy, hold: r.hold, sell: r.sell + r.strongSell } : null
     let buys = 0
     let sells = 0
-    for (const tx of signals.insiderTransactions) {
-        if (tx.isDerivative || !tx.filingDate) continue
-        const age = daysBetweenIso(tx.filingDate.slice(0, 10), asOf)
+    for (const { code, date } of signals.insiders.openMarket) {
+        const age = daysBetweenIso(date, asOf)
         if (!(age >= 0 && age <= 90)) continue
-        if (tx.transactionCode === 'P') buys += 1
-        if (tx.transactionCode === 'S') sells += 1
+        if (code === 'P') buys += 1
+        else sells += 1
     }
     const insiderNet90d = buys === 0 && sells === 0 ? 'none' : buys > sells ? 'buying' : sells > buys ? 'selling' : 'mixed'
     const latest = [...(surprises ?? [])].sort((a, b) => b.period.localeCompare(a.period)).slice(0, 4)
@@ -243,7 +242,7 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             risk: summarize(computePreTradeRiskScore(m, scoreContext)),
             own: summarize(computeAssignmentConvictionScore(m, scoreContext)),
             balanceSheet: summarize(computeBalanceSheetScore(m, scoreContext)),
-            valuation: summarize(computeValuationScore(m))
+            valuation: summarize(computeValuationScore(m, scoreContext))
         } : null,
         signals: input.signals ? summarizeSignals(input.signals, input.earningsSurprises, asOf) : null,
         position,

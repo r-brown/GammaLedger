@@ -18,6 +18,7 @@ export function fmtPct(v: number | null, showSign = false): string {
 
 export function fmtCap(millions: number | null): string {
   if (millions === null) return '—'
+  if (millions >= 1_000_000) return `$${(millions / 1_000_000).toFixed(2)}T`
   if (millions >= 1000) return `$${(millions / 1000).toFixed(1)}B`
   return `$${millions.toFixed(0)}M`
 }

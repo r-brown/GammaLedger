@@ -59,7 +59,7 @@ const METRICS = {
 const SIGNALS = {
     recommendation: { period: '2026-10-01', strongBuy: 2, buy: 5, hold: 3, sell: 0, strongSell: 0 },
     news: [{ headline: 'H', datetime: 1, url: 'u', source: 's', summary: 'x'.repeat(1000) }],
-    insiderTransactions: []
+    insiders: { openMarket: [], others: 0 }
 }
 const SURPRISES = [{ period: '2026-06-30', quarter: 2, year: 2026, actual: 1, estimate: 0.9, surprisePercent: 11 }]
 const PROFILE = { name: 'Acme', industry: 'Technology', logo: '', exchange: 'NASDAQ' }

@@ -4,7 +4,7 @@
 import type { RiskValue } from '../types/common'
 import type { NormalizedLeg } from '../types/leg'
 import { computeEntryRisk, computeOpenRisk, computePeakRisk, openPosition, type PeakRiskLeg } from '@calculations/peak-risk'
-import { worstPayoff } from '@calculations/payoff'
+import { worstPayoff, type PayoffPosition } from '@calculations/payoff'
 import { matchAssignments, matchCalledAwayCalls } from './assignment'
 
 // ---------------------------------------------------------------------------
@@ -127,6 +127,15 @@ export function computeMaxRiskUsingFormula(
         : computePeakRisk(legs, this.currentDate)?.maxLoss ?? computeEntryRisk(legs);
     if (risk === 'unlimited') return Number.POSITIVE_INFINITY;
     return parseFloat((risk ?? 0).toFixed(2));
+}
+
+/** What a trade still holds, and the cash all its legs booked so far. Null when nothing is open or a leg is incomplete. */
+export function getOpenPosition(this: RiskContext, trade: Record<string, unknown>): { positions: PayoffPosition[]; bookedCash: number } | null {
+    const details = this.summarizeLegs((trade.legs as unknown[]) || []);
+    const open = openPosition(toRiskLegs(this, details), this.currentDate);
+    if (!open?.positions.length) return null;
+    const legs = Array.isArray(details.legs) ? details.legs as Record<string, unknown>[] : [];
+    return { positions: open.positions, bookedCash: legs.reduce((sum, leg) => sum + this.calculateLegCashFlow(leg), 0) };
 }
 
 /** The most a trade had at risk at any point so far; the user's own limit comes first. */

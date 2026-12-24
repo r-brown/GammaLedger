@@ -68,12 +68,14 @@ const NOW = new Date('2026-09-27T15:00:00Z')
 const SIGNALS = {
     recommendation: { period: '2026-09-01', strongBuy: 3, buy: 7, hold: 5, sell: 1, strongSell: 0 },
     news: [1, 2, 3, 4].map(i => ({ headline: `Headline ${i} ${'x'.repeat(150)}`, datetime: 0, url: '', source: '', summary: 'long body' })),
-    insiderTransactions: [
-        { transactionType: 'Sell', transactionCode: 'S', isDerivative: false, name: 'A', share: 10, value: 1, filingDate: '2026-09-01' },
-        { transactionType: 'Sell', transactionCode: 'S', isDerivative: false, name: 'B', share: 10, value: 1, filingDate: '2026-08-15' },
-        { transactionType: 'Buy', transactionCode: 'P', isDerivative: false, name: 'C', share: 10, value: 1, filingDate: '2026-02-01' },
-        { transactionType: 'Buy', transactionCode: 'A', isDerivative: false, name: 'D', share: 10, value: 1, filingDate: '2026-09-10' }
-    ]
+    insiders: {
+        openMarket: [
+            { code: 'S', name: 'A', shares: 10, value: 1, date: '2026-09-01' },
+            { code: 'S', name: 'B', shares: 10, value: 1, date: '2026-08-15' },
+            { code: 'P', name: 'C', shares: 10, value: 1, date: '2026-02-01' }
+        ],
+        others: 1
+    }
 }
 const SURPRISES = [
     { period: '2026-06-30', quarter: 2, year: 2026, actual: 1, estimate: 0.9, surprisePercent: 11 },

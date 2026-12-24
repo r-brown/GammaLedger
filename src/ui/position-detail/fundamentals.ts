@@ -3,12 +3,29 @@
 import type { StockMetrics } from '../../types/integrations.js'
 import { el, fmtCap, fmtPct, makeKV, txt } from './dom'
 import { buildSparklineSVG } from './charts'
+import { hasOutsideGains } from '../../calculations/stock-scores.js'
+
+/** A share price and when the app loaded it. */
+export interface CardPrice { price: number; at: string | null }
+
+const dollars = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toFixed(2)}`
+const share = (value: number) => `${Math.round(value * 100)}%`
+
+/** The time alone for today, otherwise with the day. */
+function loadedAt(at: string | null): string {
+  const date = new Date(at ?? '')
+  if (Number.isNaN(date.getTime())) return ''
+  const time = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const isToday = date.toDateString() === new Date().toDateString()
+  return ` · loaded ${isToday ? '' : `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, `}${time}`
+}
 
 export function renderFundamentalsColumn(
   container: HTMLElement,
   metrics: StockMetrics,
-  livePrice: number | null,
-  activeStrike: number | null = null
+  quote: CardPrice | null,
+  activeStrike: number | null = null,
+  industry: string | null = null
 ): void {
   container.textContent = ''
 
@@ -21,12 +38,12 @@ export function renderFundamentalsColumn(
   pvHead.appendChild(txt('Price & Volatility'))
   container.appendChild(pvHead)
 
-  const price = livePrice ?? metrics.currentPrice
+  const price = quote?.price ?? null
   if (metrics.week52High !== null && metrics.week52Low !== null) {
     const rng = metrics.week52High - metrics.week52Low
     if (price !== null) {
       const priceLabel = el('div', 'pdp-range-price-label')
-      priceLabel.appendChild(txt(`$${price.toFixed(2)}`))
+      priceLabel.appendChild(txt(`$${price.toFixed(2)}${loadedAt(quote?.at ?? null)}`))
       container.appendChild(priceLabel)
     }
     const rangeRow = el('div', 'pdp-range-row')
@@ -80,12 +97,18 @@ export function renderFundamentalsColumn(
   container.appendChild(valHead)
 
   const valGrid = el('div', 'pdp-kv-grid')
-  valGrid.appendChild(makeKV('P/E TTM', metrics.peTTM !== null ? `${metrics.peTTM.toFixed(0)}×` : '—'))
+  const peCell = makeKV('P/E TTM', metrics.peTTM !== null ? `${metrics.peTTM.toFixed(0)}×` : '—')
+  if (metrics.peTTM !== null && hasOutsideGains(metrics, industry)) {
+    peCell.lastElementChild!.classList.add('pdp-kv-value--warn')
+    peCell.lastElementChild!.append(' ⚠')
+    peCell.title = 'Net margin is far above operating margin: gains outside the business make this P/E look low.'
+  }
+  valGrid.appendChild(peCell)
   valGrid.appendChild(makeKV('Fwd P/E', metrics.forwardPE !== null ? `${metrics.forwardPE.toFixed(0)}×` : '—'))
   valGrid.appendChild(makeKV('P/FCF', metrics.pfcfTTM !== null ? `${metrics.pfcfTTM.toFixed(0)}×` : '—'))
   valGrid.appendChild(makeKV('EV/EBITDA', metrics.evEbitda !== null ? `${metrics.evEbitda.toFixed(0)}×` : '—'))
   valGrid.appendChild(makeKV('Mkt Cap', fmtCap(metrics.marketCap)))
-  valGrid.appendChild(makeKV('ROE', fmtPct(metrics.roeTTM), (metrics.roeTTM ?? 0) > 0, false))
+  valGrid.appendChild(makeKV('ROE', fmtPct(metrics.roeTTM), false, (metrics.roeTTM ?? 0) < 0))
   container.appendChild(valGrid)
 
   // ── § Quality ──────────────────────────────────────────────
@@ -94,8 +117,8 @@ export function renderFundamentalsColumn(
   container.appendChild(qualHead)
 
   const qualGrid = el('div', 'pdp-kv-grid')
-  qualGrid.appendChild(makeKV('Net Margin', fmtPct(metrics.netMarginTTM), (metrics.netMarginTTM ?? 0) > 0, (metrics.netMarginTTM ?? 0) < 0))
-  qualGrid.appendChild(makeKV('Op Margin', fmtPct(metrics.operatingMarginTTM), (metrics.operatingMarginTTM ?? 0) > 0, (metrics.operatingMarginTTM ?? 0) < 0))
+  qualGrid.appendChild(makeKV('Net Margin', fmtPct(metrics.netMarginTTM), false, (metrics.netMarginTTM ?? 0) < 0))
+  qualGrid.appendChild(makeKV('Op Margin', fmtPct(metrics.operatingMarginTTM), false, (metrics.operatingMarginTTM ?? 0) < 0))
   qualGrid.appendChild(makeKV('Rev Growth', fmtPct(metrics.revenueGrowthYoY, true), (metrics.revenueGrowthYoY ?? 0) > 0, (metrics.revenueGrowthYoY ?? 0) < 0))
   qualGrid.appendChild(makeKV('EPS Growth', fmtPct(metrics.epsGrowthYoY, true), (metrics.epsGrowthYoY ?? 0) > 0, (metrics.epsGrowthYoY ?? 0) < 0))
   qualGrid.appendChild(makeKV('Curr Ratio', metrics.currentRatio !== null ? metrics.currentRatio.toFixed(1) : '—'))
@@ -104,16 +127,19 @@ export function renderFundamentalsColumn(
 
   // ── § Trend Sparklines ─────────────────────────────────────
   const trends = ([
-    ['EPS', metrics.epsAnnual], ['Gross Margin', metrics.grossMarginSeries], ['FCF Margin', metrics.fcfMarginSeries]
+    ['EPS', metrics.epsAnnual, dollars], ['Gross Margin', metrics.grossMarginSeries, share], ['FCF Margin', metrics.fcfMarginSeries, share]
   ] as const).filter(([, years]) => years.length >= 2)
   if (trends.length === 0) return
   const spHead = el('div', 'pdp-sub-header')
   spHead.appendChild(txt('Trends (annual)'))
   container.appendChild(spHead)
-  for (const [label, years] of trends) {
+  for (const [label, years, format] of trends) {
     const spRow = el('div', 'pdp-sparkline-row')
     const spLabel = el('div', 'pdp-sparkline-label')
     spLabel.appendChild(txt(label))
+    const ends = el('span', 'pdp-sparkline-ends')
+    ends.appendChild(txt([years[0], years[years.length - 1]].map(year => `${year.period.slice(0, 4)}: ${format(year.v)}`).join(' → ')))
+    spLabel.appendChild(ends)
     spRow.appendChild(spLabel)
     spRow.appendChild(buildSparklineSVG(years.map(year => year.v)))
     container.appendChild(spRow)
