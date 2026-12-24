@@ -1,41 +1,4 @@
-/* The top of the dashboard, and a journal without trades. */
-
-.attention-list {
-  margin: 0 0 var(--space-16);
-  padding: var(--space-16) var(--space-20) var(--space-8);
-  background: var(--color-surface);
-  border: 1px solid var(--color-card-border);
-  border-radius: var(--radius-lg);
-}
-.attention-list[hidden], .empty-journal[hidden] { display: none; }
-.attention-list__title { font-size: var(--font-size-lg); margin-bottom: var(--space-4); }
-.attention-list__rows { list-style: none; margin: 0 calc(-1 * var(--space-8)); padding: 0; }
-.attention-list__rows li + li { border-top: 1px solid var(--color-card-border-inner); }
-.attention-list__more { display: block; padding: var(--space-8) 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
-
-.attention-row {
-  display: grid;
-  grid-template-columns: 84px 64px minmax(110px, 170px) minmax(180px, 1fr) minmax(0, 1.6fr);
-  align-items: baseline;
-  gap: var(--space-4) var(--space-12);
-  width: 100%;
-  padding: var(--space-10) var(--space-8);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-}
-.attention-row:hover { background: rgba(var(--color-brand-purple-rgb), 0.08); }
-.attention-row:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.attention-row__level { font-weight: var(--font-weight-semibold); white-space: nowrap; }
-.attention-row__level--3 { color: var(--color-loss); }
-.attention-row__level--2 { color: var(--color-warning); }
-.attention-row__ticker { font-weight: var(--font-weight-semibold); }
-.attention-row__strategy, .attention-row__action { color: var(--color-text-secondary); }
+/* The P&L of open positions, and a journal without trades. */
 
 .compact-position-cell .quote-cell[hidden] { display: none; }
 .position-pl { display: flex; flex-direction: column; justify-content: center; line-height: 1.25; }
@@ -43,18 +6,13 @@
 .position-pl__note { font-size: 12px; }
 
 .is-empty-journal > .view.active { display: none; }
+.empty-journal[hidden] { display: none; }
 .empty-journal { margin: auto; max-width: 560px; padding: var(--space-32) var(--space-24); text-align: center; }
 .empty-journal h2 { margin-bottom: var(--space-8); }
 .empty-journal p { margin: 0; color: var(--color-text-secondary); text-wrap: balance; }
 .empty-journal__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-12); margin: var(--space-24) 0; }
 .empty-journal .empty-journal__note { font-size: var(--font-size-sm); }
 
-@media (max-width: 1100px) {
-  .attention-row { grid-template-columns: 84px 64px 1fr; }
-  .attention-row__reason, .attention-row__action { grid-column: 1 / -1; }
-}
 @media (max-width: 640px) {
-  .attention-list { padding-inline: var(--space-16); }
-  .attention-row__action { display: none; }
   .empty-journal__actions .btn { width: 100%; }
 }

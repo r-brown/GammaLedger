@@ -12,7 +12,6 @@ import { buildRowsWithDetail, createPositionDetailPanelRenderer } from '../posit
 import { createAskCoachButton } from '../position-detail/ai-read.js'
 import { type PositionDetailPanelContext } from '../position-detail/context.js'
 import { computeAttentionByTrade, type AttentionItem } from '../attention.js'
-import { renderAttentionList } from '../dashboard/attention-list.js'
 import { createPositionPLCell } from './position-pl-cell.js'
 import { positionResult, type PositionResult } from '@calculations/position-result'
 import type { EarningsCalendarEntry } from '../../types/integrations.js'
@@ -698,21 +697,6 @@ function updateAttention(this: ActivePositionsContext): void {
     // The same map stays in use, because the cells of the table hold on to it.
     this.attentionByTrade.clear();
     computeAttentionByTrade.call(this, this.activePositionsTrades).forEach((item, id) => this.attentionByTrade.set(id, item));
-    renderAttentionList(this.attentionByTrade.values(), id => openPosition.call(this, id));
-}
-
-/** Opens the details of a position in the table and scrolls to it. */
-function openPosition(this: ActivePositionsContext, tradeId: string): void {
-    document.querySelector<HTMLElement>('[data-tab-target="tables-active"]')?.click();
-    this.expandedTradeId = tradeId;
-    this.activePositionsGridApi?.setGridOption('rowData', buildRowsWithDetail(this.activePositionsTrades, tradeId));
-    const index = this.activePositionsTrades.findIndex(trade => String(trade.id ?? '') === tradeId);
-    const rowId = index < 0 ? '' : activeRowKey(this.activePositionsTrades[index]);
-    requestAnimationFrame(() => {
-        const row = document.querySelector(`#active-positions-table .ag-row[row-id="${CSS.escape(rowId)}"]`);
-        const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        row?.scrollIntoView({ block: 'start', behavior: isStill ? 'auto' : 'smooth' });
-    });
 }
 
 /** New prices change the P&L and what needs attention. Many arriving together count once. */

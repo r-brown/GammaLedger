@@ -1,24 +1,5 @@
-// The dashboard answers the morning question first: what needs attention, and how do my positions stand.
+// The dashboard shows how the open positions stand, and a dot at each one that needs attention.
 import { cells, databaseText, expect, openApp, soldPut, test } from './helpers'
-
-/** Expires on 24 December: one day left at the time of the tests. */
-const expiring = () => {
-    const trade = soldPut('SOON', 'ABC')
-    return { ...trade, legs: [{ ...trade.legs[0]!, expirationDate: '2026-12-24' }] }
-}
-
-test('an urgent position is listed on top, and a click opens it in the table', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await openApp(page, databaseText([soldPut('T1', 'XYZ'), expiring()]))
-    const row = page.locator('#attention-list').getByRole('button')
-    await expect(row).toHaveCount(1)
-    await expect(row).toContainText('ABC')
-    await expect(row).toContainText('expires in 1d')
-    // The positions start on the first screen.
-    expect((await page.locator('#active-positions-table').boundingBox())!.y).toBeLessThan(600)
-    await row.click()
-    await expect(page.locator('#active-positions-table .ag-full-width-row')).toBeVisible()
-})
 
 for (const width of [1440, 390]) test(`the P&L of a position without an option price says what it means (${width} wide)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -30,6 +11,12 @@ for (const width of [1440, 390]) test(`the P&L of a position without an option p
     await openApp(page, databaseText([soldPut()]))
     // Sold for 200 less 1 in fees; at 47 the put with strike 50 costs 300: -101.
     await expect(cells(page, 'pl').first()).toHaveText(/[-−]\$101\.00at expiration/)
-    // The share price also makes it urgent: the put is in the money.
-    await expect(page.locator('#attention-list')).toContainText('short 50P ITM by $3.00')
+    // The share price also puts a dot at the position, which explains itself.
+    const dot = page.getByRole('img', { name: /short 50P ITM by \$3\.00/ })
+    await (width < 640 ? dot.click() : dot.hover())
+    await expect(page.locator('.attention-popup')).toContainText('short 50P ITM by $3.00')
+    await expect(page.locator('.attention-popup__action').first()).not.toBeEmpty()
+    // The table starts on the first screen.
+    await expect(page.getByRole('heading', { name: 'Needs attention' })).toHaveCount(0)
+    if (width > 640) expect((await page.locator('#active-positions-table').boundingBox())!.y).toBeLessThan(600)
 })
