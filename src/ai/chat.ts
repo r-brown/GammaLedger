@@ -89,7 +89,7 @@ interface AIQuickPromptOptions {
 const GROUNDED_PROMPTS = new Set(['portfolio_health', 'risk_check', 'strategy_ideas', 'watchlist_scan']);
 
 function normalizeAIReply(reply: AIReply | string): AIReply {
-    return typeof reply === 'string' ? { text: reply, usage: null, model: null, provider: null, snapshotJson: null } : reply;
+    return typeof reply === 'string' ? { text: reply, usage: null, model: null, snapshotJson: null } : reply;
 }
 
 function readChartColors(): ChartColors {

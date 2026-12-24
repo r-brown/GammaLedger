@@ -2,11 +2,13 @@
 // JEV isn't available. Answers are forced into the declared sets; confidence is null (uncalibrated).
 
 import { z } from 'zod'
-import { parseJsonLenient } from '../llm/json.js'
-import { LLMError, type LLMProvider, type LLMRequest, type LLMResponse } from '../llm/types.js'
+import { completeJson, parseJsonLenient } from '../llm/json.js'
+import { LLMError, type LLMProvider } from '../llm/types.js'
 import type { DecisionAnswer, DecisionProvider, DecisionQuestion, DecisionRequest, DecisionResult } from './types.js'
 
 const DECISION_SCHEMA_NAME = 'typed_decisions'
+/** The answer is a few words, but a model's hidden reasoning counts against the same limit. */
+const MAX_OUTPUT_TOKENS = 8192
 
 const keysOf = <K extends string>(questions: Record<K, DecisionQuestion>): K[] => Object.keys(questions) as K[]
 
@@ -83,23 +85,12 @@ export function createLlmDecisionProvider(llm: LLMProvider): DecisionProvider {
         displayName: llm.displayName,
         async decide<K extends string>(request: DecisionRequest<K>): Promise<DecisionResult<K>> {
             await llm.prepare()
-            const base: LLMRequest = {
+            const response = await completeJson(llm, {
                 messages: [{ role: 'user', content: [{ type: 'text', text: buildDecisionPrompt(request) }] }],
-                maxOutputTokens: 1024,
+                maxOutputTokens: MAX_OUTPUT_TOKENS,
                 temperature: 0,
                 signal: request.signal
-            }
-            const structured = llm.capabilities(llm.activeModel()).structuredOutput
-            const withSchema: LLMRequest = structured
-                ? { ...base, responseSchema: { name: DECISION_SCHEMA_NAME, schema: buildDecisionSchema(request.questions) } }
-                : base
-            let response: LLMResponse
-            try {
-                response = await llm.complete(withSchema)
-            } catch (error) {
-                if (!withSchema.responseSchema || !(error instanceof LLMError) || error.kind !== 'model_unavailable') throw error
-                response = await llm.complete(base)
-            }
+            }, { name: DECISION_SCHEMA_NAME, schema: buildDecisionSchema(request.questions) })
             return {
                 answers: parseAdapterAnswers(request.questions, response.text),
                 engine: 'llm',

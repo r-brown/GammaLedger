@@ -6,7 +6,6 @@ import { initDashboardTabs } from './dashboard/tabs.js'
 interface EventsContext {
     addLegFormRow(): unknown
     aiChatPendingRequest: boolean | Promise<unknown> | null
-    aiProvider: { active: string | null }
     applyUnderlyingTypeToLegMultipliers(options?: { force?: boolean }): void
     askCoachWatchlistScan(): Promise<unknown>
     autoFillUnderlyingPricesForLegs(): Promise<void>
@@ -235,7 +234,7 @@ export function bindEvents(this: EventsContext): void {
             this.openSettingsSection('ai');
             this.toggleAIChat(false);
 
-            const keyField = document.getElementById(this.aiProvider.active === 'openrouter' ? 'openrouter-api-key' : 'gemini-api-key');
+            const keyField = document.getElementById('openrouter-api-key');
             if (keyField) {
                 setTimeout(() => keyField.focus(), 120);
             }

@@ -1,7 +1,7 @@
 // src/ui/modals/ai-coach-consent.ts — Wave 8: AI Coach consent modal (native <dialog>).
 // Uses the .call(this, …) delegation pattern.
 
-import { AI_COACH_CONSENT_STORAGE_KEY, type AIProviderId } from '@core/config'
+import { AI_COACH_CONSENT_STORAGE_KEY } from '@core/config'
 import { AICoachConsentSchema, type AICoachConsentRecord } from '@core/schema'
 import { consentSatisfies, type ConsentRequirement } from '@core/consent'
 import { safeLocalStorage } from '@core/storage'
@@ -31,8 +31,6 @@ interface AICoachConsentContext {
   hasAICoachConsent(requirement?: ConsentRequirement): boolean
   getAICoachConsent(): AICoachConsentRecord | null
   setAICoachConsent(value: AICoachConsentRecord | null): void
-  aiProvider: { active: AIProviderId }
-  getActiveLLMProvider(): { displayName: string }
   updateAIChatHeader(): void
 }
 
@@ -100,11 +98,6 @@ export function showAICoachConsent(this: AICoachConsentContext): void {
     const { element, panel } = consent
     if (!element) return
 
-    const providerName = this.getActiveLLMProvider().displayName
-    element.querySelectorAll<HTMLElement>('[data-ai-consent-provider]').forEach((node) => { node.textContent = providerName })
-    element.querySelectorAll<HTMLElement>('[data-ai-consent-routing]').forEach((node) => { node.hidden = this.aiProvider.active !== 'openrouter' })
-    element.querySelectorAll<HTMLElement>('[data-ai-consent-jev]').forEach((node) => { node.hidden = this.aiProvider.active !== 'openrouter' })
-
     if (!element.open) element.showModal()
     requestAnimationFrame(() => {
         element.classList.add('is-visible')
@@ -156,8 +149,8 @@ export function promptAICoachConsent(
 }
 
 export function acceptAICoachConsent(this: AICoachConsentContext): void {
-    // v2 covers research data and, with OpenRouter, JEV decisions; the modal names both (spec D5).
-    this.setAICoachConsent({ at: new Date().toISOString(), provider: this.aiProvider.active, version: 2 })
+    // v2 covers research data and JEV decisions; the modal names both (spec D5).
+    this.setAICoachConsent({ at: new Date().toISOString(), provider: 'openrouter', version: 2 })
     const followUp = this.aiCoachConsent.pendingAction
     this.aiCoachConsent.pendingAction = null
     this.hideAICoachConsent()
@@ -174,24 +167,19 @@ export function cancelAICoachConsent(this: AICoachConsentContext): void {
     this.updateAIChatHeader()
 }
 
-/** Consent is per provider: switching provider sends data to a different party. */
 export function hasAICoachConsent(this: AICoachConsentContext, requirement: ConsentRequirement = {}): boolean {
-    return consentSatisfies(this.getAICoachConsent(), this.aiProvider.active, requirement)
+    return consentSatisfies(this.getAICoachConsent(), requirement)
 }
 
 export function parseAICoachConsent(raw: string | null): AICoachConsentRecord | null {
-    const value = raw?.trim()
-    if (!value) return null
-    if (value.startsWith('{')) {
-        try {
-            const parsed = AICoachConsentSchema.safeParse(JSON.parse(value))
-            return parsed.success ? parsed.data : null
-        } catch {
-            return null
-        }
+    if (!raw) return null
+    try {
+        const parsed = AICoachConsentSchema.safeParse(JSON.parse(raw))
+        return parsed.success ? parsed.data : null
+    } catch {
+        // Not JSON: a bare timestamp from versions that only had Gemini. It does not cover OpenRouter.
+        return null
     }
-    // Legacy: a bare ISO timestamp from before provider choice existed — that consent was given for Gemini.
-    return Number.isNaN(Date.parse(value)) ? null : { at: value, provider: 'gemini' }
 }
 
 export function getAICoachConsent(): AICoachConsentRecord | null {

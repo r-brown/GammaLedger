@@ -161,6 +161,11 @@ If only BUY, BOT, Bought, SELL, SLD, or Sold is visible without open/close, set 
 
 For stock rows, use stockAction BUY or SELL. Do not use optionAction for stock rows.
 
+Assignment and exercise have no optionAction:
+
+- A row that shows the delivered shares is a STOCK row: BUY for shares received (short put assigned, long call exercised), SELL for shares delivered (short call assigned, long put exercised). Its price is the visible price per share, usually the strike; its quantity is the number of shares
+- A row that shows only the option being assigned, exercised or expired keeps optionAction = null and gets a warning that names the event
+
 # DATES, NUMBERS, PRICE
 
 Use ISO dates: YYYY-MM-DD.
@@ -171,8 +176,8 @@ Date rules:
 - If a complete trade date is visible in the screenshot, use it as the primary source and normalize it to YYYY-MM-DD
 - If no complete trade date is visible in the screenshot, try to determine tradeDate from the screenshot filename
 - Use the filename date only when it is unambiguous, for example: Trade 2026-05-18 21-51-50.png/jpeg
-- If only month and day are visible, but no year, fill in the year from currentDate
-- If no trade date is visible in the screenshot and no usable filename date is available, use currentDate as tradeDate without adding a warning
+- If only month and day are visible, but no year, use the most recent such date that is not after currentDate
+- If neither the screenshot nor the filename gives a trade date, set tradeDate to null; the app asks the user
 - If multiple dates are present, prefer the visible trade-row date over the filename date and currentDate
 - Do not invent timezone. Use null unless timezone is explicitly visible or provided by client metadata
 
@@ -183,7 +188,9 @@ Normalize examples:
 - $2.35 -> 2.35
 - 2,35 -> 2.35 only when decimal-comma locale is clear
 - 1,234.56 -> 1234.56
-- (2.35) -> -2.35 only when parentheses visibly mean negative
+- (2.35) or -2.35 in a debit or fee column -> 2.35
+
+price and fees are always positive amounts: buying or selling is carried by the action, never by the sign.
 
 For options, price is the premium exactly as visibly quoted, usually per underlying share. Do not multiply by 100 unless a separate total/net amount is visibly shown.
 

@@ -4,25 +4,10 @@ declare const __APP_VERSION__: string
 export const APP_VERSION: string = __APP_VERSION__
 
 // ---------------------------------------------------------------------------
-// Gemini models — single source of truth for IDs, labels, and derived type
+// AI
 // ---------------------------------------------------------------------------
 
-export const GEMINI_MODELS = [
-    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
-    { id: 'gemini-3.5-flash',      label: 'Gemini 3.5 Flash' },
-    { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Preview)' },
-] as const
-
-export type GeminiModel = typeof GEMINI_MODELS[number]['id']
-
-// ---------------------------------------------------------------------------
-// AI providers
-// ---------------------------------------------------------------------------
-
-export const AI_PROVIDER_IDS = ['gemini', 'openrouter'] as const
-export type AIProviderId = typeof AI_PROVIDER_IDS[number]
-
-/** Whole-request budget for one LLM call, including reading a streamed body. */
+/** Budget for one LLM answer; a streamed one may take longer, but not go silent for this long. */
 export const LLM_REQUEST_TIMEOUT_MS = 120_000
 
 export const DEFAULT_OPENROUTER_MODEL = 'google/gemini-3.8-flash'
@@ -44,32 +29,24 @@ export const OPENROUTER_MAX_FALLBACK_MODELS = 2
 
 // JEV (TypeSafe AI) typed decisions (AI verdict, thesis drift), served by OpenRouter's
 // Decisions API with the user's OpenRouter key — no separate key.
-export const OPENROUTER_DECISIONS_ENDPOINT = 'https://openrouter.ai/api/alpha/decisions'
+export const OPENROUTER_DECISIONS_ENDPOINT = 'https://openrouter.ai/api/v1/decisions'
 /**
  * Default JEV release. Users can pick another in Settings → AI (stored as `jevModel`, absent while
- * default), so bumping this moves everyone who never changed it. Keep the answer schema strict.
+ * default), so bumping this moves everyone who never changed it. Releases answer the same question with
+ * different probabilities, so check the thresholds (confidenceBand, thesis drift) again when bumping.
  */
 export const JEV_DEFAULT_MODEL = 'typesafe/jev-1.14'
 /** Releases offered as suggestions in the settings field; any other `provider/model` ID is still accepted. */
-export const JEV_KNOWN_MODELS: readonly string[] = [JEV_DEFAULT_MODEL, 'typesafe/jev-1.13']
+export const JEV_KNOWN_MODELS: readonly string[] = [JEV_DEFAULT_MODEL, 'typesafe/jev-1.16', 'typesafe/jev-1.13']
 /** JEV answers in well under a second; a short budget keeps a stuck call from holding a panel. */
 export const JEV_REQUEST_TIMEOUT_MS = 15_000
-export const JEV_INPUT_USD_PER_MILLION = 0.042
 
 // ---------------------------------------------------------------------------
 // Config shape type
 // ---------------------------------------------------------------------------
 
 interface AppConfigShape {
-    GEMINI: {
-        readonly DEFAULT_MODEL: GeminiModel
-        readonly ALLOWED_MODELS: readonly string[]
-        readonly DEFAULT_TEMPERATURE: number
-        readonly DEFAULT_ENDPOINT: string
-    }
     STORAGE: {
-        readonly GEMINI_CONFIG: string
-        readonly GEMINI_SECRET: string
         readonly DISCLAIMER: string
         readonly AI_COACH_CONSENT: string
         readonly SIDEBAR_COLLAPSED: string
@@ -81,7 +58,6 @@ interface AppConfigShape {
         readonly FINNHUB_RATE_LIMIT: string
         readonly FINNHUB_CONFIG: string
         readonly FINNHUB_SECRET: string
-        readonly GEMINI_MAX_TOKENS: string
         readonly ANNOUNCEMENT_DISMISSED: string
         readonly LAST_STRATEGY: string
         readonly STARTUP_BEHAVIOR: string
@@ -90,7 +66,7 @@ interface AppConfigShape {
         readonly SCHWAB_SETTINGS: string
         readonly SCHWAB_SESSION_KEY: string
         readonly SCHWAB_QUOTE_CACHE: string
-        readonly AI_PROVIDER: string
+        readonly AI_MAX_TOKENS: string
         readonly OPENROUTER_CONFIG: string
         readonly OPENROUTER_SECRET: string
         readonly ACCOUNT_SIZE: string
@@ -114,15 +90,7 @@ interface AppConfigShape {
 }
 
 export const APP_CONFIG: AppConfigShape = Object.freeze({
-    GEMINI: {
-        DEFAULT_MODEL: GEMINI_MODELS[1].id,
-        ALLOWED_MODELS: Object.freeze(GEMINI_MODELS.map(m => m.id)),
-        DEFAULT_TEMPERATURE: 0.25,
-        DEFAULT_ENDPOINT: 'https://generativelanguage.googleapis.com/v1beta/models'
-    },
     STORAGE: {
-        GEMINI_CONFIG: 'GammaLedgerGeminiConfig',
-        GEMINI_SECRET: 'GammaLedgerGeminiSecret',
         DISCLAIMER: 'GammaLedgerDisclaimerAcceptedAt',
         AI_COACH_CONSENT: 'GammaLedgerAICoachConsentAt',
         SIDEBAR_COLLAPSED: 'GammaLedgerSidebarCollapsed',
@@ -136,7 +104,6 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
         FINNHUB_RATE_LIMIT: 'GammaLedgerFinnhubRateLimit',
         FINNHUB_CONFIG: 'GammaLedgerFinnhubConfig',
         FINNHUB_SECRET: 'GammaLedgerFinnhubSecret',
-        GEMINI_MAX_TOKENS: 'GammaLedgerGeminiMaxTokens',
         ANNOUNCEMENT_DISMISSED: 'GammaLedgerAnnouncementDismissedId',
         LAST_STRATEGY: 'GammaLedgerLastStrategy',
         STARTUP_BEHAVIOR: 'GammaLedgerStartupBehavior',
@@ -145,7 +112,7 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
         SCHWAB_SETTINGS: 'GammaLedgerSchwabSettings',
         SCHWAB_SESSION_KEY: 'GammaLedgerSchwabSessionKey',
         SCHWAB_QUOTE_CACHE: 'GammaLedgerSchwabQuoteCache',
-        AI_PROVIDER: 'GammaLedgerAIProvider',
+        AI_MAX_TOKENS: 'GammaLedgerAIMaxTokens',
         OPENROUTER_CONFIG: 'GammaLedgerOpenRouterConfig',
         OPENROUTER_SECRET: 'GammaLedgerOpenRouterSecret',
         ACCOUNT_SIZE: 'GammaLedgerAccountSize',
@@ -179,13 +146,7 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
 // Legacy constants for backward compatibility with existing call sites
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_GEMINI_MODEL: GeminiModel = APP_CONFIG.GEMINI.DEFAULT_MODEL;
-export const GEMINI_ALLOWED_MODELS: readonly string[] = APP_CONFIG.GEMINI.ALLOWED_MODELS;
-export const DEFAULT_GEMINI_TEMPERATURE: number = APP_CONFIG.GEMINI.DEFAULT_TEMPERATURE;
-export const DEFAULT_GEMINI_ENDPOINT: string = APP_CONFIG.GEMINI.DEFAULT_ENDPOINT;
-export const GEMINI_STORAGE_KEY: string = APP_CONFIG.STORAGE.GEMINI_CONFIG;
-export const GEMINI_SECRET_STORAGE_KEY: string = APP_CONFIG.STORAGE.GEMINI_SECRET;
-export const AI_PROVIDER_STORAGE_KEY: string = APP_CONFIG.STORAGE.AI_PROVIDER;
+export const AI_MAX_TOKENS_STORAGE_KEY: string = APP_CONFIG.STORAGE.AI_MAX_TOKENS;
 export const OPENROUTER_STORAGE_KEY: string = APP_CONFIG.STORAGE.OPENROUTER_CONFIG;
 export const OPENROUTER_SECRET_STORAGE_KEY: string = APP_CONFIG.STORAGE.OPENROUTER_SECRET;
 export const ACCOUNT_SIZE_STORAGE_KEY: string = APP_CONFIG.STORAGE.ACCOUNT_SIZE;
@@ -205,13 +166,19 @@ export const STARTUP_BEHAVIOR_STORAGE_KEY: string = APP_CONFIG.STORAGE.STARTUP_B
 export const FINNHUB_RATE_LIMIT_STORAGE_KEY: string = APP_CONFIG.STORAGE.FINNHUB_RATE_LIMIT;
 export const FINNHUB_STORAGE_KEY: string = APP_CONFIG.STORAGE.FINNHUB_CONFIG;
 export const FINNHUB_SECRET_STORAGE_KEY: string = APP_CONFIG.STORAGE.FINNHUB_SECRET;
-export const GEMINI_MAX_TOKENS_STORAGE_KEY: string = APP_CONFIG.STORAGE.GEMINI_MAX_TOKENS;
 export const EXTERNAL_ANALYTICS_STORAGE_KEY: string = APP_CONFIG.STORAGE.EXTERNAL_ANALYTICS;
 export const DEFAULT_EXTERNAL_ANALYTICS_URL = 'https://www.investing.com/search/?q={ticker}' as const;
 export const DEFAULT_FINNHUB_RATE_LIMIT = 60 as const;
-export const DEFAULT_GEMINI_MAX_TOKENS = 65536 as const;
-/** Output-token cap shared by every AI provider (stored under the legacy Gemini key). */
-export const DEFAULT_AI_MAX_TOKENS: number = DEFAULT_GEMINI_MAX_TOKENS;
+/** Output-token cap for one AI answer. */
+export const DEFAULT_AI_MAX_TOKENS = 65536;
+export const DEFAULT_AI_TEMPERATURE = 0.25;
+/** Left in the browser by versions that also offered Gemini; deleted at startup (integrations/ai-provider.ts). */
+export const RETIRED_GEMINI_STORAGE = Object.freeze({
+    CONFIG: 'GammaLedgerGeminiConfig',
+    SECRET: 'GammaLedgerGeminiSecret',
+    PROVIDER_CHOICE: 'GammaLedgerAIProvider',
+    MAX_TOKENS: 'GammaLedgerGeminiMaxTokens'
+});
 export const CURRENT_STORAGE_VERSION = '2.6' as const;
 
 // ---------------------------------------------------------------------------

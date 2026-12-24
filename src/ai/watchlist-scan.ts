@@ -37,7 +37,7 @@ import { mergeScanTable, type MergeInput, type ScanRowFacts } from './scan-table
 const WATCHLIST_SCAN_LABEL = 'Watchlist scan'
 /** Cap on entries sent; the lowest-ranked ones are dropped and counted as omitted. */
 export const MAX_SCAN_ENTRIES = 40
-/** Earnings this close are worth flagging for an entry decision (IV crush / gap risk). */
+/** Earnings this close are worth flagging for an entry decision (gap risk). */
 const EARNINGS_SOON_DAYS = 14
 /** A typical new short put's life: earnings inside it are worth a flag too. */
 const TYPICAL_DTE_DAYS = 45

@@ -2,7 +2,7 @@
 // decisions (AI verdict, thesis checks) through the OpenRouter key, and whether it is answering.
 // Uses the .call(this, …) delegation pattern.
 
-import { JEV_DEFAULT_MODEL, JEV_KNOWN_MODELS, type AIProviderId } from '@core/config'
+import { JEV_DEFAULT_MODEL, JEV_KNOWN_MODELS } from '@core/config'
 import type { JevState, OpenRouterState } from '@types-gl/integrations'
 import { resolveJevModel } from './decision/jev.js'
 import { isValidOpenRouterModelId } from './llm/openrouter-models.js'
@@ -11,7 +11,6 @@ import { saveSettings } from './openrouter.js'
 interface JevSettingsContext {
     jev: JevState
     openRouter: OpenRouterState
-    aiProvider: { active: AIProviderId }
     refreshJevStatus(): void
 }
 

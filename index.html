@@ -104,16 +104,15 @@
                 <h2 id="ai-consent-title" class="ai-consent-modal__title">AI Coach Data Sharing</h2>
                 <p id="ai-consent-description" class="ai-consent-modal__lead">By using this feature, you agree that your
                     portfolio data — including trade details and summary information — will be securely sent to
-                    <strong data-ai-consent-provider>your AI provider</strong> for analysis and response generation.</p>
+                    <strong>OpenRouter</strong> for analysis and response generation.</p>
             </div>
             <div class="ai-consent-modal__body">
                 <ul class="ai-consent-modal__list">
                     <li>The AI Coach uses your shared data only to craft responses for this session.</li>
-                    <li>Your API key and portfolio remain saved locally; requests are transmitted securely to your configured
-                        AI endpoint.</li>
-                    <li data-ai-consent-routing hidden>Prompts are routed through OpenRouter to the host of the model you picked.</li>
+                    <li>Your API key and portfolio remain saved locally; requests go securely to OpenRouter.</li>
+                    <li>OpenRouter passes your prompts on to the host of the model you picked.</li>
                     <li>When you use Ask Coach, the AI verdict or thesis checks, research data is sent too: current price, option quotes, fundamentals scores and your watchlist notes.</li>
-                    <li data-ai-consent-jev hidden>Quick typed decisions (AI verdict, thesis checks) are answered by JEV from TypeSafe AI, through OpenRouter with your OpenRouter key.</li>
+                    <li>Quick typed decisions (AI verdict, thesis checks) are answered by JEV from TypeSafe AI, through OpenRouter with your OpenRouter key.</li>
                     <li>You can revoke access any time by clearing the AI key in Settings.</li>
                 </ul>
             </div>
@@ -810,7 +809,7 @@
                             <input type="search" id="settings-search" class="form-control" placeholder="Search settings…" aria-label="Search settings" autocomplete="off" spellcheck="false">
                         </div>
                         <div class="settings-rail__list" id="settings-rail" role="tablist" aria-orientation="vertical"></div>
-                        <p class="settings-rail__note">All settings stay in this browser. Finnhub, Gemini and OpenRouter keys are encrypted, but the browser also keeps what unlocks them: anyone who can use or copy your browser profile can read them. Schwab credentials need your passphrase.</p>
+                        <p class="settings-rail__note">All settings stay in this browser. Finnhub and OpenRouter keys are encrypted, but the browser also keeps what unlocks them: anyone who can use or copy your browser profile can read them. Schwab credentials need your passphrase.</p>
                     </nav>
 
                     <div class="settings-content">
@@ -916,21 +915,16 @@
                                 <p>The AI Coach, AI verdicts, thesis checks and screenshot import. Keys stay on this device.</p>
                             </header>
 
-                            <div class="settings-card" id="ai-provider-controls" data-settings-card="ai-provider" data-settings-keywords="ai coach provider openrouter gemini api key model llm jev typesafe verdict fallback tokens training privacy">
+                            <div class="settings-card" id="ai-provider-controls" data-settings-card="ai-provider" data-settings-keywords="ai coach provider openrouter api key model llm jev typesafe verdict fallback tokens training privacy">
                                 <div class="settings-card__header">
                                     <div class="settings-card__heading">
-                                        <h3>AI provider</h3>
-                                        <p class="settings-card__subtitle">The service behind the AI Coach chat and screenshot import. Pick one, add its key, choose a model. The key is stored in this browser, so set a spending limit at the provider if it offers one.</p>
+                                        <h3>OpenRouter</h3>
+                                        <p class="settings-card__subtitle">The service behind the AI Coach chat and screenshot import. Add a key and choose a model. The key is stored in this browser, so set a spending limit for it at OpenRouter.</p>
                                     </div>
                                     <span class="settings-badge" data-settings-badge hidden></span>
                                 </div>
                                 <div class="settings-card__body">
-                                    <div class="ai-provider-switch" role="radiogroup" aria-label="AI provider">
-                                        <button type="button" class="ai-provider-switch__option" role="radio" aria-checked="false" data-ai-provider="openrouter">OpenRouter</button>
-                                        <button type="button" class="ai-provider-switch__option" role="radio" aria-checked="false" data-ai-provider="gemini">Gemini</button>
-                                    </div>
-
-                                    <div id="openrouter-controls" class="ai-provider-fields" data-ai-provider-fields="openrouter" hidden>
+                                    <div id="openrouter-controls" class="ai-provider-fields">
                                         <div class="settings-field">
                                             <label for="openrouter-api-key" class="form-label">API key</label>
                                             <div class="settings-input-row">
@@ -959,41 +953,24 @@
                                         </label>
                                     </div>
 
-                                    <div id="gemini-controls" class="ai-provider-fields" data-ai-provider-fields="gemini" hidden>
-                                        <div class="settings-field">
-                                            <label for="gemini-api-key" class="form-label">API key</label>
-                                            <div class="settings-input-row">
-                                                <input type="password" id="gemini-api-key" class="form-control" placeholder="Paste API key" autocomplete="off">
-                                                <button class="btn btn--sm btn--primary" id="gemini-save">Save key</button>
-                                                <button class="btn btn--sm btn--secondary" id="gemini-clear">Clear</button>
-                                            </div>
-                                            <div class="ai-key-status" id="gemini-status" role="status">Not set</div>
-                                        </div>
-                                        <div class="settings-field">
-                                            <label for="gemini-model" class="form-label">Model</label>
-                                            <select id="gemini-model" class="form-control"></select>
-                                            <p class="settings-help-text">Use Google AI Studio or any compatible service exposing the Gemini generateContent API.</p>
-                                        </div>
-                                    </div>
-
                                     <details class="ai-provider-advanced">
                                         <summary>Advanced</summary>
-                                        <div class="ai-provider-fields settings-field" data-ai-provider-fields="openrouter" hidden>
+                                        <div class="ai-provider-fields settings-field">
                                             <label for="openrouter-fallback-models" class="form-label">Fallback chat models</label>
                                             <div class="settings-input-row">
-                                                <input type="text" id="openrouter-fallback-models" class="form-control" placeholder="anthropic/claude-sonnet-5, openai/gpt-6-luna" autocomplete="off" spellcheck="false" data-autosave="openrouter-fallback-save">
+                                                <input type="text" id="openrouter-fallback-models" class="form-control" placeholder="anthropic/claude-sonnet-5.6, openai/gpt-6-luna" autocomplete="off" spellcheck="false" data-autosave="openrouter-fallback-save">
                                                 <button class="btn btn--sm btn--primary" id="openrouter-fallback-save" hidden>Save</button>
                                             </div>
                                             <p class="settings-help-text" id="openrouter-fallback-note" role="status">Up to two model IDs, comma-separated. OpenRouter tries them in order if your chat model is down or rate-limited.</p>
                                         </div>
                                         <div class="settings-field">
-                                            <label for="gemini-max-tokens" class="form-label">Max output tokens</label>
+                                            <label for="ai-max-tokens" class="form-label">Max output tokens</label>
                                             <div class="settings-input-row">
-                                                <input type="number" id="gemini-max-tokens" class="form-control form-control--narrow" placeholder="65536" min="1024" max="1000000" step="1024" autocomplete="off" data-autosave="gemini-tokens-save">
-                                                <button class="btn btn--sm btn--primary" id="gemini-tokens-save" hidden>Save</button>
-                                                <button class="btn btn--sm btn--secondary" id="gemini-tokens-reset">Reset to default</button>
+                                                <input type="number" id="ai-max-tokens" class="form-control form-control--narrow" placeholder="65536" min="1024" max="1000000" step="1024" autocomplete="off" data-autosave="ai-tokens-save">
+                                                <button class="btn btn--sm btn--primary" id="ai-tokens-save" hidden>Save</button>
+                                                <button class="btn btn--sm btn--secondary" id="ai-tokens-reset">Reset to default</button>
                                             </div>
-                                            <p class="settings-help-text" id="gemini-tokens-status" role="status">Maximum tokens for AI responses, for either provider. Default: 65,536.</p>
+                                            <p class="settings-help-text" id="ai-tokens-status" role="status">Maximum tokens per AI response, including a model's hidden reasoning. Default: 65,536.</p>
                                         </div>
                                     </details>
                                 </div>
@@ -1008,7 +985,7 @@
                                     <span class="settings-badge" data-settings-badge hidden></span>
                                 </div>
                                 <div class="settings-card__body">
-                                    <div class="ai-provider-fields" data-ai-provider-fields="openrouter" hidden>
+                                    <div class="ai-provider-fields">
                                         <p class="settings-help-text settings-card__intro">JEV is a small model from TypeSafe AI built for fast, calibrated answers. It runs through your OpenRouter key, so there is nothing else to set up.</p>
                                         <div class="settings-field">
                                             <label for="jev-model" class="form-label">JEV release</label>
@@ -1022,9 +999,6 @@
                                             <p class="settings-help-text">Newer releases show up on OpenRouter as <code>typesafe/jev-x.y</code>. Type one to try it.</p>
                                             <p class="settings-help-text" id="jev-status" role="status"></p>
                                         </div>
-                                    </div>
-                                    <div class="ai-provider-fields" data-ai-provider-fields="gemini" hidden>
-                                        <p class="settings-help-text">JEV runs through OpenRouter. While Gemini is your provider, verdicts and thesis checks are answered by your Gemini model. Switch the provider above to use JEV.</p>
                                     </div>
                                 </div>
                             </div>

@@ -20,14 +20,14 @@ const rejectsKind = async (promise, kind) => {
 }
 
 const Q = {
-    read: { type: 'choice', instructions: 'How does it look?', criteria: { bullish: 'good', neutral: 'mixed', bearish: 'bad' } },
+    read: { type: 'choice', instructions: 'How does it look?', criteria: { favorable: 'good', neutral: 'mixed', unfavorable: 'bad' } },
     urgency: { type: 'score', instructions: 'How urgent?', criteria: ['Fine', 'Watch', 'Act'] },
     drift: { type: 'noul', instructions: 'Thesis no longer fits', criteria: { true: 'contradicted', false: 'consistent' } }
 }
 const JEV_OK = {
     model: 'jev-1.14.0',
     answers: {
-        read: { type: 'choice', choice: 'bullish', confidence: 0.62, probabilities: { bullish: 0.7, neutral: 0.2, bearish: 0.1 } },
+        read: { type: 'choice', choice: 'favorable', confidence: 0.62, probabilities: { favorable: 0.7, neutral: 0.2, unfavorable: 0.1 } },
         urgency: { type: 'score', score: 1.2, confidence: 0.55, probabilities: { 0: 0.1, 1: 0.6, 2: 0.3 } },
         drift: { type: 'noul', noul: 0.81 }
     },
@@ -37,17 +37,17 @@ const JEV_OK = {
 test('JEV via OpenRouter: Decisions endpoint, OpenRouter key and attribution headers, body {model, state, questions}', async () => {
     const { createJevProvider } = await load('/src/integrations/decision/jev.ts')
     await withFetch(() => jsonResponse(200, { id: 'gen-1', provider: 'TypeSafe', ...JEV_OK, usage: { input_tokens: 1000, output_tokens: 3, cost: 0.00005 } }), async (calls) => {
-        const result = await createJevProvider({ openRouter: { apiKey: ' sk-or-key ' } }).decide({ state: { ticker: 'VEEV' }, questions: Q })
-        assert.equal(calls[0].url, 'https://openrouter.ai/api/alpha/decisions')
+        const result = await createJevProvider({ openRouter: { apiKey: ' sk-or-key ', dataCollection: 'deny' } }).decide({ state: { ticker: 'VEEV' }, questions: Q })
+        assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/decisions')
         assert.equal(calls[0].init.headers.Authorization, 'Bearer sk-or-key')
         assert.equal(calls[0].init.headers['X-Title'], 'GammaLedger')
-        assert.deepEqual(JSON.parse(calls[0].init.body), { model: 'typesafe/jev-1.14', state: { ticker: 'VEEV' }, questions: Q })
+        assert.deepEqual(JSON.parse(calls[0].init.body), { model: 'typesafe/jev-1.14', state: { ticker: 'VEEV' }, questions: Q, provider: { data_collection: 'deny' } })
         assert.equal(result.engine, 'jev')
         assert.equal(result.calibrated, true)
-        assert.equal(result.answers.read.choice, 'bullish')
+        assert.equal(result.answers.read.choice, 'favorable')
         assert.equal(result.answers.read.confidence, 0.62)
         assert.equal(result.answers.drift.noul, 0.81)
-        assert.equal(result.usage.costUsd, 0.00005)              // OpenRouter's own cost wins
+        assert.equal(result.usage.costUsd, 0.00005)              // what OpenRouter charged
     })
     // Answers without a "type" tag, a bare noul number, no score confidence, no usage cost
     const bare = { model: 'typesafe/jev-1.14-20261001', answers: { read: { choice: 'neutral', probabilities: { neutral: 0.6 } }, urgency: { score: 1.4 }, drift: 0.3 }, usage: { input_tokens: 1000 } }
@@ -57,7 +57,7 @@ test('JEV via OpenRouter: Decisions endpoint, OpenRouter key and attribution hea
         assert.deepEqual(result.answers.urgency, { type: 'score', score: 1.4, probabilities: {}, confidence: null })
         assert.deepEqual(result.answers.drift, { type: 'noul', noul: 0.3 })
         assert.equal(result.model, 'typesafe/jev-1.14-20261001')
-        assert.equal(result.usage.costUsd, 1000 * 0.042 / 1e6)
+        assert.equal(result.usage.costUsd, null)                 // never estimated
     })
 })
 
@@ -93,7 +93,7 @@ test('LLM adapter: schema per question type, uncalibrated answers', async () => 
     const { createLlmDecisionProvider, buildDecisionSchema } = await load('/src/integrations/decision/llm-adapter.ts')
     const schema = buildDecisionSchema(Q)
     assert.deepEqual(schema.required, ['read', 'urgency', 'drift'])
-    assert.deepEqual(schema.properties.read.properties.choice.enum, ['bullish', 'neutral', 'bearish'])
+    assert.deepEqual(schema.properties.read.properties.choice.enum, ['favorable', 'neutral', 'unfavorable'])
     assert.equal(schema.properties.urgency.properties.level.maximum, 2)
     assert.equal(schema.properties.drift.properties.answer.type, 'boolean')
     const requests = []
@@ -106,7 +106,7 @@ test('LLM adapter: schema per question type, uncalibrated answers', async () => 
     assert.equal(requests[0].responseSchema.name, 'typed_decisions')
     assert.equal(requests[0].temperature, 0)
     assert.equal(result.calibrated, false)
-    assert.deepEqual(result.answers.read, { type: 'choice', choice: 'neutral', confidence: null, probabilities: { bullish: 0, neutral: 1, bearish: 0 } })
+    assert.deepEqual(result.answers.read, { type: 'choice', choice: 'neutral', confidence: null, probabilities: { favorable: 0, neutral: 1, unfavorable: 0 } })
     assert.deepEqual(result.answers.urgency, { type: 'score', score: 2, confidence: null, probabilities: { 2: 1 } })
     assert.deepEqual(result.answers.drift, { type: 'noul', noul: 1 })
 })
@@ -116,16 +116,14 @@ test('LLM adapter rejects an out-of-set choice as bad_response', async () => {
     assert.throws(() => parseAdapterAnswers(Q, '{"read":{"choice":"moon"},"urgency":{"level":0},"drift":{"answer":false}}'), (e) => e.kind === 'bad_response')
 })
 
-test('resolveDecisionEngine: consent v2 and a configured model required; JEV whenever OpenRouter is active and reachable', async () => {
+test('resolveDecisionEngine: consent v2 and a configured model required; JEV whenever it is reachable', async () => {
     const { resolveDecisionEngine } = await load('/src/integrations/decision/registry.ts')
     const v2 = { at: 't', provider: 'openrouter', version: 2 }
-    const base = { consent: v2, activeLlm: 'openrouter', llmConfigured: true, jevReachable: true }
+    const base = { consent: v2, llmConfigured: true, jevReachable: true }
     assert.equal(resolveDecisionEngine(base), 'jev')
     assert.equal(resolveDecisionEngine({ ...base, jevReachable: false }), 'llm')
-    assert.equal(resolveDecisionEngine({ ...base, activeLlm: 'gemini', consent: { ...v2, provider: 'gemini' } }), 'llm')
     assert.equal(resolveDecisionEngine({ ...base, llmConfigured: false }), null)
     assert.equal(resolveDecisionEngine({ ...base, consent: { at: 't', provider: 'openrouter' } }), null)   // v1
-    assert.equal(resolveDecisionEngine({ ...base, consent: { ...v2, provider: 'gemini' } }), null)        // consent for another provider
     assert.equal(resolveDecisionEngine({ ...base, consent: null }), null)
 })
 
@@ -135,7 +133,7 @@ const fakeLlm = (onComplete) => ({
     complete: async () => onComplete()
 })
 const decisionCtx = (llm) => ({
-    aiProvider: { active: 'openrouter' }, openRouter: { apiKey: 'k' }, jev: { reachable: true },
+    openRouter: { apiKey: 'k' }, jev: { reachable: true },
     getActiveLLMProvider: () => llm, getAICoachConsent: () => ({ at: 't', provider: 'openrouter', version: 2 })
 })
 
@@ -170,16 +168,16 @@ test('confidenceBand follows TypeSafe thresholds', async () => {
 
 test('AI Read: state excludes position/watchlist; JEV below 0.5 confidence reads "mixed"', async () => {
     const { buildAIReadState, toAIReadView, AI_READ_QUESTIONS, aiReadCacheKey } = await load('/src/ai/ai-read.ts')
-    assert.deepEqual(Object.keys(AI_READ_QUESTIONS.read.criteria), ['bullish', 'neutral', 'bearish'])
+    assert.deepEqual(Object.keys(AI_READ_QUESTIONS.read.criteria), ['favorable', 'neutral', 'unfavorable'])
     const state = buildAIReadState({ ticker: 'VEEV', asOf: '2026-09-27', price: 214, priceSource: 'finnhub', momentum: { d5Pct: 1, w13Pct: 2, w52Pct: 3 }, scores: { risk: { grade: 'green', detail: 'x' } }, signals: { headlines: ['h'] }, position: { pos: 'p' }, watchlist: { thesis: 't' }, aiRead: null })
     assert.deepEqual(Object.keys(state).sort(), ['asOf', 'momentum', 'price', 'scores', 'signals', 'ticker'])
-    const jev = (confidence) => ({ engine: 'jev', calibrated: true, model: 'jev-1', usage: {}, answers: { read: { type: 'choice', choice: 'bullish', confidence, probabilities: { bullish: 0.45, neutral: 0.35, bearish: 0.2 } } } })
+    const jev = (confidence) => ({ engine: 'jev', calibrated: true, model: 'jev-1', usage: {}, answers: { read: { type: 'choice', choice: 'favorable', confidence, probabilities: { favorable: 0.45, neutral: 0.35, unfavorable: 0.2 } } } })
     assert.equal(toAIReadView(jev(0.3), '2026-09-27').display, 'mixed')
     assert.equal(toAIReadView(jev(0.3), '2026-09-27').band, 'low')
     const clear = toAIReadView(jev(0.93), '2026-09-27')
-    assert.deepEqual({ grade: clear.grade, display: clear.display, band: clear.band }, { grade: 'bullish', display: 'bullish', band: 'high' })
+    assert.deepEqual({ grade: clear.grade, display: clear.display, band: clear.band }, { grade: 'favorable', display: 'favorable', band: 'high' })
     const llm = toAIReadView({ ...jev(null), engine: 'llm', calibrated: false }, '2026-09-27')
-    assert.deepEqual({ display: llm.display, band: llm.band, confidence: llm.confidence }, { display: 'bullish', band: null, confidence: null })
+    assert.deepEqual({ display: llm.display, band: llm.band, confidence: llm.confidence }, { display: 'favorable', band: null, confidence: null })
     assert.equal(aiReadCacheKey('veev', '2026-09-27', 'jev'), 'VEEV|2026-09-27|jev')
 })
 
@@ -205,8 +203,8 @@ test('decideWithFallback jevOnly: never calls the LLM (automatic thesis checks)'
     const { decideWithFallback } = await load('/src/integrations/decision/registry.ts')
     let llmCalls = 0
     const llm = fakeLlm(() => { llmCalls += 1; return { text: '{}', provider: 'openrouter', model: 'm', usage: null } })
-    const gemini = { ...decisionCtx(llm), aiProvider: { active: 'gemini' }, getAICoachConsent: () => ({ at: 't', provider: 'gemini', version: 2 }) }
-    assert.equal(await decideWithFallback(gemini, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)
+    const withoutJev = { ...decisionCtx(llm), jev: { reachable: false } }
+    assert.equal(await decideWithFallback(withoutJev, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)
     const jevCtx = decisionCtx(llm)
     await withFetch(() => { throw new TypeError('Failed to fetch') }, async () => {
         assert.equal(await decideWithFallback(jevCtx, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)

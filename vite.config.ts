@@ -136,7 +136,7 @@ const withCsp = (html: string, scriptSrc: string): string => {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:", // data: — AG Grid ships its icon font as a data: URI
     "img-src 'self' data: https://*.finnhub.io", // company logos (Finnhub profile2 `logo`)
-    "connect-src 'self' https://finnhub.io https://api.schwabapi.com https://generativelanguage.googleapis.com https://openrouter.ai",
+    "connect-src 'self' https://finnhub.io https://api.schwabapi.com https://openrouter.ai",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'"

@@ -1,7 +1,7 @@
 // src/integrations/llm/sse.ts — minimal Server-Sent Events reader for fetch() bodies.
 // Handles arbitrary chunk boundaries, CRLF, comment lines and multi-line data fields.
 
-export async function readSSE(body: ReadableStream<Uint8Array>, onData: (data: string) => void): Promise<void> {
+export async function readSSE(body: ReadableStream<Uint8Array>, onData: (data: string) => void, onPart: () => void = () => {}): Promise<void> {
     const reader = body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
@@ -42,6 +42,7 @@ export async function readSSE(body: ReadableStream<Uint8Array>, onData: (data: s
             if (done) {
                 break
             }
+            onPart()
             buffer += decoder.decode(value, { stream: true })
             let newline = buffer.indexOf('\n')
             while (newline !== -1) {

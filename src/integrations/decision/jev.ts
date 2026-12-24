@@ -1,22 +1,21 @@
 // src/integrations/decision/jev.ts — TypeSafe AI's JEV (System One model) behind DecisionProvider,
-// served by OpenRouter's Decisions API (POST /api/alpha/decisions {model, state, questions}) with the
+// served by OpenRouter's Decisions API (POST /api/v1/decisions {model, state, questions}) with the
 // user's OpenRouter key. Answers are Zod-validated against the type each question was asked as.
 
 import { z } from 'zod'
 import {
     JEV_DEFAULT_MODEL,
-    JEV_INPUT_USD_PER_MILLION,
     JEV_REQUEST_TIMEOUT_MS,
     OPENROUTER_ATTRIBUTION_HEADERS,
     OPENROUTER_DECISIONS_ENDPOINT
 } from '@core/config'
 import { readJson, runWithTimeout } from '../llm/http.js'
-import { LLMError, type LLMErrorKind } from '../llm/types.js'
+import { LLMError, type LLMErrorKind, type OpenRouterDataCollection } from '../llm/types.js'
 import type { DecisionAnswer, DecisionProvider, DecisionQuestion, DecisionRequest, DecisionResult } from './types.js'
 
 export interface JevProviderContext {
     /** `jevModel` is the user's custom release; null/absent means the app default. */
-    openRouter: { apiKey: string | null; jevModel?: string | null }
+    openRouter: { apiKey: string | null; jevModel?: string | null; dataCollection: OpenRouterDataCollection }
 }
 
 export function resolveJevModel(custom: string | null | undefined): string {
@@ -58,10 +57,6 @@ function errorMessage(body: unknown, status: number): string {
     if (!parsed.success) return `HTTP ${status}`
     const e = parsed.data.error
     return (typeof e === 'string' ? e : e?.message) || parsed.data.message || parsed.data.detail || `HTTP ${status}`
-}
-
-function buildJevBody<K extends string>(request: DecisionRequest<K>, model: string = JEV_DEFAULT_MODEL): Record<string, unknown> {
-    return { model, state: request.state, questions: request.questions }
 }
 
 /** Every question must come back, in the shape of the type it was asked as. */
@@ -108,7 +103,12 @@ export function createJevProvider(ctx: JevProviderContext): DecisionProvider {
                         Accept: 'application/json',
                         ...OPENROUTER_ATTRIBUTION_HEADERS
                     },
-                    body: JSON.stringify(buildJevBody(request, model)),
+                    body: JSON.stringify({
+                        model,
+                        state: request.state,
+                        questions: request.questions,
+                        provider: { data_collection: ctx.openRouter.dataCollection }
+                    }),
                     signal
                 })
                 const body = await readJson(response)
@@ -116,15 +116,14 @@ export function createJevProvider(ctx: JevProviderContext): DecisionProvider {
                 const parsed = ResponseSchema.safeParse(body)
                 if (!parsed.success) throw new LLMError('bad_response', 'unrecognised JEV response')
                 const usage = parsed.data.usage
-                const inputTokens = usage?.input_tokens ?? usage?.prompt_tokens ?? null
                 return {
                     answers: toDecisionAnswers(request.questions, parsed.data.answers),
                     engine: 'jev',
                     calibrated: true,
                     model: parsed.data.model || model,
                     usage: {
-                        inputTokens,
-                        costUsd: usage?.cost ?? (inputTokens === null ? null : (inputTokens * JEV_INPUT_USD_PER_MILLION) / 1_000_000)
+                        inputTokens: usage?.input_tokens ?? usage?.prompt_tokens ?? null,
+                        costUsd: usage?.cost ?? null
                     }
                 }
             })

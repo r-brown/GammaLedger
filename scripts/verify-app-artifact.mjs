@@ -31,7 +31,7 @@ if (mode !== 'local' && mode !== 'pages') {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 // Browser-side AI provider origins; each must be in the pages build CSP connect-src.
-const REQUIRED_CONNECT_ORIGINS = ['https://finnhub.io', 'https://api.schwabapi.com', 'https://generativelanguage.googleapis.com', 'https://openrouter.ai']
+const REQUIRED_CONNECT_ORIGINS = ['https://finnhub.io', 'https://api.schwabapi.com', 'https://openrouter.ai']
 
 let failures = 0
 

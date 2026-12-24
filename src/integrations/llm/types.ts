@@ -1,10 +1,6 @@
-// src/integrations/llm/types.ts — provider-neutral LLM request/response types.
-// The AI Coach builds these shapes; each provider adapter translates them to its
-// own wire format, so nothing outside src/integrations/llm sees vendor payloads.
-
-import type { AIProviderId } from '@core/config'
-
-export type LLMProviderId = AIProviderId
+// src/integrations/llm/types.ts — the LLM request and response the AI features use.
+// openrouter.ts translates them to its own wire format, so nothing outside
+// src/integrations/llm sees vendor payloads, and checks can pass a fake provider.
 
 export type LLMContentPart =
     | { type: 'text'; text: string; /** Marks the end of a stable prefix; providers with explicit caching honour it. */ cache?: boolean }
@@ -38,7 +34,8 @@ export interface LLMUsage {
 
 export interface LLMResponse {
     text: string
-    provider: LLMProviderId
+    /** The output limit ended the answer early. */
+    truncated: boolean
     /** The model that actually answered — may differ from the requested one after a fallback. */
     model: string
     usage: LLMUsage | null
@@ -51,6 +48,7 @@ export type LLMErrorKind =
     | 'insufficient_credits'
     | 'blocked'
     | 'model_unavailable'
+    | 'cut_off'
     | 'bad_response'
     | 'timeout'
     | 'network'
@@ -78,7 +76,6 @@ export interface LLMModelCapabilities {
 export type LLMDeltaHandler = (textSoFar: string) => void
 
 export interface LLMProvider {
-    readonly id: LLMProviderId
     readonly displayName: string
     isConfigured(): boolean
     activeModel(): string
@@ -98,10 +95,11 @@ export function describeLLMError(error: unknown, providerName: string): string {
     switch (error.kind) {
         case 'missing_key': return `Add your ${providerName} API key in Settings.`
         case 'auth': return `${providerName} rejected the API key. Check it in Settings.`
-        case 'insufficient_credits': return `Your ${providerName} account is out of credits. Add credits and try again.`
+        case 'insufficient_credits': return `${providerName} refused the request over credits: ${error.message.replace(/\.$/, '')}. Add credits, raise the limit of your key, or lower Max output tokens in Settings.`
         case 'rate_limit': return `Rate-limited by ${providerName}. Try again in a minute.`
         case 'blocked': return `${providerName} blocked the request (${error.message}).`
         case 'model_unavailable': return error.message
+        case 'cut_off': return 'The answer hit the output limit before it was complete. Raise Max output tokens in Settings or pick another model.'
         case 'timeout': return `${providerName} did not answer in time. Try again.`
         case 'network': return `Could not reach ${providerName}. Check your connection.`
         case 'aborted': return 'Request cancelled.'

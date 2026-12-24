@@ -41,9 +41,9 @@ export function renderAskCoachButton(panelEl: HTMLElement, context: PositionDeta
 }
 
 const AI_READ_STYLE: Record<AIReadView['display'], { emoji: string; label: string; cls: string }> = {
-  bullish: { emoji: '🟢', label: 'AI: Favorable', cls: 'pdp-score-pill pdp-score-pill--bull' },
+  favorable: { emoji: '🟢', label: 'AI: Favorable', cls: 'pdp-score-pill pdp-score-pill--bull' },
   neutral: { emoji: '🟡', label: 'AI: Neutral', cls: 'pdp-score-pill pdp-score-pill--neut' },
-  bearish: { emoji: '🔴', label: 'AI: Unfavorable', cls: 'pdp-score-pill pdp-score-pill--bear' },
+  unfavorable: { emoji: '🔴', label: 'AI: Unfavorable', cls: 'pdp-score-pill pdp-score-pill--bear' },
   mixed: { emoji: '🟡', label: 'AI: Mixed', cls: 'pdp-score-pill pdp-score-pill--neut' }
 }
 
@@ -62,7 +62,7 @@ function renderAIReadPill(slot: HTMLElement, view: AIReadView, context: Position
     'AI verdict',
     'An instant judgment on how the four scores, momentum and the news/insider/analyst signals add up for selling puts or covered calls over the next 30–45 days. Advisory only.',
     [
-      { label: 'Favorable / Neutral / Unfavorable', value: `${pct(view.probabilities.bullish)} / ${pct(view.probabilities.neutral)} / ${pct(view.probabilities.bearish)}` },
+      { label: 'Favorable / Neutral / Unfavorable', value: `${pct(view.probabilities.favorable)} / ${pct(view.probabilities.neutral)} / ${pct(view.probabilities.unfavorable)}` },
       { label: 'Trust', value: trust },
       { label: 'Engine', value: `${view.engine === 'jev' ? 'JEV (TypeSafe AI) via OpenRouter' : 'Your AI model'} · ${view.model}` },
       { label: 'Facts sent', value: 'Price, 4 scores, momentum, analyst/insider/earnings counts, 3 headlines' }

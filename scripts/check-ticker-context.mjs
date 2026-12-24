@@ -132,7 +132,7 @@ test('buildTickerContext: position facts with the Schwab quote and earnings insi
     const quote = { netMark: 6.85, liquidationMark: -7.1, marketValue: -685, unrealizedPL: -65, legs: [{ bid: 6.6, ask: 7.1, quantity: 1, multiplier: 100 }], capturedAt: '2026-09-27T14:50:00Z' }
     const ctx = buildTickerContext(baseInput({ trade: TRADE, tradeQuote: quote }))
     assert.deepEqual(ctx.position, {
-        pos: 'VEEV CSP P210 2026-10-16', status: 'open', dte: 20, strikes: 'P210', cash: 620, capitalAtRisk: 14305,
+        pos: 'VEEV CSP P210 2026-10-16', status: 'open', dte: 20, strikes: 'P210', cash: 620, capitalAtRisk: 14305, unlimitedRisk: null,
         toStrikePct: 2, earningsInLife: { date: '2026-10-09', daysAway: 12 },
         quote: { mark: 6.85, liquidationMark: -7.1, unrealizedPL: -65, spreadPct: 7.3, quoteAgeMin: 10 }
     })

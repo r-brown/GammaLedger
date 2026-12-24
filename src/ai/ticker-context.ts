@@ -79,7 +79,9 @@ export interface TickerContext {
         dte: number | null
         strikes: string | number | null
         cash: number | null
+        /** The most the open part can lose; null when unknown or without a limit. */
         capitalAtRisk: number | null
+        unlimitedRisk: true | null
         toStrikePct: number | null
         earningsInLife: { date: string; daysAway: number } | null
         quote: TradeQuoteFacts | null
@@ -180,6 +182,7 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             strikes: (t.displayStrike ?? t.strikePrice ?? null) as string | number | null,
             cash: finite(Number(t.cashFlow)) === null ? null : round(Number(t.cashFlow), 2),
             capitalAtRisk: capital !== null && capital > 0 ? round(capital, 2) : null,
+            unlimitedRisk: Number(t.capitalAtRisk) === Number.POSITIVE_INFINITY || t.riskIsUnlimited === true ? true : null,
             toStrikePct: input.tradeClosed ? null : shortLegDistancePct(t.legs, asOf, price),
             earningsInLife,
             quote: input.tradeClosed ? null : tradeQuoteFacts(input.tradeQuote, input.now.getTime())
@@ -246,13 +249,15 @@ export function tickerContextJson(ctx: TickerContext): string {
 
 export interface AskQuestion { display: string; request: string }
 
-const AI_READ_NOTE = 'If aiRead is present, it is a separate model\'s calibrated read; treat it as one input, not a conclusion.'
+const AI_READ_NOTE = 'If aiRead is present, it is a separate model\'s calibrated read; treat it as one input, not a conclusion. It grades the setup for selling puts or covered calls, not the direction of the stock.'
 
 export function buildPositionAskQuestion(ctx: TickerContext): AskQuestion {
     const pos = ctx.position?.pos ?? ctx.ticker
     const instruction = ctx.position?.status === 'closed'
         ? 'Review this closed trade: what worked, what didn\'t, and what to repeat or avoid next time.'
-        : 'Analyze this position. Say whether to hold, roll or close it, and why. quote.unrealizedPL is computed by the app; use it as given.'
+        : `Analyze this position. Say whether to hold, roll or close it, and why. Name the price or date that would change your mind. ${ctx.position?.quote
+            ? 'quote.unrealizedPL is computed by the app; use it as given.'
+            : 'There is no current option price, so its profit so far is unknown: do not estimate it, and say which price to check first.'}`
     return {
         display: `Ask about ${pos}`,
         request: `${instruction} ${AI_READ_NOTE}\n\nPOSITION FACTS (compact JSON computed by GammaLedger):\n${tickerContextJson(ctx)}`

@@ -218,12 +218,12 @@ test('buildCoachContext: open positions carry labels, distance to strike, earnin
 test('buildCoachContext: held inventory is reported as stock, not as a closed winner', async () => {
     const { buildCoachContext } = await load('/src/ai/coach-context.ts')
     const ctx = buildCoachContext(sampleInput())
-    assert.deepEqual(ctx.stock, [{ ticker: 'CMCSA', shares: 100, basisPerShare: -1.64, price: 23.03, unrealizedPL: 2467.19, coverage: 'uncovered', premiumCollected: 2574, callsSold: 9 }])
+    assert.deepEqual(ctx.stock, [{ ticker: 'CMCSA', kind: 'shares', shares: 100, basisPerShare: -1.64, price: 23.03, unrealizedPL: 2467.19, coverage: 'uncovered', premiumCollected: 2574, callsSold: 9 }])
     assert.ok(!ctx.recentClosed.some(t => t.pos.startsWith('CMCSA')))
     assert.deepEqual(ctx.recentClosed.slice(0, 2).map(t => t.pos.split(' ')[0]), ['AAPL', 'AAPL'])
     assert.equal(ctx.recentClosed[0].closed, '2026-09-15')
     assert.equal(ctx.recentClosed[0].exit, 'Expired')
-    assert.equal(ctx.book.heldSharesUnrealizedPL, 2467.19)
+    assert.equal(ctx.book.unrealizedPL, 2467.19)
 })
 
 test('buildCoachContext: ROI is left out when capital at risk is 0 (roi would read as a false 0%)', async () => {

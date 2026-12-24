@@ -32,7 +32,7 @@ Most GammaLedger functionality is local. Adding trades, calculating P&L, groupin
 Data can leave your device only when you choose workflows that require an outside service. Examples include:
 
 - Fetching market data with a Finnhub API key.
-- Sending a portfolio question to a Gemini-compatible AI provider.
+- Sending a portfolio question to an AI model through OpenRouter.
 - Attaching a broker screenshot for AI draft-leg extraction.
 - Opening project links, docs, GitHub, or third-party resources.
 
@@ -40,7 +40,7 @@ Those integrations are useful, but they are optional. The app makes the boundary
 
 ## API keys stay local
 
-GammaLedger settings include local controls for Finnhub and Gemini-compatible API keys. When browser cryptography is available, the app encrypts stored keys before keeping them in the browser. That is a useful local protection, not a replacement for device security.
+GammaLedger settings include local controls for Finnhub and OpenRouter API keys. When browser cryptography is available, the app encrypts stored keys before keeping them in the browser. That is a useful local protection, not a replacement for device security.
 
 Treat API keys like credentials. Use provider-side limits where available, avoid sharing exported databases that contain secrets, and clear keys if you are using a shared machine.
 

@@ -21,7 +21,7 @@ interface StartupContext extends ReuseContext {
     initMarketStatus(): void
     initializeAIChat(): void
     initializeAICoachConsent(): void
-    initializeAIProviderControls(): void
+    initializeAIMaxTokensControls(): void
     initializeAccountSizeControls(): void
     initializeAnnouncementBanner(): void
     initializeDefaultFeeControls(): void
@@ -29,7 +29,6 @@ interface StartupContext extends ReuseContext {
     initializeExternalAnalyticsControls(): void
     initializeFinnhubControls(): void
     initializeFinnhubRateLimitControls(): void
-    initializeGeminiControls(): void
     initializeJevControls(): void
     initializeOpenRouterControls(): void
     initializeSchwabControls(): void
@@ -38,12 +37,11 @@ interface StartupContext extends ReuseContext {
     initializeSidebarToggle(): void
     initializeStartupBehaviorControls(): void
     initializeThemeControls(): void
+    loadAISettings(): void
     loadAccountSizeFromStorage(): void
-    loadActiveAIProvider(): void
     loadDefaultDatabase(): Promise<unknown>
     loadFinnhubConfigFromStorage(): Promise<unknown>
     loadFromStorage(): Promise<boolean>
-    loadGeminiConfigFromStorage(): Promise<unknown>
     loadOpenRouterConfigFromStorage(): Promise<unknown>
     loadSchwabConfigFromStorage(): Promise<unknown>
     loadStartupBehaviorFromStorage(): void
@@ -68,6 +66,8 @@ export async function init(this: StartupContext): Promise<void> {
         this.initializeThemeControls();
         watchThemeChanges(() => this.updateAllCharts());
         this.loadStartupBehaviorFromStorage();
+        // Early: it deletes the retired Gemini key, which must not wait for a journal that fails to load.
+        this.loadAISettings();
         await this.loadSchwabConfigFromStorage();
         if (this.startupBehavior === 'manual') {
             this.currentFileHandle = null;
@@ -82,9 +82,7 @@ export async function init(this: StartupContext): Promise<void> {
         // Saved Finnhub research (metrics, signals, earnings) and the last scan's verdicts.
         this.hydrateMarketResearch();
         this.loadWatchlistScanHistory();
-        await this.loadGeminiConfigFromStorage();
         await this.loadOpenRouterConfigFromStorage();
-        this.loadActiveAIProvider();
         this.loadAccountSizeFromStorage();
         if (this.startupBehavior === 'manual') {
             this.updateFileNameDisplay();
@@ -119,10 +117,9 @@ export async function init(this: StartupContext): Promise<void> {
 /** Prepares every control and shows the dashboard, all at once: a click can only come after it. */
 function preparePage(this: StartupContext): void {
     this.bindEvents();
-    this.initializeGeminiControls();
     this.initializeOpenRouterControls();
     this.initializeJevControls();
-    this.initializeAIProviderControls();
+    this.initializeAIMaxTokensControls();
     this.initializeAccountSizeControls();
     this.initializeAIChat();
     this.initializeFinnhubControls();

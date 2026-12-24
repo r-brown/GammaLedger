@@ -4,8 +4,8 @@ title: "Using the AI Coach for Options Portfolio Review"
 seo_title: "Using an AI Coach for Options Portfolio Review"
 slug: ai-coach-options-trade-review
 date: 2026-06-05
-description: "How GammaLedger's optional AI Coach works with Gemini-compatible models, portfolio context, quick prompts, consent, and screenshot trade extraction."
-tags: [gammaledger, ai-coach, gemini, options, portfolio-review]
+description: "How GammaLedger's optional AI Coach works with AI models through OpenRouter, portfolio context, quick prompts, consent, and screenshot trade extraction."
+tags: [gammaledger, ai-coach, openrouter, options, portfolio-review]
 image: /assets/img/gammaledger-ai-coach-market-data.png
 ---
 
@@ -15,7 +15,7 @@ That distinction matters. AI can help you notice patterns, but it should not rep
 
 ## Setup
 
-The AI Coach uses a Gemini-compatible API key configured in Settings. Current model options include Gemini 2.5 Flash Lite, Gemini 2.5 Flash, and Gemini 2.5 Pro. You can also adjust max output tokens for longer or shorter responses.
+The AI Coach works through OpenRouter, a service that gives you access to models from many companies with one API key. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys), add it in Settings, and choose a chat model, such as a Claude, GPT, or Gemini model. OpenRouter charges for usage, so set a spending limit for the key. You can also adjust max output tokens for longer or shorter responses.
 
 Keys are stored locally in the browser and may be encrypted when browser cryptography is available. Clearing browser storage or clearing the key in Settings removes access from that device.
 
@@ -23,7 +23,7 @@ Keys are stored locally in the browser and may be encrypted when browser cryptog
 
 Before using AI features, GammaLedger shows a data-sharing notice. That notice is there because AI requests may include portfolio summaries, open position snapshots, chat history, screenshots, filenames, and other metadata needed to answer the prompt or extract draft rows.
 
-The local-first model still applies: GammaLedger does not silently send your full journal to an AI provider. The AI feature is opt-in, and you should use it only when you are comfortable with the provider's terms and privacy practices.
+The local-first model still applies: GammaLedger does not silently send your full journal to an AI provider. The AI feature is opt-in, and you should use it only when you are comfortable with the terms and privacy practices of OpenRouter and of the company that runs the model you choose.
 
 ## Quick prompts
 

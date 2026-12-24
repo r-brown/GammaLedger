@@ -5,19 +5,20 @@ import { z } from 'zod'
 import { OPENROUTER_MODELS_ENDPOINT } from '@core/config'
 import type { OpenRouterCatalogueState, OpenRouterModel } from './types.js'
 
-const OPENROUTER_MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i
+/** A leading "~" marks an alias for the newest release, such as ~anthropic/claude-sonnet-latest. */
+const OPENROUTER_MODEL_ID_PATTERN = /^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i
 
 /** Validates the provider/model form; callers trim user input first. */
 export function isValidOpenRouterModelId(value: string): boolean {
     return OPENROUTER_MODEL_ID_PATTERN.test(value)
 }
 
-/** Known-good models used until (or instead of, when offline) the live catalogue. As of 2026-09-25. */
+/** Known-good models used until (or instead of, when offline) the live catalogue. As of 2026-12-23. */
 export const OPENROUTER_CURATED_MODELS: readonly OpenRouterModel[] = Object.freeze([
-    { id: 'google/gemini-3.8-flash', name: 'Google: Gemini 3.8 Flash', contextLength: 1048576, vision: true, structuredOutput: true, maxOutputTokens: 65536, promptPricePerMillion: 0.75, completionPricePerMillion: 3.75 },
-    { id: 'anthropic/claude-sonnet-5', name: 'Anthropic: Claude Sonnet 5', contextLength: 1000000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 2, completionPricePerMillion: 10 },
-    { id: 'anthropic/claude-opus-5.5', name: 'Anthropic: Claude Opus 5.5', contextLength: 1000000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 4, completionPricePerMillion: 20 },
-    { id: 'openai/gpt-6-sol', name: 'OpenAI: GPT-6 Sol', contextLength: 1050000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 2, completionPricePerMillion: 10 },
+    { id: 'google/gemini-3.8-flash', name: 'Google: Gemini 3.8 Flash', contextLength: 1048576, vision: true, structuredOutput: true, maxOutputTokens: 65536, promptPricePerMillion: 0.825, completionPricePerMillion: 4.125 },
+    { id: 'anthropic/claude-sonnet-5.6', name: 'Anthropic: Claude Sonnet 5.6', contextLength: 1000000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 2, completionPricePerMillion: 10 },
+    { id: 'anthropic/claude-opus-5.6', name: 'Anthropic: Claude Opus 5.6', contextLength: 1000000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 4, completionPricePerMillion: 20 },
+    { id: 'openai/gpt-6.2-sol', name: 'OpenAI: GPT-6.2 Sol', contextLength: 1050000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 2, completionPricePerMillion: 10 },
     { id: 'openai/gpt-6-luna', name: 'OpenAI: GPT-6 Luna', contextLength: 1050000, vision: true, structuredOutput: true, maxOutputTokens: 128000, promptPricePerMillion: 0.1, completionPricePerMillion: 0.5 }
 ])
 
@@ -69,7 +70,7 @@ export function parseOpenRouterModels(raw: unknown): OpenRouterModel[] {
             name: model.name?.trim() || model.id,
             contextLength: model.context_length ?? null,
             vision: (model.architecture?.input_modalities ?? []).includes('image'),
-            structuredOutput: params.includes('structured_outputs') || params.includes('response_format'),
+            structuredOutput: params.includes('structured_outputs'),
             maxOutputTokens: model.top_provider?.max_completion_tokens ?? null,
             promptPricePerMillion: perMillion(model.pricing?.prompt),
             completionPricePerMillion: perMillion(model.pricing?.completion)
@@ -142,7 +143,7 @@ function formatPricePerMillion(price: number): string {
     return `$${price < 0.1 ? price.toFixed(3) : price.toFixed(2)}`
 }
 
-/** "Google: Gemini 3.8 Flash · 1.05M context · $0.75/M in · $3.75/M out · reads images · structured output" */
+/** "Google: Gemini 3.8 Flash · 1.05M context · $0.82/M in · $4.13/M out · reads images · structured output" */
 export function describeOpenRouterModel(model: OpenRouterModel): string {
     const parts = [model.name]
     if (model.contextLength) {

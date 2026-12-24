@@ -1,4 +1,4 @@
-import type { DollarAmount, GeminiModel } from './common'
+import type { DollarAmount } from './common'
 import type { RequestScheduler } from '../integrations/request-scheduler'
 import type { OpenRouterProviderState } from '../integrations/llm/types'
 
@@ -50,7 +50,7 @@ export interface SchwabState {
 }
 
 // ---------------------------------------------------------------------------
-// §15 — FinnhubState / GeminiState / StatusMessage
+// §15 — FinnhubState / StatusMessage
 // In-class struct fields on GammaLedger.
 // ---------------------------------------------------------------------------
 
@@ -133,7 +133,7 @@ export interface CachedQuoteEntry {
   timestamp: number
 }
 
-/** Transient status message shown on the Finnhub / Gemini adapters. */
+/** Transient status message shown on the Finnhub adapter. */
 export interface StatusMessage {
   message: string
   variant: AIStatusVariant
@@ -189,34 +189,6 @@ export interface FinnhubState {
 
   marketStatusTimer: ReturnType<typeof setTimeout> | null
   marketStatusCountdownTimer: ReturnType<typeof setInterval> | null
-}
-
-/**
- * Gemini adapter state (this.gemini on GammaLedger).
- */
-export interface GeminiState {
-  apiKey: string
-  encryptionKey: CryptoKey | null
-  model: GeminiModel
-
-  /** Timeout ID for auto-clearing the status badge. null when idle. */
-  statusTimeoutId: ReturnType<typeof setTimeout> | null
-
-  /** Most recently shown status message. */
-  lastStatus: StatusMessage | null
-
-  /** Status queued to show after the current one clears. */
-  pendingStatus: { message: string; variant: AIStatusVariant; autoClearMs: number } | null
-
-  /** Cached DOM element references for the Gemini UI. */
-  elements: {
-    container?: HTMLElement | null
-    keyInput?: HTMLInputElement | null
-    modelSelect?: HTMLSelectElement | null
-    saveButton?: HTMLElement | null
-    clearButton?: HTMLElement | null
-    status?: HTMLElement | null
-  }
 }
 
 export type AIStatusVariant = 'success' | 'error' | 'neutral'
@@ -413,108 +385,6 @@ export interface EarningsSurprise {
 export interface DividendCalendarEntry {
   symbol: string
   date: string
-}
-
-// ---------------------------------------------------------------------------
-// M2 — Gemini API response types and runtime type guards
-// The API response shape follows the generateContent REST contract.
-// ---------------------------------------------------------------------------
-
-/** A single text part returned by Gemini. */
-export interface GeminiApiPart {
-  text: string
-}
-
-/** The content object inside a candidate. */
-export interface GeminiApiContent {
-  parts: GeminiApiPart[]
-  role?: string
-}
-
-/** A generation candidate from the Gemini response. */
-export interface GeminiApiCandidate {
-  content: GeminiApiContent
-  finishReason?: string
-  index?: number
-}
-
-/** Prompt-feedback block (present when the request is blocked). */
-export interface GeminiPromptFeedback {
-  blockReason?: string
-}
-
-/** Error object returned by the Gemini API on 4xx/5xx responses. */
-export interface GeminiApiError {
-  code?: number
-  message?: string
-  status?: string
-}
-
-/** Token accounting returned with generateContent responses (last stream chunk when streaming). */
-export interface GeminiUsageMetadata {
-  promptTokenCount?: number
-  candidatesTokenCount?: number
-  totalTokenCount?: number
-}
-
-/**
- * Top-level response shape from POST .../generateContent (and each streamGenerateContent chunk).
- * Every field is optional because error, blocked and usage-only chunks each carry a subset.
- */
-export interface GeminiApiResponse {
-  candidates?: GeminiApiCandidate[]
-  promptFeedback?: GeminiPromptFeedback
-  error?: GeminiApiError
-  usageMetadata?: GeminiUsageMetadata
-  modelVersion?: string
-}
-
-// ---------------------------------------------------------------------------
-// Runtime type guards
-// ---------------------------------------------------------------------------
-
-/** Asserts the value is an object (non-null, non-array). */
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
-
-/**
- * Narrows an unknown JSON payload to `GeminiApiResponse`.
- * Accepts the response whether it represents success, a block, or an error.
- */
-export function isGeminiApiResponse(v: unknown): v is GeminiApiResponse {
-  if (!isObject(v)) return false
-  // At least one of these top-level keys must be present to be a Gemini response
-  return (
-    'candidates' in v ||
-    'promptFeedback' in v ||
-    'error' in v ||
-    'usageMetadata' in v
-  )
-}
-
-/**
- * Narrows a candidate object to `GeminiApiCandidate`.
- * Validates that `content.parts` exists and is an array.
- */
-export function isGeminiApiCandidate(v: unknown): v is GeminiApiCandidate {
-  if (!isObject(v)) return false
-  const { content } = v
-  if (!isObject(content)) return false
-  return Array.isArray((content as Record<string, unknown>).parts)
-}
-
-/**
- * Extracts an error message from a Gemini API error response.
- * Returns null if no recognisable error is present.
- */
-export function extractGeminiError(response: GeminiApiResponse, httpStatus: number): string | null {
-  const errMessage = response.error?.message
-  if (typeof errMessage === 'string' && errMessage) return errMessage
-  const blockReason = response.promptFeedback?.blockReason
-  if (typeof blockReason === 'string' && blockReason) return `Request blocked (${blockReason})`
-  if (!httpStatus || httpStatus < 400) return null
-  return `HTTP ${httpStatus}`
 }
 
 /** JEV (TypeSafe AI via OpenRouter) session state (this.jev on GammaLedger). */
