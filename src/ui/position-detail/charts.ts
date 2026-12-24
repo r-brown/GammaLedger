@@ -29,7 +29,9 @@ export function buildSparklineSVG(dataPoints: number[]): SVGSVGElement {
   return svg
 }
 
-export function buildEarningsDotPlot(earnings: EarningsSurprise[]): SVGSVGElement {
+/** Estimate and result per quarter, the oldest on the left. */
+export function buildEarningsDotPlot(quarters: EarningsSurprise[]): SVGSVGElement {
+  const earnings = [...quarters].sort((a, b) => a.period.localeCompare(b.period))
   const ns = 'http://www.w3.org/2000/svg'
   const N = earnings.length
   const W = Math.max(240, N * 68)
@@ -80,9 +82,9 @@ export function buildEarningsDotPlot(earnings: EarningsSurprise[]): SVGSVGElemen
   for (let i = 0; i < N; i++) {
     const q = earnings[i]
     const x = xPos(i)
-    const isBeat = q.surprisePercent !== null && q.surprisePercent >= 0
-    const fillColor  = isBeat ? '#16a34a' : '#dc2626'
-    const labelColor = isBeat ? '#16a34a' : '#dc2626'
+    const surprise = q.surprisePercent ?? 0
+    const fillColor = surprise > 0 ? '#16a34a' : surprise < 0 ? '#dc2626' : '#94a3b8'
+    const labelColor = fillColor
 
     // Dashed connector between estimate and actual
     if (q.actual !== null && q.estimate !== null) {
@@ -143,13 +145,13 @@ export function buildEarningsDotPlot(earnings: EarningsSurprise[]): SVGSVGElemen
       bmLbl.setAttribute('font-size', '7')
       bmLbl.setAttribute('font-weight', 'bold')
       bmLbl.setAttribute('fill', labelColor)
-      bmLbl.textContent = isBeat ? 'Beat' : 'Miss'
+      bmLbl.textContent = surprise > 0 ? 'Beat' : surprise < 0 ? 'Miss' : 'Met'
       svg.appendChild(bmLbl)
 
       // Dollar difference below beat/miss
       if (q.actual !== null && q.estimate !== null) {
-        const diff = q.actual - q.estimate
-        const sign = diff >= 0 ? '+' : ''
+        const diff = Math.round((q.actual - q.estimate) * 100) / 100
+        const sign = diff > 0 ? '+' : diff < 0 ? '−' : ''
         const diffLbl = document.createElementNS(ns, 'text')
         diffLbl.setAttribute('x', x.toFixed(1))
         diffLbl.setAttribute('y', String(chartBottom + 35))

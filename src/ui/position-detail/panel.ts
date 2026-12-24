@@ -5,7 +5,8 @@ import { renderTradeBreakdownColumn, type BreakdownTrade } from '../tables/trade
 import type { PositionDetailPanelContext } from './context'
 import { el, hideScoreTooltip, txt } from './dom'
 import { renderAIRead, renderAskCoachButton } from './ai-read'
-import { renderFundamentalsColumn } from './fundamentals'
+import { renderFundamentalsColumn, type CardPrice } from './fundamentals'
+import { renderPosition } from './position'
 import { renderSignalsColumn } from './signals'
 import { renderNewsColumn } from './news'
 import { renderProfileHeader, renderScorePills, type BadgeInputs } from './header'
@@ -69,8 +70,20 @@ export function buildPanelSkeleton(ticker: string, opts: PanelSkeletonOptions = 
   sigCol.appendChild(sigCard)
 
   panel.appendChild(header)
-  panel.appendChild(fundCol)
+
+  if (tradeBreakdown) {
+    const position = el('div', 'pdp-card pdp-position')
+    position.dataset.role = 'position'
+    panel.appendChild(position)
+    const tbCol = el('div', 'pdp-trade-col')
+    const tbCard = el('div', 'pdp-card')
+    tbCard.dataset.role = 'trade-breakdown'
+    tbCol.appendChild(tbCard)
+    panel.appendChild(tbCol)
+  }
+
   panel.appendChild(sigCol)
+  panel.appendChild(fundCol)
 
   if (threeCol) {
     const newsCol = el('div', 'pdp-news-col')
@@ -83,15 +96,21 @@ export function buildPanelSkeleton(ticker: string, opts: PanelSkeletonOptions = 
     panel.appendChild(newsCol)
   }
 
-  if (tradeBreakdown) {
-    const tbCol = el('div', 'pdp-trade-col')
-    const tbCard = el('div', 'pdp-card')
-    tbCard.dataset.role = 'trade-breakdown'
-    tbCol.appendChild(tbCard)
-    panel.appendChild(tbCol)
-  }
-
   return panel
+}
+
+/** The newest price the app holds. Finnhub prices past their lifetime are not used. */
+function knownPrice(context: PositionDetailPanelContext, ticker: string): CardPrice | null {
+  const schwab = context.schwab?.quoteCache?.get(ticker)
+  if (schwab) return { price: schwab.price, at: schwab.capturedAt }
+  const cached = context.getCachedQuote?.(ticker)?.value
+  const price = Number(cached?.price)
+  return price > 0 ? { price, at: cached?.fetchedAt ?? null } : null
+}
+
+const industryOf = (context: PositionDetailPanelContext, ticker: string): string | null => {
+  const profile = context.profileCache.get(ticker)
+  return profile && profile !== 'loading' && profile !== 'error' ? profile.industry : null
 }
 
 /** What the badges need besides the metrics. The strike and the expiration count only while the position is open. */
@@ -102,8 +121,7 @@ function badgeInputs(
   strike: number | null,
   price: number | null
 ): BadgeInputs {
-  const profile = context.profileCache.get(ticker)
-  const industry = profile && profile !== 'loading' && profile !== 'error' ? profile.industry : null
+  const industry = industryOf(context, ticker)
   if (!trade || context.isClosedStatus?.(trade.status)) return { industry }
   const earnings = context.earningsMap?.get(ticker)?.date
   const expiration = typeof trade.expirationDate === 'string' ? trade.expirationDate : ''
@@ -125,17 +143,14 @@ export function triggerDataFetch(
   const identityEl = panelEl.querySelector('[data-role="identity"]') as HTMLElement | null
   const scoresEl = panelEl.querySelector('[data-role="scores"]') as HTMLElement | null
 
-  // The cache holds `{ value, timestamp }` wrappers of NormalizedQuote, so the
-  // live price is `.value.price` — going through getCachedQuote also drops
-  // quotes past the TTL instead of rendering a stale one.
-  const cachedPrice = Number(context.getCachedQuote?.(ticker)?.value?.price)
-  const livePrice = Number.isFinite(cachedPrice) ? cachedPrice : null
+  const positionEl = panelEl.querySelector('[data-role="position"]') as HTMLElement | null
+  let quote = knownPrice(context, ticker)
 
   function renderSignals(signals: SignalsData): void {
     if (!sigCard) return
     const earned = context.earningsCache.get(ticker)
     const earnings = (earned && earned !== 'loading' && earned !== 'error') ? earned : null
-    renderSignalsColumn(sigCard, signals, livePrice, earnings, { skipNews: threeCol, skipInsiders: threeCol })
+    renderSignalsColumn(sigCard, signals, earnings, { skipNews: threeCol, skipInsiders: threeCol })
     if (threeCol && newsCard) renderNewsColumn(newsCard, signals)
   }
 
@@ -146,26 +161,44 @@ export function triggerDataFetch(
     if (sigCard?.isConnected) renderSignals(signals)
   }
 
-  function paintBadges(metrics: StockMetrics): void {
-    if (scoresEl) renderScorePills(scoresEl, metrics, badgeInputs(context, ticker, trade, activeStrike, livePrice))
+  function paintMetrics(metrics: StockMetrics): void {
+    if (fundCard) renderFundamentalsColumn(fundCard, metrics, quote, activeStrike, industryOf(context, ticker))
+    if (scoresEl) renderScorePills(scoresEl, metrics, badgeInputs(context, ticker, trade, activeStrike, quote?.price ?? null))
   }
 
-  /** The industry decides how a company is rated, so the badges are drawn again once it is known. */
+  function repaintMetrics(): void {
+    const metrics = context.metricsCache.get(ticker)
+    if (metrics && metrics !== 'loading' && metrics !== 'error') paintMetrics(metrics)
+  }
+
+  // ── Position and price ────────────────────────────────────
+  const paintPosition = () => {
+    if (positionEl && trade) renderPosition(positionEl, context, ticker, trade, quote?.price ?? null)
+  }
+  paintPosition()
+  if (!quote) {
+    // Without a price the card still shows everything else, and the table reports the failure.
+    context.getCurrentPrice?.(ticker).then(({ price, fetchedAt }) => {
+      if (!panelEl.isConnected) return
+      quote = { price, at: fetchedAt ?? null }
+      paintPosition()
+      repaintMetrics()
+    }).catch(() => {})
+  }
+
+  /** The industry decides how a company is rated, so its figures are drawn again once it is known. */
   function paintProfile(profile: CompanyProfile): void {
     if (identityEl) renderProfileHeader(identityEl, ticker, profile)
-    const metrics = context.metricsCache.get(ticker)
-    if (metrics && metrics !== 'loading' && metrics !== 'error') paintBadges(metrics)
+    repaintMetrics()
   }
 
   // ── Fundamentals (metrics) ────────────────────────────────
   const cachedMetrics = context.metricsCache.get(ticker)
   if (cachedMetrics && cachedMetrics !== 'loading' && cachedMetrics !== 'error') {
-    if (fundCard) renderFundamentalsColumn(fundCard, cachedMetrics, livePrice, activeStrike)
-    paintBadges(cachedMetrics)
+    paintMetrics(cachedMetrics)
   } else if (cachedMetrics === 'loading') {
     context.metricsPromiseMap.get(ticker)?.then(data => {
-      if (fundCard?.isConnected && data) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
-      if (scoresEl?.isConnected && data) paintBadges(data)
+      if (panelEl.isConnected && data) paintMetrics(data)
     })
   } else {
     context.metricsCache.set(ticker, 'loading')
@@ -175,8 +208,7 @@ export function triggerDataFetch(
       context.metricsPromiseMap.delete(ticker)
       if (data) {
         context.metricsCache.set(ticker, data)
-        if (fundCard?.isConnected) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
-        if (scoresEl?.isConnected) paintBadges(data)
+        if (panelEl.isConnected) paintMetrics(data)
       } else {
         context.metricsCache.set(ticker, 'error')
         if (fundCard?.isConnected) {

@@ -25,6 +25,7 @@ describe('risk', () => {
         expect(risk(metrics({ ...calm, return5Day: 10.5, return13Week: -18.3, return52Week: -5.5 })).reason)
             .toBe('Up 10.5% in 5 days (limit 8%); down 18.3% in 13 weeks (limit 15%)')
         expect(risk(metrics({ beta: 1.7, vol3MonthStd: 38 })).reason).toBe('Beta 1.7 (limit 1.5)') // the red limit, not the yellow ones
+        expect(risk(metrics({ beta: 1.21 })).reason).toBe('Beta 1.21 (limit 1.2)')
         expect(risk(metrics(calm)).reason).toBe('Everything known is within the limits')
         expect(risk(metrics({})).reason).toBe('No beta or volatility from Finnhub')
     })
@@ -137,5 +138,24 @@ describe('would I own it', () => {
         ])
         expect(score.reason).toBe('17.5 of 25 points on average. Weakest: forward P/E')
         expect(score.detail).toBe('P/E 30× · P/FCF 12× · ROE 25% · Balance sheet OK')
+    })
+})
+
+describe('a P/E lowered by gains outside the business', () => {
+    const cheap = { peTTM: 15, epsTTM: 19, peAnnualSeries: yearly(20, 21, 22, 23, 24) }
+    const gains = { ...cheap, netMarginTTM: 50, operatingMarginTTM: 33.2 }
+    test('forward P/E decides instead', () => {
+        expect(valuation(metrics(cheap)).grade).toBe('cheap')
+        expect(valuation(metrics({ ...gains, forwardPE: 18 }))).toMatchObject({
+            grade: 'fair',
+            reason: 'Net margin 50% is far above operating margin 33.2%: gains outside the business make the P/E look low. Forward P/E 18× (cheap below 13, expensive above 25)'
+        })
+        expect(valuation(metrics(gains)).grade).toBe('none')
+    })
+    test('a small difference, an unknown margin, a bank and an expensive P/E change nothing', () => {
+        expect(valuation(metrics({ ...cheap, netMarginTTM: 39.8, operatingMarginTTM: 33.2 })).grade).toBe('cheap') // 1.2 x 33.2 = 39.84
+        expect(valuation(metrics({ ...cheap, netMarginTTM: 50, operatingMarginTTM: null })).grade).toBe('cheap')
+        expect(valuation(metrics(gains), { industry: 'Banking' }).grade).toBe('cheap')
+        expect(valuation(metrics({ ...gains, peTTM: 30, forwardPE: 18 })).grade).toBe('expensive')
     })
 })

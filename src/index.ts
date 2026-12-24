@@ -742,6 +742,8 @@ class GammaLedger {
     // Enhanced Max Risk calculation
     calculateMaxRisk(trade: Parameters<typeof pnlModule.calculateMaxRisk>[0]) { return pnlModule.calculateMaxRisk.call(this, trade); }
 
+    getOpenPosition(trade: Record<string, unknown>) { return riskModule.getOpenPosition.call(this, trade); }
+
     getPeakCapitalAtRisk(trade: Record<string, unknown>) { return riskModule.getPeakCapitalAtRisk.call(this, trade); }
 
     getCapitalAtRisk(trade: Parameters<typeof pnlModule.getCapitalAtRisk>[0]) { return pnlModule.getCapitalAtRisk.call(this, trade); }

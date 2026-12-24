@@ -318,32 +318,30 @@ export interface NewsItem {
   summary: string
 }
 
-export interface InsiderTransaction {
-  /** 'Buy' | 'Sell' */
-  transactionType: string
-  /**
-   * SEC transaction code: P=Open Market Purchase, S=Open Market Sale,
-   * A=Award/Grant, M=Exercise/Conversion, F=Tax Withholding (share surrender),
-   * D=Other Disposition, C=Conversion, W=Gift/Will, I=Discretionary
-   */
-  transactionCode: string | null
-  /** True when the transaction involves a derivative (option/warrant) rather than shares. */
-  isDerivative: boolean
+/** A purchase (P) or sale (S) of shares on the open market. */
+export interface InsiderTrade {
+  code: 'P' | 'S'
+  /** As filed: usually surname first. */
   name: string
-  /** Number of shares transacted. */
-  share: number | null
-  /** Dollar value of transaction */
+  shares: number | null
+  /** Shares times the average price; null when either is unknown. */
   value: number | null
-  filingDate: string
+  date: string
+}
+
+export interface InsiderActivity {
+  /** Every open-market trade of the last 90 days, newest first. */
+  openMarket: InsiderTrade[]
+  /** Awards, option exercises, tax withholding, gifts and other filings in the same time. */
+  others: number
 }
 
 export interface SignalsData {
   /** Most recent analyst recommendation period. null if unavailable. */
   recommendation: RecommendationTrend | null
-  /** Up to 5 articles sorted newest first. */
+  /** Up to 5 articles: those naming the company first, newest first within each group. */
   news: NewsItem[]
-  /** Up to 5 transactions sorted newest first. */
-  insiderTransactions: InsiderTransaction[]
+  insiders: InsiderActivity
 }
 
 export interface CompanyProfile {

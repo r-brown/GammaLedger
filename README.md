@@ -67,6 +67,7 @@ Your whole journal is one readable JSON file. Export trades to CSV, point the [M
 - **Roll detection.** Rolled positions are grouped, with cumulative credits and debits and a break-even across the whole chain.
 - **Wheel / PMCC tracker.** Each position moves through open, rolled, assigned and closed, with premium collected shown next to premium earned.
 - **Leg-level realized P&L.** Premium on open legs is shown as "pending" until expiration or close, and upcoming expirations show up on the trend chart as future bars.
+- **How each position stands.** Click a ticker to see the distance to your strikes, the break-even, the best and worst result at expiration and the next earnings date, with closed legs and fees counted in.
 - **Cost basis that follows reality.** Covered calls and wheels use your actual share cost, averaged across purchases.
 - **Data checks.** Orphan closing legs and closes dated after expiration are flagged so you can fix them.
 

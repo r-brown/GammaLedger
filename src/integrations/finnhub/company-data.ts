@@ -12,7 +12,8 @@ import type {
     SignalsData,
     RecommendationTrend,
     NewsItem,
-    InsiderTransaction
+    InsiderActivity,
+    InsiderTrade
 } from '@types-gl/integrations'
 import { fetchFinnhubJson, isRecord, QUOTE_SCOPE } from './requests'
 import { todayISO } from '@utils/dates'
@@ -21,6 +22,8 @@ interface CompanyDataContext {
     finnhub: FinnhubState
     earningsMap: Map<string, EarningsCalendarEntry>
     currentView: string
+    profileCache?: ReadonlyMap<string, CompanyProfile | 'loading' | 'error'>
+    profilePromiseMap?: ReadonlyMap<string, Promise<CompanyProfile | null>>
 }
 
 export async function fetchEarningsCalendar(
@@ -297,6 +300,7 @@ export async function fetchEarningsSurprise(
 
         return (data as Record<string, unknown>[])
             .filter(item => item && typeof item === 'object')
+            .sort((a, b) => text(b.period).localeCompare(text(a.period)))
             .slice(0, 4)
             .map(item => ({
                 period: typeof item.period === 'string' ? item.period : '',
@@ -310,6 +314,58 @@ export async function fetchEarningsSurprise(
         console.warn(`[Finnhub] failed to fetch earnings for ${ticker}:`, error);
         return null;
     }
+}
+
+const text = (value: unknown): string => typeof value === 'string' ? value : '';
+
+/** The name is loaded at the same time as the news, so an unfinished request is waited for. */
+async function companyNameOf(context: CompanyDataContext, ticker: string): Promise<string> {
+    const known = context.profileCache?.get(ticker);
+    if (known && typeof known === 'object') return known.name;
+    const profile = await context.profilePromiseMap?.get(ticker)?.catch(() => null);
+    return profile?.name ?? '';
+}
+
+const LEGAL_WORDS = /[\s,]+(the|inc|incorporated|corp|corporation|company|co|ltd|limited|plc|holdings?|group|platforms|class [a-c]|[a-c]|nv|sa|ag|se)\.?$/i;
+
+/** What headlines call a company: "Meta Platforms Inc" is "Meta". */
+function headlineNames(ticker: string, company: string): RegExp | null {
+    let name = company.trim().replace(/^the\s+/i, '');
+    while (LEGAL_WORDS.test(name)) name = name.replace(LEGAL_WORDS, '');
+    const names = [name, name === 'Alphabet' ? 'Google' : ''].filter(Boolean)
+        .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    // A ticker of one letter is also a word.
+    if (ticker.length > 1) names.push(ticker.replace('.', '\\.'));
+    return names.length ? new RegExp(`(^|[^\\p{L}\\p{N}])(${names.join('|')})(?![\\p{L}\\p{N}])`, 'u') : null;
+}
+
+/** Finnhub's news of a ticker is mostly about others: articles that name the company come first. */
+function parseNews(data: unknown, ticker: string, company: string): NewsItem[] {
+    if (!Array.isArray(data)) return [];
+    const names = headlineNames(ticker, company);
+    const rank = (item: NewsItem) => names?.test(item.headline) ? 0 : names?.test(item.summary) ? 1 : 2;
+    return data.filter(isRecord)
+        .map(item => ({
+            headline: text(item.headline), datetime: Number(item.datetime) || 0, url: text(item.url), source: text(item.source), summary: text(item.summary)
+        }))
+        .sort((a, b) => rank(a) - rank(b) || b.datetime - a.datetime)
+        .slice(0, 5);
+}
+
+/** Finnhub's `share` is what the person holds afterwards; `change` is what was traded. */
+function parseInsiders(data: unknown): InsiderActivity {
+    const since = todayISO(new Date(Date.now() - 90 * 86_400_000));
+    const dateOf = (item: Record<string, unknown>) => (text(item.transactionDate) || text(item.filingDate)).slice(0, 10);
+    const recent = (isRecord(data) && Array.isArray(data.data) ? data.data.filter(isRecord) : []).filter(item => dateOf(item) >= since);
+    const openMarket = recent.flatMap((item): InsiderTrade[] => {
+        const code = item.transactionCode;
+        if ((code !== 'P' && code !== 'S') || item.isDerivative === true) return [];
+        const change = toFiniteNumber(item.change);
+        const price = toFiniteNumber(item.transactionPrice);
+        const shares = change === null ? null : Math.abs(change);
+        return [{ code, name: text(item.name), shares, value: shares !== null && price !== null && price > 0 ? shares * price : null, date: dateOf(item) }];
+    }).sort((a, b) => b.date.localeCompare(a.date));
+    return { openMarket, others: recent.length - openMarket.length };
 }
 
 export async function fetchSignalsData(
@@ -365,47 +421,13 @@ export async function fetchSignalsData(
         };
     }
 
-    // News — up to 5 items sorted newest first
-    let news: NewsItem[] = [];
-    if (newsResult.status === 'fulfilled' && Array.isArray(newsResult.value)) {
-        news = (newsResult.value as Record<string, unknown>[])
-            .filter(item => item && typeof item === 'object')
-            .sort((a, b) => Number(b.datetime ?? 0) - Number(a.datetime ?? 0))
-            .slice(0, 5)
-            .map(item => ({
-                headline: typeof item.headline === 'string' ? item.headline : '',
-                datetime: Number(item.datetime) || 0,
-                url: typeof item.url === 'string' ? item.url : '',
-                source: typeof item.source === 'string' ? item.source : '',
-                summary: typeof item.summary === 'string' ? item.summary : '',
-            }));
-    }
-
-    // Insider transactions — up to 5 most recent
-    let insiderTransactions: InsiderTransaction[] = [];
-    if (insiderResult.status === 'fulfilled' && insiderResult.value && typeof insiderResult.value === 'object') {
-        const data = (insiderResult.value as Record<string, unknown>).data;
-        if (Array.isArray(data)) {
-            insiderTransactions = (data as Record<string, unknown>[])
-                .filter(item => item && typeof item === 'object')
-                .sort((a, b) => String(b.filingDate ?? '').localeCompare(String(a.filingDate ?? '')))
-                .slice(0, 5)
-                .map(item => ({
-                    transactionType: typeof item.transactionType === 'string' ? item.transactionType : '',
-                    transactionCode: typeof item.transactionCode === 'string' ? item.transactionCode : null,
-                    isDerivative: item.isDerivative === true,
-                    name: typeof item.name === 'string' ? item.name : '',
-                    share: toFiniteNumber(item.share),
-                    value: toFiniteNumber(item.value),
-                    filingDate: typeof item.filingDate === 'string' ? item.filingDate : '',
-                }));
-        }
-    }
+    const news = newsResult.status === 'fulfilled' ? parseNews(newsResult.value, sym, await companyNameOf(this, sym)) : [];
+    const insiders = parseInsiders(insiderResult.status === 'fulfilled' ? insiderResult.value : null);
 
     // Return null only if every endpoint failed
     const allFailed = [recResult, newsResult, insiderResult]
         .every(r => r.status === 'rejected');
     if (allFailed) return null;
 
-    return { recommendation, news, insiderTransactions };
+    return { recommendation, news, insiders };
 }

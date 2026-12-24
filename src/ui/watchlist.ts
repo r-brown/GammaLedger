@@ -5,7 +5,7 @@ import { createGrid, type GridApi } from './tables/ag-grid.js'
 import { type PositionDetailPanelContext } from './position-detail/context.js'
 import type { WatchlistEntry } from '../types/watchlist.js'
 import type { DriftView } from '../types/ai.js'
-import type { EarningsCalendarEntry } from '../types/integrations.js'
+import type { EarningsCalendarEntry, LiveQuote } from '../types/integrations.js'
 import { buildGridOptions, primeTargetAlertQuotes, refreshTargetAlertRows } from './watchlist-table'
 import { todayISO } from '@utils/dates'
 
@@ -32,7 +32,7 @@ export interface WatchlistContext extends PositionDetailPanelContext {
   markUnsavedChanges(): void
   showView(viewName: string): void
   openTradesFilteredByTicker(ticker: unknown): void
-  getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<Record<string, unknown>>
+  getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<LiveQuote>
   getQuoteChangePercent(quote: Record<string, unknown>): number | null
   fetchEarningsCalendar(tickers: string[], toDate: string): Promise<void>
   fetchDividendCalendar(from: string, to: string): Promise<import('../types/integrations.js').DividendCalendarEntry[]>
