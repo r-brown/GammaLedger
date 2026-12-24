@@ -20,14 +20,14 @@ const rejectsKind = async (promise, kind) => {
 }
 
 const Q = {
-    read: { type: 'choice', instructions: 'How does it look?', criteria: { bullish: 'good', neutral: 'mixed', bearish: 'bad' } },
+    read: { type: 'choice', instructions: 'How does it look?', criteria: { favorable: 'good', neutral: 'mixed', unfavorable: 'bad' } },
     urgency: { type: 'score', instructions: 'How urgent?', criteria: ['Fine', 'Watch', 'Act'] },
     drift: { type: 'noul', instructions: 'Thesis no longer fits', criteria: { true: 'contradicted', false: 'consistent' } }
 }
 const JEV_OK = {
     model: 'jev-1.14.0',
     answers: {
-        read: { type: 'choice', choice: 'bullish', confidence: 0.62, probabilities: { bullish: 0.7, neutral: 0.2, bearish: 0.1 } },
+        read: { type: 'choice', choice: 'favorable', confidence: 0.62, probabilities: { favorable: 0.7, neutral: 0.2, unfavorable: 0.1 } },
         urgency: { type: 'score', score: 1.2, confidence: 0.55, probabilities: { 0: 0.1, 1: 0.6, 2: 0.3 } },
         drift: { type: 'noul', noul: 0.81 }
     },
@@ -44,7 +44,7 @@ test('JEV via OpenRouter: Decisions endpoint, OpenRouter key and attribution hea
         assert.deepEqual(JSON.parse(calls[0].init.body), { model: 'typesafe/jev-1.14', state: { ticker: 'VEEV' }, questions: Q, provider: { data_collection: 'deny' } })
         assert.equal(result.engine, 'jev')
         assert.equal(result.calibrated, true)
-        assert.equal(result.answers.read.choice, 'bullish')
+        assert.equal(result.answers.read.choice, 'favorable')
         assert.equal(result.answers.read.confidence, 0.62)
         assert.equal(result.answers.drift.noul, 0.81)
         assert.equal(result.usage.costUsd, 0.00005)              // what OpenRouter charged
@@ -93,7 +93,7 @@ test('LLM adapter: schema per question type, uncalibrated answers', async () => 
     const { createLlmDecisionProvider, buildDecisionSchema } = await load('/src/integrations/decision/llm-adapter.ts')
     const schema = buildDecisionSchema(Q)
     assert.deepEqual(schema.required, ['read', 'urgency', 'drift'])
-    assert.deepEqual(schema.properties.read.properties.choice.enum, ['bullish', 'neutral', 'bearish'])
+    assert.deepEqual(schema.properties.read.properties.choice.enum, ['favorable', 'neutral', 'unfavorable'])
     assert.equal(schema.properties.urgency.properties.level.maximum, 2)
     assert.equal(schema.properties.drift.properties.answer.type, 'boolean')
     const requests = []
@@ -106,7 +106,7 @@ test('LLM adapter: schema per question type, uncalibrated answers', async () => 
     assert.equal(requests[0].responseSchema.name, 'typed_decisions')
     assert.equal(requests[0].temperature, 0)
     assert.equal(result.calibrated, false)
-    assert.deepEqual(result.answers.read, { type: 'choice', choice: 'neutral', confidence: null, probabilities: { bullish: 0, neutral: 1, bearish: 0 } })
+    assert.deepEqual(result.answers.read, { type: 'choice', choice: 'neutral', confidence: null, probabilities: { favorable: 0, neutral: 1, unfavorable: 0 } })
     assert.deepEqual(result.answers.urgency, { type: 'score', score: 2, confidence: null, probabilities: { 2: 1 } })
     assert.deepEqual(result.answers.drift, { type: 'noul', noul: 1 })
 })
@@ -168,16 +168,16 @@ test('confidenceBand follows TypeSafe thresholds', async () => {
 
 test('AI Read: state excludes position/watchlist; JEV below 0.5 confidence reads "mixed"', async () => {
     const { buildAIReadState, toAIReadView, AI_READ_QUESTIONS, aiReadCacheKey } = await load('/src/ai/ai-read.ts')
-    assert.deepEqual(Object.keys(AI_READ_QUESTIONS.read.criteria), ['bullish', 'neutral', 'bearish'])
+    assert.deepEqual(Object.keys(AI_READ_QUESTIONS.read.criteria), ['favorable', 'neutral', 'unfavorable'])
     const state = buildAIReadState({ ticker: 'VEEV', asOf: '2026-09-27', price: 214, priceSource: 'finnhub', momentum: { d5Pct: 1, w13Pct: 2, w52Pct: 3 }, scores: { risk: { grade: 'green', detail: 'x' } }, signals: { headlines: ['h'] }, position: { pos: 'p' }, watchlist: { thesis: 't' }, aiRead: null })
     assert.deepEqual(Object.keys(state).sort(), ['asOf', 'momentum', 'price', 'scores', 'signals', 'ticker'])
-    const jev = (confidence) => ({ engine: 'jev', calibrated: true, model: 'jev-1', usage: {}, answers: { read: { type: 'choice', choice: 'bullish', confidence, probabilities: { bullish: 0.45, neutral: 0.35, bearish: 0.2 } } } })
+    const jev = (confidence) => ({ engine: 'jev', calibrated: true, model: 'jev-1', usage: {}, answers: { read: { type: 'choice', choice: 'favorable', confidence, probabilities: { favorable: 0.45, neutral: 0.35, unfavorable: 0.2 } } } })
     assert.equal(toAIReadView(jev(0.3), '2026-09-27').display, 'mixed')
     assert.equal(toAIReadView(jev(0.3), '2026-09-27').band, 'low')
     const clear = toAIReadView(jev(0.93), '2026-09-27')
-    assert.deepEqual({ grade: clear.grade, display: clear.display, band: clear.band }, { grade: 'bullish', display: 'bullish', band: 'high' })
+    assert.deepEqual({ grade: clear.grade, display: clear.display, band: clear.band }, { grade: 'favorable', display: 'favorable', band: 'high' })
     const llm = toAIReadView({ ...jev(null), engine: 'llm', calibrated: false }, '2026-09-27')
-    assert.deepEqual({ display: llm.display, band: llm.band, confidence: llm.confidence }, { display: 'bullish', band: null, confidence: null })
+    assert.deepEqual({ display: llm.display, band: llm.band, confidence: llm.confidence }, { display: 'favorable', band: null, confidence: null })
     assert.equal(aiReadCacheKey('veev', '2026-09-27', 'jev'), 'VEEV|2026-09-27|jev')
 })
 

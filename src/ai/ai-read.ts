@@ -12,9 +12,9 @@ export const AI_READ_QUESTIONS: { read: Extract<DecisionQuestion, { type: 'choic
         type: 'choice',
         instructions: 'Given the pre-computed facts in state, how does this stock look for selling cash-secured puts or covered calls over the next 30–45 days?',
         criteria: {
-            bullish: 'The facts mostly support selling premium here',
+            favorable: 'The facts mostly support selling premium here',
             neutral: 'The facts are mixed or thin',
-            bearish: 'The facts mostly argue against selling premium here'
+            unfavorable: 'The facts mostly argue against selling premium here'
         }
     }
 }
@@ -31,7 +31,7 @@ export function aiReadCacheKey(ticker: string, asOf: string, engine: DecisionEng
 export function toAIReadView(result: DecisionResult<'read'>, asOf: string): AIReadView {
     const answer = result.answers.read
     if (answer.type !== 'choice') throw new Error('AI Read expects a choice answer')
-    const grade = answer.choice === 'bullish' || answer.choice === 'bearish' ? answer.choice : 'neutral'
+    const grade = answer.choice === 'favorable' || answer.choice === 'unfavorable' ? answer.choice : 'neutral'
     const confidence = result.calibrated ? answer.confidence : null
     return {
         grade,

@@ -20,7 +20,7 @@ interface AgentStats {
     avgLoserDays?: number
     avgWinnerDays?: number
     activePositions?: number
-    tickerPerformance?: Record<string, { pl?: number; trades?: number; wins?: number; losses?: number }>
+    tickerPerformance?: { items: Array<{ ticker: string; totalPL: number; tradeCount: number; wins: number; losses: number }> }
     [key: string]: unknown
 }
 
@@ -130,7 +130,7 @@ export class LocalInsightsAgent {
                 ? (stats.profitFactor as number).toFixed(2)
                 : '—';
         const totalROI = this.formatPercent(stats.totalROI, '—');
-        return `Closed trades: ${closed}, realised P&L ${this.formatCurrency(stats.totalPL)}, win rate ${winRate}, profit factor ${profitFactor}, total ROI ${totalROI}.`;
+        return `Closed trades: ${closed}, realised P&L ${this.formatCurrency(stats.totalPL)}, win rate ${winRate}, profit factor ${profitFactor}, annualized return on capital ${totalROI}.`;
     }
 
     buildRiskHeadline(): string {
@@ -139,11 +139,17 @@ export class LocalInsightsAgent {
             return 'No open positions right now, so live risk exposure is minimal.';
         }
 
+        const isUnlimited = (trade: Record<string, unknown>) => this.app.getCapitalAtRisk(trade) === Number.POSITIVE_INFINITY;
+        const limited = openTrades.filter(trade => !isUnlimited(trade));
+        const unlimitedCount = openTrades.length - limited.length;
+        const unlimitedNote = unlimitedCount
+            ? `${unlimitedCount} ${unlimitedCount === 1 ? 'position has' : 'positions have'} unlimited risk and ${unlimitedCount === 1 ? 'is' : 'are'} not in any total.`
+            : '';
         let totalRisk = 0;
         let largestRisk = 0;
         let largestTrade: Record<string, unknown> | null = null;
 
-        openTrades.forEach(trade => {
+        limited.forEach(trade => {
             const risk = Math.max(0, Number(this.app.getCapitalAtRisk(trade)) || 0);
             totalRisk += risk;
             if (risk > largestRisk) {
@@ -153,16 +159,16 @@ export class LocalInsightsAgent {
         });
 
         if (!totalRisk) {
-            return 'Open positions detected, but max risk looks minimal based on current data.';
+            return unlimitedNote || 'Open positions detected, but max risk looks minimal based on current data.';
         }
 
         if (largestTrade && totalRisk) {
             const share = ((largestRisk / totalRisk) * 100).toFixed(0);
             const ticker = ((largestTrade as Record<string, unknown>).ticker || 'Unknown').toString().toUpperCase();
-            return `Open risk across ${openTrades.length} ${openTrades.length === 1 ? 'position' : 'positions'} is ${this.formatCurrency(totalRisk)}. ${ticker} carries the largest share at ${share}% of exposure.`;
+            return `Open risk across ${limited.length} ${limited.length === 1 ? 'position' : 'positions'} is ${this.formatCurrency(totalRisk)}. ${ticker} carries the largest share at ${share}% of exposure. ${unlimitedNote}`.trim();
         }
 
-        return `Open risk across ${openTrades.length} ${openTrades.length === 1 ? 'position' : 'positions'} is ${this.formatCurrency(totalRisk)}.`;
+        return '';
     }
 
     buildStrategyHeadline(): string {
@@ -177,7 +183,7 @@ export class LocalInsightsAgent {
         }
 
         const winRate = best.trades > 0 ? ((best.wins / best.trades) * 100).toFixed(0) : '0';
-        return `${best.name} leads with ${this.formatCurrency(best.pl)} across ${best.trades} trades (win rate ${winRate}%).`;
+        return `${best.name} leads with ${this.formatCurrency(best.pl)} across ${best.trades} ${best.trades === 1 ? 'trade' : 'trades'} (win rate ${winRate}%).`;
     }
 
     buildCoachingHighlight(): string {
@@ -207,19 +213,8 @@ export class LocalInsightsAgent {
     }
 
     getStrategyBreakdown(): StrategyEntry[] {
-        const tickerPerformance = this.context.stats?.tickerPerformance;
-        if (!tickerPerformance || typeof tickerPerformance !== 'object') {
-            return [];
-        }
-
-        return Object.entries(tickerPerformance)
-            .map(([ticker, data]) => ({
-                name: ticker,
-                pl: data.pl || 0,
-                trades: data.trades || 0,
-                wins: data.wins || 0,
-                losses: data.losses || 0
-            }))
+        return (this.context.stats?.tickerPerformance?.items ?? [])
+            .map(item => ({ name: item.ticker, pl: item.totalPL, trades: item.tradeCount, wins: item.wins, losses: item.losses }))
             .sort((a, b) => b.pl - a.pl);
     }
 

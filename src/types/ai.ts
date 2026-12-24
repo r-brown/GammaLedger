@@ -56,9 +56,10 @@ export interface DecisionTrust {
 }
 
 export interface AIReadView extends DecisionTrust {
-  grade: 'bullish' | 'neutral' | 'bearish'
+  /** How the setup looks for selling premium, not the direction of the stock. */
+  grade: 'favorable' | 'neutral' | 'unfavorable'
   /** 'mixed' when JEV's confidence is below 0.5, whatever the top choice. */
-  display: 'bullish' | 'neutral' | 'bearish' | 'mixed'
+  display: 'favorable' | 'neutral' | 'unfavorable' | 'mixed'
   probabilities: Record<string, number>
   asOf: string
 }

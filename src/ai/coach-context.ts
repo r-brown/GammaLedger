@@ -19,6 +19,8 @@ export type CoachContext = Record<string, unknown>
 
 export interface CoachInventory {
     trade: AnyRecord
+    positionType?: 'wheel' | 'pmcc'
+    /** Shares held, or 100 per long call of a PMCC. */
     shares?: number
     effectiveCostBasis?: number
     premiumCollected?: number
@@ -270,7 +272,7 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
     })
 
     // ── held stock (assigned wheel / PMCC inventory)
-    const stock = heldInventory.map(({ trade, shares, effectiveCostBasis, premiumCollected, coveredCallCount, activeShortCallDetails }) => {
+    const stock = heldInventory.map(({ trade, positionType, shares, effectiveCostBasis, premiumCollected, coveredCallCount, activeShortCallDetails }) => {
         // Live quote first; the stored snapshot is only the fallback (G1).
         const snapshot = Number(trade.marketPriceSnapshot)
         const price = priceOf(String(trade.ticker), trade) ?? (isNum(snapshot) && snapshot > 0 ? snapshot : null)
@@ -279,6 +281,7 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
         const nearestCall = (activeShortCallDetails ?? []).map(d => Number(d.strike)).filter(isNum).sort((a, b) => a - b)[0]
         return clean({
             ticker: trade.ticker,
+            kind: positionType === 'pmcc' ? 'pmcc long calls' : 'shares',
             shares,
             basisPerShare: isNum(shares) && shares > 0 && isNum(effectiveCostBasis) ? r2((effectiveCostBasis as number) / shares) : null,
             price: price === null ? null : r2(price),
@@ -339,18 +342,21 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
         feesPctOfGross: r1(stats.feeShareOfGross)
     })
 
+    const coverage = stats.unrealizedQuoteCoverage
     return clean({
         asOf,
         account: hasAccount ? { size: accountSize } : null,
         book: clean({
             realizedPL: r2(stats.realizedPL),
-            heldSharesUnrealizedPL: r2(stats.unrealizedPL),
+            unrealizedPL: r2(stats.unrealizedPL),
+            unrealizedUnpricedPositions: coverage && coverage.total > coverage.marked ? coverage.total - coverage.marked : null,
             pendingPremium: r2(stats.pendingPremium),
             pl: clean({ mtd: r2(pl.mtd), ytd: r2(pl.ytd), d30: r2(pl.d30), d90: r2(pl.d90), y1: r2(pl.y1) }),
             closedTrades: closedTrades.length,
             openPositions: openTrades.length,
             heldStockPositions: heldInventory.length,
             collateralAtRisk: collateral > 0 ? r2(collateral) : null,
+            unlimitedRiskPositions: stats.unlimitedRiskPositions || null,
             collateralPctOfAccount: collateral > 0 ? pctOfAccount(collateral) : null
         }),
         edge,
@@ -414,9 +420,10 @@ export function gatherCoachContext(this: CoachHost): string {
             closedTrades,
             openTrades: stats.openTradesList ?? [],
             heldInventory: (stats.assignmentStats?.assignments ?? [])
-                .filter(({ trade }) => !this.isClosedStatus(trade?.status))
+                // `shares` of the trade is empty when nothing is held, such as a wheel that has only sold a put.
+                .filter(({ trade }) => !this.isClosedStatus(trade?.status) && Number(trade?.shares) > 0)
                 .map(a => ({
-                    trade: a.trade, shares: a.shares, effectiveCostBasis: a.effectiveCostBasis,
+                    trade: a.trade, positionType: a.positionType, shares: a.shares, effectiveCostBasis: a.effectiveCostBasis,
                     premiumCollected: a.premiumCollected, coveredCallCount: a.coveredCallCount,
                     activeShortCallDetails: a.activeShortCallDetails
                 })),
