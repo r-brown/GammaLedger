@@ -163,6 +163,9 @@ function missingResearch(input: WatchlistScanInput): string[] {
     return missing
 }
 
+/** The figures and what decided the grade; just the reason when a score is not rated. */
+const scoreNote = ({ grade, detail, reason }: { grade: string; detail: string; reason: string }) => grade === 'none' ? reason : `${detail}. ${reason}`
+
 function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
     const { ctx } = input
     const flags: string[] = []
@@ -193,10 +196,10 @@ function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
             valuation: ctx.scores.valuation.grade
         }
         entry.scoreNotes = {
-            risk: ctx.scores.risk.detail,
-            own: ctx.scores.own.detail,
-            balanceSheet: ctx.scores.balanceSheet.detail,
-            valuation: ctx.scores.valuation.detail
+            risk: scoreNote(ctx.scores.risk),
+            own: scoreNote(ctx.scores.own),
+            balanceSheet: scoreNote(ctx.scores.balanceSheet),
+            valuation: scoreNote(ctx.scores.valuation)
         }
     }
     if (ctx.risk) {

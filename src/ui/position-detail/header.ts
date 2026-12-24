@@ -6,10 +6,15 @@ import {
     computeAssignmentConvictionScore,
     computeBalanceSheetScore,
     computeValuationScore,
+    type ConvictionGrade,
     type HealthGrade,
+    type RiskTrafficLight,
+    type Score,
+    type ScoreContext,
+    type ScoreFact,
     type ValuationGrade
 } from '../../calculations/stock-scores.js'
-import { attachScorePillTooltip, el, fmtPct, txt } from './dom'
+import { attachScorePillTooltip, el, fmtPct, hideScoreTooltip, txt } from './dom'
 
 export function renderProfileHeader(identityEl: HTMLElement, ticker: string, profile: CompanyProfile): void {
   identityEl.textContent = ''
@@ -64,118 +69,124 @@ function buildMomentumDots(metrics: StockMetrics): HTMLElement {
   return wrap
 }
 
-export function renderScorePills(scoresEl: HTMLElement, metrics: StockMetrics): void {
+/** What the badges use besides the company's figures. */
+export interface BadgeInputs extends ScoreContext {
+  price?: number | null
+  /** Strike of the open position. */
+  strike?: number | null
+}
+
+type Tone = 'bull' | 'neut' | 'bear'
+interface Badge {
+  text: string
+  tone: Tone
+  title: string
+  question: string
+  score: Score<string>
+  limits: ScoreFact[]
+  extraClass?: string
+}
+
+const NOTE = 'Rules of thumb on Finnhub data, not a prediction or advice.'
+
+function riskBadge(metrics: StockMetrics, inputs: BadgeInputs): Badge {
+  const score = computePreTradeRiskScore(metrics, inputs)
+  const looks: Record<RiskTrafficLight, [string, Tone]> = {
+    green: ['🟢 Risk', 'bull'], yellow: ['🟡 Risk', 'neut'], red: ['🔴 Risk', 'bear'], none: ['⚪ Risk: no data', 'neut']
+  }
+  const [text, tone] = looks[score.grade]
+  return {
+    text, tone, score, extraClass: 'pdp-score-pill--risk',
+    title: 'Pre-trade Risk Score',
+    question: 'How rough could the ride be if you sell premium now?',
+    limits: [
+      { label: '🔴 Red', value: 'Beta > 1.5, or volatility > 50%, or 13 weeks < −30%, or 5 days < −5% with 52 weeks < −15%' },
+      { label: '🟡 Yellow', value: 'Beta > 1.2, or volatility > 30%, or 13 weeks < −15%, or 5 days < −3% or > +8%, or earnings before expiration' },
+      { label: '🟢 Green', value: 'None of these' }
+    ]
+  }
+}
+
+function ownBadge(metrics: StockMetrics, inputs: BadgeInputs): Badge {
+  const score = computeAssignmentConvictionScore(metrics, inputs)
+  const looks: Record<ConvictionGrade, [string, Tone]> = {
+    safe: ['✅ Own?', 'bull'], caution: ['⚠️ Own?', 'neut'], avoid: ['❌ Own?', 'bear'], none: ['⚪ Own?: no data', 'neut']
+  }
+  const [text, tone] = looks[score.grade]
+  return {
+    text, tone, title: 'Assignment Conviction Score (Wheel)',
+    question: 'If you were assigned, is this a company you would be glad to own?',
+    score: { ...score, facts: [...score.facts, ...strikeFact(inputs)] },
+    limits: [
+      { label: '✅ Safe', value: '18 points or more on average' },
+      { label: '⚠️ Caution', value: '10 to 18 points' },
+      { label: '❌ Avoid', value: 'Less than 10 points' },
+      { label: 'Points', value: 'P/E and P/FCF: below 15 = 25, below 25 = 15, else 5. ROE: above 20% = 25, above 10% = 18, above 0 = 10. Losses and cash burn = 0.' }
+    ]
+  }
+}
+
+/** Shown for information: the distance to the strike does not change the grade. */
+function strikeFact({ price, strike }: BadgeInputs): ScoreFact[] {
+  if (!price || !strike) return []
+  const distance = (strike - price) / price * 100
+  const place = Math.abs(distance) < 0.05 ? 'at the price' : `${fmtPct(Math.abs(distance))} ${distance < 0 ? 'below' : 'above'} the price`
+  return [{ label: 'Your strike', value: `$${strike.toFixed(2)}, ${place}` }]
+}
+
+function balanceSheetBadge(metrics: StockMetrics, inputs: BadgeInputs): Badge {
+  const score = computeBalanceSheetScore(metrics, inputs)
+  const looks: Record<HealthGrade, [string, Tone]> = {
+    healthy: ['✅ Balance Sheet', 'bull'], ok: ['⚠️ Balance Sheet', 'neut'], weak: ['❌ Balance Sheet', 'bear'], none: ['⚪ Balance Sheet: not rated', 'neut']
+  }
+  const [text, tone] = looks[score.grade]
+  return {
+    text, tone, score, title: 'Balance Sheet Health',
+    question: 'Can the company pay its bills and its debts?',
+    limits: [
+      { label: '✅ Healthy', value: 'Current ratio ≥ 1.5, debt/equity < 0.5, interest coverage above 5× or unknown, no loss' },
+      { label: '⚠️ OK', value: 'Anything between, or a weak ratio while profit covers the interest more than 5×' },
+      { label: '❌ Weak', value: 'Current ratio < 1, debt/equity > 2 or negative equity, or interest coverage < 1.5× with real debt' }
+    ]
+  }
+}
+
+function valuationBadge(metrics: StockMetrics): Badge {
+  const score = computeValuationScore(metrics)
+  const looks: Record<ValuationGrade, [string, Tone]> = {
+    cheap: ['💚 Cheap', 'bull'], fair: ['🟡 Fair Value', 'neut'], expensive: ['🔴 Expensive', 'bear'],
+    none: [metrics.epsTTM !== null && metrics.epsTTM < 0 ? '⚪ No Earnings' : '⚪ Valuation: no data', 'neut']
+  }
+  const [text, tone] = looks[score.grade]
+  return {
+    text, tone, score, title: 'Valuation Score',
+    question: 'Is the price low or high for what the company earns, compared with its own last 5 years? A low P/E can also mean that the market expects earnings to fall.',
+    limits: [
+      { label: '💚 Cheap', value: 'P/E higher than in at most a quarter of the last 5 years' },
+      { label: '🟡 Fair Value', value: 'In between' },
+      { label: '🔴 Expensive', value: 'P/E higher than in at least three quarters of them' },
+      { label: 'Fewer than 4 years', value: 'Forward P/E: below 13 cheap, above 25 expensive' }
+    ]
+  }
+}
+
+function buildBadge({ text, tone, title, question, score, limits, extraClass }: Badge): HTMLElement {
+  const pill = el('span', `pdp-score-pill pdp-score-pill--${tone}${extraClass ? ` ${extraClass}` : ''}`)
+  pill.appendChild(txt(text))
+  const grade = score.grade === 'none' ? 'not rated' : score.grade
+  attachScorePillTooltip(pill, title, question, score.facts, limits, { reason: score.reason, note: NOTE })
+  pill.setAttribute('aria-label', `${title}: ${grade}. ${score.reason}`)
+  return pill
+}
+
+export function renderScorePills(scoresEl: HTMLElement, metrics: StockMetrics, inputs: BadgeInputs = {}): void {
   const aiSlot = scoresEl.querySelector<HTMLElement>(':scope > [data-role="ai-read"]')
+  hideScoreTooltip()
   scoresEl.textContent = ''
-
-  // 1. Momentum Traffic Light — individual colored period dots
   scoresEl.appendChild(buildMomentumDots(metrics))
-
   // AI verdict first among the pills, right before Risk (the same element, so a pending read survives)
   if (aiSlot) scoresEl.appendChild(aiSlot)
-
-  // 2. Pre-trade Risk Score
-  const risk = computePreTradeRiskScore(metrics)
-  const riskEmoji = risk.grade === 'green' ? '🟢' : risk.grade === 'yellow' ? '🟡' : '🔴'
-  const riskCls = risk.grade === 'green' ? 'pdp-score-pill pdp-score-pill--bull pdp-score-pill--risk'
-    : risk.grade === 'yellow' ? 'pdp-score-pill pdp-score-pill--neut pdp-score-pill--risk'
-    : 'pdp-score-pill pdp-score-pill--bear pdp-score-pill--risk'
-  const riskPill = el('span', riskCls)
-  riskPill.appendChild(txt(`${riskEmoji} Risk`))
-  scoresEl.appendChild(riskPill)
-  attachScorePillTooltip(
-    riskPill,
-    'Pre-trade Risk Score',
-    'Traffic light combining market sensitivity, realized volatility and short-term momentum. Helps identify when selling new premium is too dangerous.',
-    [
-      { label: 'Beta', value: 'Market sensitivity vs S&P 500. Values > 1.5 flag elevated systemic risk.' },
-      { label: 'HV30 (3-Month Realized Vol)', value: 'Annualized historical volatility from 3MonthADReturnStd. Values > 50% = extreme.' },
-      { label: '5D Return', value: 'Recent short-term price momentum. Drop < −3% is a yellow flag.' },
-      { label: '52W Return', value: 'Long-term trend direction. Confirms short-term drop is a downtrend.' },
-    ],
-    [
-      { label: '🔴 Red', value: 'Beta > 1.5, or HV30 > 50%, or 5D < −5% AND 52W < −15%' },
-      { label: '🟡 Yellow', value: 'Beta > 1.2, or HV30 > 30%, or 5D < −3%' },
-      { label: '🟢 Green', value: 'All inputs within safe thresholds' },
-    ]
-  )
-
-  // 3. Assignment Conviction Score ("Own?" — Wheel traders)
-  const conviction = computeAssignmentConvictionScore(metrics)
-  const convEmoji = conviction.grade === 'safe' ? '✅' : conviction.grade === 'caution' ? '⚠️' : '❌'
-  const convCls = conviction.grade === 'safe' ? 'pdp-score-pill pdp-score-pill--bull'
-    : conviction.grade === 'caution' ? 'pdp-score-pill pdp-score-pill--neut'
-    : 'pdp-score-pill pdp-score-pill--bear'
-  const convPill = el('span', convCls)
-  convPill.appendChild(txt(`${convEmoji} Own?`))
-  scoresEl.appendChild(convPill)
-  attachScorePillTooltip(
-    convPill,
-    'Assignment Conviction Score (Wheel)',
-    'Answers: "Would I be comfortable owning this stock at this strike?" Designed for Wheel strategy traders evaluating cash-secured puts and potential assignment.',
-    [
-      { label: 'Forward P/E', value: 'Forward Price-to-Earnings ratio. < 15 = attractive, > 25 = stretched.' },
-      { label: 'P/FCF (TTM)', value: 'Price-to-Free-Cash-Flow. < 15 = strong cash generation, > 25 = expensive.' },
-      { label: 'Current Ratio', value: 'Current assets / current liabilities. ≥ 2.0 = strong liquidity.' },
-      { label: 'Debt / Equity', value: 'Total debt / total equity (annual). < 0.5 = conservative leverage.' },
-      { label: 'ROE (TTM)', value: 'Return on Equity, trailing 12 months. > 20% = excellent capital efficiency.' },
-    ],
-    [
-      { label: '✅ Safe', value: 'Normalized score ≥ 18 — strong fundamentals for assignment' },
-      { label: '⚠️ Caution', value: 'Normalized score 11–17 — mixed signals, review carefully' },
-      { label: '❌ Avoid', value: 'Normalized score < 11 — significant fundamental risk' },
-    ]
-  )
-
-  // 4. Balance Sheet health
-  const health = computeBalanceSheetScore(metrics)
-  const healthConfig: Record<HealthGrade, { label: string; cls: string }> = {
-    healthy: { label: '✅ Balance Sheet', cls: 'pdp-score-pill pdp-score-pill--bull' },
-    ok: { label: '⚠️ Balance Sheet', cls: 'pdp-score-pill pdp-score-pill--neut' },
-    weak: { label: '❌ Balance Sheet', cls: 'pdp-score-pill pdp-score-pill--bear' },
+  for (const badge of [riskBadge(metrics, inputs), ownBadge(metrics, inputs), balanceSheetBadge(metrics, inputs), valuationBadge(metrics)]) {
+    scoresEl.appendChild(buildBadge(badge))
   }
-  const healthPill = el('span', healthConfig[health.grade].cls)
-  healthPill.appendChild(txt(healthConfig[health.grade].label))
-  scoresEl.appendChild(healthPill)
-  attachScorePillTooltip(
-    healthPill,
-    'Balance Sheet Health',
-    'Assesses the financial strength and solvency of the company. Weak balance sheets increase assignment risk in Wheel strategies.',
-    [
-      { label: 'Current Ratio', value: 'Current assets ÷ current liabilities. ≥ 1.5 = healthy, < 1.0 = weak.' },
-      { label: 'Debt / Equity Ratio', value: 'Total debt ÷ total equity (annual). < 0.5 = healthy, > 2.0 = leveraged.' },
-      { label: 'Interest Coverage', value: 'EBIT ÷ interest expense. > 5× = strong, near 1× = at risk.' },
-    ],
-    [
-      { label: '✅ Healthy', value: 'Current Ratio ≥ 1.5 AND D/E < 0.5 AND Interest Coverage > 5×' },
-      { label: '⚠️ OK', value: 'No critical weakness detected but not all metrics are strong' },
-      { label: '❌ Weak', value: 'Current Ratio < 1.0 OR Debt/Equity > 2.0' },
-    ]
-  )
-
-  // 5. Valuation
-  const valuation = computeValuationScore(metrics)
-  const valConfig: Record<ValuationGrade, { label: string; cls: string }> = {
-    cheap: { label: '💚 Cheap', cls: 'pdp-score-pill pdp-score-pill--bull' },
-    fair: { label: '🟡 Fair Value', cls: 'pdp-score-pill pdp-score-pill--neut' },
-    expensive: { label: '🔴 Expensive', cls: 'pdp-score-pill pdp-score-pill--bear' },
-  }
-  const valPill = el('span', valConfig[valuation.grade].cls)
-  valPill.appendChild(txt(valConfig[valuation.grade].label))
-  scoresEl.appendChild(valPill)
-  attachScorePillTooltip(
-    valPill,
-    'Valuation Score',
-    'Uses the historical P/E percentile rank (5-year range) when available, otherwise falls back to Forward P/E. Lower percentile = historically cheap.',
-    [
-      { label: 'P/E TTM', value: 'Trailing 12-month Price-to-Earnings ratio.' },
-      { label: 'Forward P/E', value: 'Next 12-month consensus P/E estimate.' },
-      { label: 'Historical Percentile', value: 'Where current P/E sits in the 5-year annual P/E range (preferred method).' },
-    ],
-    [
-      { label: '💚 Cheap', value: 'P/E ≤ 25th percentile of 5-year range, or Fwd P/E < 13×' },
-      { label: '🟡 Fair Value', value: 'P/E between 25th and 75th percentile, or Fwd P/E 13–25×' },
-      { label: '🔴 Expensive', value: 'P/E ≥ 75th percentile of 5-year range, or Fwd P/E > 25×' },
-    ]
-  )
 }

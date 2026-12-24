@@ -154,7 +154,8 @@ export async function fetchStockMetrics(
                     const i = item as Record<string, unknown>;
                     return { period: String(i.period ?? ''), v: toFiniteNumber(i.v) };
                 })
-                .filter((item): item is { period: string; v: number } => item.v !== null);
+                .filter((item): item is { period: string; v: number } => item.v !== null)
+                .sort((a, b) => a.period.localeCompare(b.period)); // Finnhub sends the newest year first
         }
 
         const cachedEntry = this.finnhub?.cache?.get(ticker.toUpperCase());
@@ -177,6 +178,7 @@ export async function fetchStockMetrics(
             vol3MonthAvg: toFiniteNumber(m['3MonthAverageTradingVolume']),
             priceRelToSP500_13W: toFiniteNumber(m['priceRelativeToS&P50013WeekPriceReturn']) ?? toFiniteNumber(m['priceRelativeToS&P50013Week']),
             peTTM: toFiniteNumber(m['peBasicExclExtraTTM']) ?? toFiniteNumber(m['peNormalizedAnnual']),
+            epsTTM: toFiniteNumber(m['epsTTM']) ?? toFiniteNumber(m['epsBasicExclExtraItemsTTM']),
             forwardPE: toFiniteNumber(m['forwardPE']),
             forwardPEG: toFiniteNumber(m['forwardPEG']),
             pfcfTTM: toFiniteNumber(m['pfcfShareTTM']),
@@ -189,14 +191,14 @@ export async function fetchStockMetrics(
             roeTTM: toFiniteNumber(m['roeTTM']),
             revenueGrowthYoY: toFiniteNumber(m['revenueGrowthTTMYoy']),
             epsGrowthYoY: toFiniteNumber(m['epsGrowthTTMYoy']),
-            currentRatio: toFiniteNumber(m['currentRatioAnnual']),
+            currentRatio: toFiniteNumber(m['currentRatioQuarterly']) ?? toFiniteNumber(m['currentRatioAnnual']),
             netDebtToEquity: toFiniteNumber(m['netDebtToTotalEquityAnnual']),
-            debtToEquity: toFiniteNumber(m['totalDebt/totalEquityAnnual']),
-            interestCoverage: toFiniteNumber(m['netInterestCoverageAnnual']),
+            debtToEquity: toFiniteNumber(m['totalDebt/totalEquityQuarterly']) ?? toFiniteNumber(m['totalDebt/totalEquityAnnual']),
+            interestCoverage: toFiniteNumber(m['netInterestCoverageTTM']) ?? toFiniteNumber(m['netInterestCoverageAnnual']),
             epsAnnual: parseSeriesArray(annual['eps']),
             peAnnualSeries: parseSeriesArray(annual['pe']),
             grossMarginSeries: parseSeriesArray(annual['grossMargin']),
-            fcfPerShareSeries: parseSeriesArray(annual['fcfPerShareTTM']),
+            fcfMarginSeries: parseSeriesArray(annual['fcfMargin']),
         };
     } catch (error) {
         console.warn(`[Finnhub] failed to fetch stock metrics for ${ticker}:`, error);

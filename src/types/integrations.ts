@@ -238,6 +238,7 @@ export interface StockMetrics {
   currentPrice: number | null
   beta: number | null
   marketCap: number | null
+  /** Volatility of daily returns over 3 months, annualized, in percent. */
   vol3MonthStd: number | null
   return5Day: number | null
   /** 13-week price return, in percent. */
@@ -256,6 +257,8 @@ export interface StockMetrics {
 
   // ── Valuation ─────────────────────────────────────────────
   peTTM: number | null
+  /** Earnings per share, last 12 months; negative = loss. */
+  epsTTM: number | null
   forwardPE: number | null
   /** Forward PEG ratio (forward PE / expected EPS growth). Near 1.0 = fair value. */
   forwardPEG: number | null
@@ -277,11 +280,12 @@ export interface StockMetrics {
   epsGrowthYoY: number | null
 
   // ── Balance sheet ─────────────────────────────────────────
+  /** Latest quarter, else the last annual report; so is debtToEquity. */
   currentRatio: number | null
   netDebtToEquity: number | null
-  /** Total debt / total equity (annual). */
+  /** Total debt / total equity; negative = negative equity. */
   debtToEquity: number | null
-  /** Net interest coverage ratio (annual). */
+  /** Net interest coverage, last 12 months. Unreliable when negative. */
   interestCoverage: number | null
 
   // ── Sparkline series (sorted oldest → newest) ─────────────
@@ -290,8 +294,8 @@ export interface StockMetrics {
   peAnnualSeries: { period: string; v: number }[]
   /** Annual gross margin series for sparkline. */
   grossMarginSeries: { period: string; v: number }[]
-  /** Annual FCF-per-share series for sparkline. */
-  fcfPerShareSeries: { period: string; v: number }[]
+  /** Annual free cash flow / revenue, as a fraction. */
+  fcfMarginSeries: { period: string; v: number }[]
 }
 
 export interface RecommendationTrend {

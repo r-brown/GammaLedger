@@ -1,14 +1,15 @@
 // The detail panel below a table row: its frame, loading its data, and filling its columns.
 
-import type { SignalsData } from '../../types/integrations.js'
+import type { CompanyProfile, SignalsData, StockMetrics } from '../../types/integrations.js'
 import { renderTradeBreakdownColumn, type BreakdownTrade } from '../tables/trade-breakdown-column.js'
 import type { PositionDetailPanelContext } from './context'
-import { el, txt } from './dom'
+import { el, hideScoreTooltip, txt } from './dom'
 import { renderAIRead, renderAskCoachButton } from './ai-read'
 import { renderFundamentalsColumn } from './fundamentals'
 import { renderSignalsColumn } from './signals'
 import { renderNewsColumn } from './news'
-import { renderProfileHeader, renderScorePills } from './header'
+import { renderProfileHeader, renderScorePills, type BadgeInputs } from './header'
+import { todayISO } from '@utils/dates'
 
 export function buildRowsWithDetail(
   trades: Record<string, unknown>[],
@@ -93,12 +94,30 @@ export function buildPanelSkeleton(ticker: string, opts: PanelSkeletonOptions = 
   return panel
 }
 
+/** What the badges need besides the metrics. The strike and the expiration count only while the position is open. */
+function badgeInputs(
+  context: PositionDetailPanelContext,
+  ticker: string,
+  trade: Record<string, unknown> | null,
+  strike: number | null,
+  price: number | null
+): BadgeInputs {
+  const profile = context.profileCache.get(ticker)
+  const industry = profile && profile !== 'loading' && profile !== 'error' ? profile.industry : null
+  if (!trade || context.isClosedStatus?.(trade.status)) return { industry }
+  const earnings = context.earningsMap?.get(ticker)?.date
+  const expiration = typeof trade.expirationDate === 'string' ? trade.expirationDate : ''
+  const inLife = earnings && earnings >= todayISO(context.currentDate ?? new Date()) && earnings <= expiration
+  return { industry, strike, price, earningsBeforeExpiration: inLife ? earnings : null }
+}
+
 export function triggerDataFetch(
   context: PositionDetailPanelContext,
   ticker: string,
   panelEl: HTMLElement,
   activeStrike: number | null,
-  threeCol = false
+  threeCol = false,
+  trade: Record<string, unknown> | null = null
 ): void {
   const fundCard = panelEl.querySelector('[data-role="fundamentals"]') as HTMLElement | null
   const sigCard = panelEl.querySelector('[data-role="signals"]') as HTMLElement | null
@@ -127,15 +146,26 @@ export function triggerDataFetch(
     if (sigCard?.isConnected) renderSignals(signals)
   }
 
+  function paintBadges(metrics: StockMetrics): void {
+    if (scoresEl) renderScorePills(scoresEl, metrics, badgeInputs(context, ticker, trade, activeStrike, livePrice))
+  }
+
+  /** The industry decides how a company is rated, so the badges are drawn again once it is known. */
+  function paintProfile(profile: CompanyProfile): void {
+    if (identityEl) renderProfileHeader(identityEl, ticker, profile)
+    const metrics = context.metricsCache.get(ticker)
+    if (metrics && metrics !== 'loading' && metrics !== 'error') paintBadges(metrics)
+  }
+
   // ── Fundamentals (metrics) ────────────────────────────────
   const cachedMetrics = context.metricsCache.get(ticker)
   if (cachedMetrics && cachedMetrics !== 'loading' && cachedMetrics !== 'error') {
     if (fundCard) renderFundamentalsColumn(fundCard, cachedMetrics, livePrice, activeStrike)
-    if (scoresEl) renderScorePills(scoresEl, cachedMetrics)
+    paintBadges(cachedMetrics)
   } else if (cachedMetrics === 'loading') {
     context.metricsPromiseMap.get(ticker)?.then(data => {
       if (fundCard?.isConnected && data) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
-      if (scoresEl?.isConnected && data) renderScorePills(scoresEl, data)
+      if (scoresEl?.isConnected && data) paintBadges(data)
     })
   } else {
     context.metricsCache.set(ticker, 'loading')
@@ -146,7 +176,7 @@ export function triggerDataFetch(
       if (data) {
         context.metricsCache.set(ticker, data)
         if (fundCard?.isConnected) renderFundamentalsColumn(fundCard, data, livePrice, activeStrike)
-        if (scoresEl?.isConnected) renderScorePills(scoresEl, data)
+        if (scoresEl?.isConnected) paintBadges(data)
       } else {
         context.metricsCache.set(ticker, 'error')
         if (fundCard?.isConnected) {
@@ -191,10 +221,10 @@ export function triggerDataFetch(
   // ── Company profile ───────────────────────────────────────
   const cachedProfile = context.profileCache.get(ticker)
   if (cachedProfile && cachedProfile !== 'loading' && cachedProfile !== 'error') {
-    if (identityEl) renderProfileHeader(identityEl, ticker, cachedProfile)
+    paintProfile(cachedProfile)
   } else if (cachedProfile === 'loading') {
     context.profilePromiseMap.get(ticker)?.then(data => {
-      if (identityEl?.isConnected && data) renderProfileHeader(identityEl, ticker, data)
+      if (identityEl?.isConnected && data) paintProfile(data)
     })
   } else {
     context.profileCache.set(ticker, 'loading')
@@ -204,7 +234,7 @@ export function triggerDataFetch(
       context.profilePromiseMap.delete(ticker)
       if (data) {
         context.profileCache.set(ticker, data)
-        if (identityEl?.isConnected) renderProfileHeader(identityEl, ticker, data)
+        if (identityEl?.isConnected) paintProfile(data)
       } else {
         context.profileCache.set(ticker, 'error')
       }
@@ -257,7 +287,7 @@ export function createPositionDetailPanelRenderer(
       const activeStrike = typeof trade.activeStrikePrice === 'number'
         ? trade.activeStrikePrice
         : (typeof trade.strikePrice === 'number' ? trade.strikePrice : null)
-      triggerDataFetch(context, ticker, this.container, activeStrike, threeCol)
+      triggerDataFetch(context, ticker, this.container, activeStrike, threeCol, trade)
       renderAskCoachButton(this.container, context, { ticker, trade })
       renderAIRead(this.container, context, { ticker, trade })
 
@@ -289,6 +319,7 @@ export function createPositionDetailPanelRenderer(
 
     destroy(): void {
       this.ro?.disconnect()
+      hideScoreTooltip()
     }
   }
 }

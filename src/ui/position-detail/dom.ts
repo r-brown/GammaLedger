@@ -45,88 +45,76 @@ export function makeKV(label: string, value: string, pos = false, neg = false): 
 
 interface TooltipRow { label: string; value: string }
 
+function tooltipSection(label: string | null, ...content: HTMLElement[]): HTMLElement {
+  const section = el('div', 'formula-tooltip__section')
+  if (label) {
+    const heading = el('div', 'formula-tooltip__label')
+    heading.textContent = label
+    section.appendChild(heading)
+  }
+  section.append(...content)
+  return section
+}
+
+function tooltipText(text: string, className = 'formula-tooltip__explanation'): HTMLElement {
+  const element = el('div', className)
+  element.textContent = text
+  return element
+}
+
+function tooltipRows(rows: TooltipRow[]): HTMLElement {
+  const list = el('div', 'formula-tooltip__variables')
+  for (const { label, value } of rows) {
+    const row = el('div', 'formula-tooltip__variable')
+    row.append(tooltipText(label, 'formula-tooltip__variable-name'), tooltipText(value, 'formula-tooltip__variable-value'))
+    list.appendChild(row)
+  }
+  return list
+}
+
+/** Removes the open score tooltip: a badge that is redrawn under the pointer never sees it leave. */
+export function hideScoreTooltip(): void {
+  document.querySelector('.formula-tooltip[data-role="score-tooltip"]')?.remove()
+}
+
+/** Explains a badge on hover and on keyboard focus: why this grade, the figures, and the limits. */
 export function attachScorePillTooltip(
   pill: HTMLElement,
   title: string,
   explanation: string,
   inputs: TooltipRow[],
-  gradeRows: TooltipRow[]
+  gradeRows: TooltipRow[],
+  extra: { reason?: string; note?: string } = {}
 ): void {
-  function d(tag: string, cls?: string): HTMLElement {
-    const e = document.createElement(tag)
-    if (cls) e.className = cls
-    return e
+  const build = (): HTMLElement => {
+    const tooltip = el('div', 'formula-tooltip')
+    tooltip.setAttribute('role', 'tooltip')
+    tooltip.dataset.role = 'score-tooltip'
+    tooltip.append(tooltipText(title, 'formula-tooltip__title'), tooltipSection(null, tooltipText(explanation)))
+    if (extra.reason) tooltip.append(tooltipSection('Why', tooltipText(extra.reason, 'formula-tooltip__formula')))
+    if (inputs.length > 0) tooltip.append(tooltipSection('Figures', tooltipRows(inputs)))
+    if (gradeRows.length > 0) tooltip.append(tooltipSection('Grade limits', tooltipRows(gradeRows)))
+    if (extra.note) tooltip.append(tooltipSection(null, tooltipText(extra.note)))
+    return tooltip
   }
-
-  const tooltip = d('div', 'formula-tooltip')
-  tooltip.setAttribute('role', 'tooltip')
-
-  const titleEl = d('div', 'formula-tooltip__title')
-  titleEl.textContent = title
-  tooltip.appendChild(titleEl)
-
-  const expSec = d('div', 'formula-tooltip__section')
-  const expEl = d('div', 'formula-tooltip__explanation')
-  expEl.textContent = explanation
-  expSec.appendChild(expEl)
-  tooltip.appendChild(expSec)
-
-  if (inputs.length > 0) {
-    const inputSec = d('div', 'formula-tooltip__section')
-    const inputLbl = d('div', 'formula-tooltip__label')
-    inputLbl.textContent = 'Inputs'
-    inputSec.appendChild(inputLbl)
-    const vars = d('div', 'formula-tooltip__variables')
-    for (const r of inputs) {
-      const row = d('div', 'formula-tooltip__variable')
-      const name = d('span', 'formula-tooltip__variable-name')
-      name.textContent = r.label
-      const val = d('span', 'formula-tooltip__variable-value')
-      val.textContent = r.value
-      row.appendChild(name)
-      row.appendChild(val)
-      vars.appendChild(row)
-    }
-    inputSec.appendChild(vars)
-    tooltip.appendChild(inputSec)
-  }
-
-  if (gradeRows.length > 0) {
-    const gradeSec = d('div', 'formula-tooltip__section')
-    const gradeLbl = d('div', 'formula-tooltip__label')
-    gradeLbl.textContent = 'Grade thresholds'
-    gradeSec.appendChild(gradeLbl)
-    const vars = d('div', 'formula-tooltip__variables')
-    for (const r of gradeRows) {
-      const row = d('div', 'formula-tooltip__variable')
-      const name = d('span', 'formula-tooltip__variable-name')
-      name.textContent = r.label
-      const val = d('span', 'formula-tooltip__variable-value')
-      val.textContent = r.value
-      row.appendChild(name)
-      row.appendChild(val)
-      vars.appendChild(row)
-    }
-    gradeSec.appendChild(vars)
-    tooltip.appendChild(gradeSec)
-  }
-
-  document.body.appendChild(tooltip)
 
   const show = (): void => {
+    hideScoreTooltip()
+    const tooltip = build()
+    document.body.appendChild(tooltip)
     const rect = pill.getBoundingClientRect()
-    const ttRect = tooltip.getBoundingClientRect()
-    let top = rect.top - ttRect.height - 10
-    if (top < 8) top = rect.bottom + 10
-    let left = rect.left
-    if (left + 420 > window.innerWidth - 8) left = window.innerWidth - 428
-    if (left < 8) left = 8
+    const { width, height } = tooltip.getBoundingClientRect()
+    const above = rect.top - height - 10
+    const top = above >= 8 ? above : Math.max(8, Math.min(rect.bottom + 10, window.innerHeight - height - 8))
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
     tooltip.style.top = `${top}px`
     tooltip.style.left = `${left}px`
     tooltip.classList.add('is-visible')
   }
-  const hide = (): void => tooltip.classList.remove('is-visible')
   pill.style.cursor = 'help'
+  pill.tabIndex = 0
   pill.addEventListener('mouseenter', show)
-  pill.addEventListener('mouseleave', hide)
+  pill.addEventListener('mouseleave', hideScoreTooltip)
+  pill.addEventListener('focus', show)
+  pill.addEventListener('blur', hideScoreTooltip)
 }

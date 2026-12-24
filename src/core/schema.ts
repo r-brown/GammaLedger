@@ -295,7 +295,7 @@ const NullableNumber = z.number().finite().nullable();
 const SeriesSchema = z.array(z.object({ period: z.string(), v: z.number().finite() }).strict());
 const METRIC_NUMBER_KEYS = [
     'currentPrice', 'beta', 'marketCap', 'vol3MonthStd', 'return5Day', 'return13Week', 'return52Week',
-    'week52High', 'week52Low', 'vol10DayAvg', 'vol3MonthAvg', 'priceRelToSP500_13W', 'peTTM', 'forwardPE',
+    'week52High', 'week52Low', 'vol10DayAvg', 'vol3MonthAvg', 'priceRelToSP500_13W', 'peTTM', 'epsTTM', 'forwardPE',
     'forwardPEG', 'pfcfTTM', 'evFCF', 'evEbitda', 'grossMarginTTM', 'operatingMarginTTM', 'netMarginTTM',
     'fcfMarginLatest', 'roeTTM', 'revenueGrowthYoY', 'epsGrowthYoY', 'currentRatio', 'netDebtToEquity',
     'debtToEquity', 'interestCoverage'
@@ -308,7 +308,7 @@ const StockMetricsSchema = z.object({
     epsAnnual: SeriesSchema,
     peAnnualSeries: SeriesSchema,
     grossMarginSeries: SeriesSchema,
-    fcfPerShareSeries: SeriesSchema
+    fcfMarginSeries: SeriesSchema
 }).strict();
 
 const SignalsDataSchema = z.object({

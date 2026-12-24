@@ -59,7 +59,7 @@ export function renderFundamentalsColumn(
 
   const pvGrid = el('div', 'pdp-kv-grid')
   pvGrid.appendChild(makeKV('Beta', metrics.beta !== null ? metrics.beta.toFixed(2) : '—'))
-  pvGrid.appendChild(makeKV('HV30', metrics.vol3MonthStd !== null ? `${metrics.vol3MonthStd.toFixed(0)}%` : '—'))
+  pvGrid.appendChild(makeKV('HV 3M', metrics.vol3MonthStd !== null ? `${metrics.vol3MonthStd.toFixed(0)}%` : '—'))
   if (metrics.vol10DayAvg !== null && metrics.vol3MonthAvg !== null && metrics.vol3MonthAvg > 0) {
     const ratio = metrics.vol10DayAvg / metrics.vol3MonthAvg
     const cls = ratio > 1.3 ? ' pdp-kv-value--warn' : ratio < 0.7 ? ' pdp-kv-value--muted' : ''
@@ -103,32 +103,19 @@ export function renderFundamentalsColumn(
   container.appendChild(qualGrid)
 
   // ── § Trend Sparklines ─────────────────────────────────────
-  const hasSparklines = metrics.epsAnnual.length >= 2 || metrics.grossMarginSeries.length >= 2 || metrics.fcfPerShareSeries.length >= 2
-  if (hasSparklines) {
-    const spHead = el('div', 'pdp-sub-header')
-    spHead.appendChild(txt('Trends (annual)'))
-    container.appendChild(spHead)
-
-    if (metrics.epsAnnual.length >= 2) {
-      const spRow = el('div', 'pdp-sparkline-row')
-      const spLabel = el('div', 'pdp-sparkline-label'); spLabel.appendChild(txt('EPS'))
-      spRow.appendChild(spLabel)
-      spRow.appendChild(buildSparklineSVG(metrics.epsAnnual.map(p => p.v)))
-      container.appendChild(spRow)
-    }
-    if (metrics.grossMarginSeries.length >= 2) {
-      const spRow = el('div', 'pdp-sparkline-row')
-      const spLabel = el('div', 'pdp-sparkline-label'); spLabel.appendChild(txt('Gross Margin'))
-      spRow.appendChild(spLabel)
-      spRow.appendChild(buildSparklineSVG(metrics.grossMarginSeries.map(p => p.v)))
-      container.appendChild(spRow)
-    }
-    if (metrics.fcfPerShareSeries.length >= 2) {
-      const spRow = el('div', 'pdp-sparkline-row')
-      const spLabel = el('div', 'pdp-sparkline-label'); spLabel.appendChild(txt('FCF/Share'))
-      spRow.appendChild(spLabel)
-      spRow.appendChild(buildSparklineSVG(metrics.fcfPerShareSeries.map(p => p.v)))
-      container.appendChild(spRow)
-    }
+  const trends = ([
+    ['EPS', metrics.epsAnnual], ['Gross Margin', metrics.grossMarginSeries], ['FCF Margin', metrics.fcfMarginSeries]
+  ] as const).filter(([, years]) => years.length >= 2)
+  if (trends.length === 0) return
+  const spHead = el('div', 'pdp-sub-header')
+  spHead.appendChild(txt('Trends (annual)'))
+  container.appendChild(spHead)
+  for (const [label, years] of trends) {
+    const spRow = el('div', 'pdp-sparkline-row')
+    const spLabel = el('div', 'pdp-sparkline-label')
+    spLabel.appendChild(txt(label))
+    spRow.appendChild(spLabel)
+    spRow.appendChild(buildSparklineSVG(years.map(year => year.v)))
+    container.appendChild(spRow)
   }
 }

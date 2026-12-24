@@ -1,6 +1,7 @@
 // The watchlist table: rows, columns, prices, target alerts and the detail row.
 
 import { type ColDef, type GridOptions, type ICellRendererParams, type IRowNode } from './tables/ag-grid.js'
+import { hideScoreTooltip } from './position-detail/dom'
 import { buildPanelSkeleton, triggerDataFetch } from './position-detail/panel.js'
 import { createAskCoachButton, renderAIRead } from './position-detail/ai-read.js'
 import { createTickerElement } from '@utils/dom'
@@ -371,7 +372,7 @@ function createWatchlistDetailRenderer(context: WatchlistContext) {
         }
 
         getGui(): HTMLElement { return this.container }
-        destroy(): void { this.ro?.disconnect() }
+        destroy(): void { this.ro?.disconnect(); hideScoreTooltip() }
     }
 }
 
