@@ -8,6 +8,7 @@ import type { ConsentRequirement } from '../core/consent.js'
 import { currentDecisionEngine, decideWithFallback, type DecisionContext } from '../integrations/decision/registry.js'
 import { confidenceBand, type DecisionQuestion, type DecisionResult } from '../integrations/decision/types.js'
 import { gatherTickerContext, type TickerContext, type TickerHost } from './ticker-context.js'
+import { todayISO } from '@utils/dates'
 
 const DRIFT_THRESHOLD = 0.7
 const DRIFT_CONCURRENCY = 4
@@ -69,7 +70,7 @@ export interface DriftHost extends TickerHost, DecisionContext {
     renderWatchlistView?(): void
 }
 
-const asOfOf = (host: DriftHost) => (host.currentDate instanceof Date ? host.currentDate : new Date()).toISOString().slice(0, 10)
+const asOfOf = (host: DriftHost) => todayISO(host.currentDate instanceof Date ? host.currentDate : new Date())
 
 /** 'auto' with JEV (cheap), 'manual' with only an LLM provider, null when no AI is configured. */
 export function getDriftMode(this: DriftHost): 'auto' | 'manual' | null {

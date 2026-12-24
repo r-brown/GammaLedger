@@ -9,6 +9,7 @@ import { APP_CONFIG } from '../core/config.js'
 import { safeLocalStorage } from '../core/storage.js'
 import { MarketResearchCacheSchema, type MarketResearchCache, type MarketResearchEntry } from '../core/schema.js'
 import { PRIORITY } from '../integrations/request-scheduler.js'
+import { todayISO } from '@utils/dates'
 
 export type ResearchKind = 'metrics' | 'signals' | 'surprises' | 'earnings' | 'profile'
 const RESEARCH_KINDS: readonly ResearchKind[] = ['metrics', 'signals', 'surprises', 'earnings', 'profile']
@@ -242,7 +243,7 @@ export interface ResearchPlan {
  */
 export function planMarketResearch(this: ResearchHost, tickers: string[], options: { force?: boolean } = {}): ResearchPlan {
     const now = nowDate(this)
-    const today = now.toISOString().slice(0, 10)
+    const today = todayISO(now)
     const needs = new Map<string, Array<ResearchKind | 'quote'>>()
     let calls = 0
     for (const raw of tickers) {
@@ -260,7 +261,7 @@ export function planMarketResearch(this: ResearchHost, tickers: string[], option
 /** Fills empty or failed in-memory slots from localStorage. Call once the Finnhub key is known. */
 export function hydrateMarketResearch(this: ResearchHost): void {
     const stored = parseResearch(safeLocalStorage.getItem(APP_CONFIG.STORAGE.MARKET_RESEARCH_CACHE))
-    const today = nowDate(this).toISOString().slice(0, 10)
+    const today = todayISO(nowDate(this))
     const fill = <T>(cache: Cache<T>, ticker: string, slot: { at: number; data: T } | undefined, kind: ResearchKind, stamps: Partial<Record<ResearchKind, number>>) => {
         if (!slot) return
         const current = cache.get(ticker)
@@ -400,7 +401,7 @@ export async function ensureTickerResearch(this: ResearchHost, ticker: string): 
     const plan = planMarketResearch.call(this, [ticker])
     const needs = plan.needs.get(ticker.toUpperCase())
     if (!needs) return
-    const toDate = new Date(nowDate(this).getTime() + EARNINGS_LOOKAHEAD_DAYS * DAY).toISOString().slice(0, 10)
+    const toDate = todayISO(new Date(nowDate(this).getTime() + EARNINGS_LOOKAHEAD_DAYS * DAY))
     await Promise.all(needs.map(kind => fetchKind.call(this, ticker.toUpperCase(), kind, toDate)))
     persistMarketResearch.call(this)
 }
@@ -421,7 +422,7 @@ export async function collectMarketResearch(
     const rpm = Number(this.finnhub?.maxRequestsPerMinute)
     let callsLeft = plan.calls
     let done = 0
-    const toDate = new Date(nowDate(this).getTime() + EARNINGS_LOOKAHEAD_DAYS * DAY).toISOString().slice(0, 10)
+    const toDate = todayISO(new Date(nowDate(this).getTime() + EARNINGS_LOOKAHEAD_DAYS * DAY))
     const report = () => options.onProgress?.({ done, total, callsLeft, etaMs: estimateDurationMs(callsLeft, rpm), failed: [...failed] })
     report()
 

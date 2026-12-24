@@ -25,6 +25,10 @@ export interface PositionDetailPanelContext extends PanelAIHost {
   fetchStockMetrics(ticker: string): Promise<StockMetrics | null>
   fetchCompanyProfile(ticker: string): Promise<CompanyProfile | null>
   fetchEarningsSurprise(ticker: string): Promise<EarningsSurprise[] | null>
+  /** Next earnings date per ticker. */
+  earningsMap?: ReadonlyMap<string, { date?: string }>
+  currentDate?: Date
+  isClosedStatus?(status: unknown): boolean
   finnhub: { apiKey: string | null; cache: Map<string, CachedQuoteEntry> }
   getCachedQuote(ticker: string): CachedQuoteEntry | null
   formatCurrency(v: unknown): string

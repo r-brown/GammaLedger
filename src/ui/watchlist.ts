@@ -7,6 +7,7 @@ import type { WatchlistEntry } from '../types/watchlist.js'
 import type { DriftView } from '../types/ai.js'
 import type { EarningsCalendarEntry } from '../types/integrations.js'
 import { buildGridOptions, primeTargetAlertQuotes, refreshTargetAlertRows } from './watchlist-table'
+import { todayISO } from '@utils/dates'
 
 export type WatchlistRow = Record<string, unknown>
 
@@ -69,7 +70,7 @@ export function addToWatchlist(this: WatchlistContext, tickerInput: unknown): vo
             ticker: normalized,
             rating: null,
             notes: '',
-            addedDate: this.currentDate.toISOString().slice(0, 10)
+            addedDate: todayISO(this.currentDate)
         })
         addedCount++
     }
@@ -237,7 +238,7 @@ export function renderWatchlistView(this: WatchlistContext): void {
         // Earnings
         const hasMissingEarnings = tickers.some(ticker => !this.earningsMap.has(ticker))
         if (hasMissingEarnings) {
-            const toDate = new Date(this.currentDate.getTime() + 90 * 86_400_000).toISOString().slice(0, 10)
+            const toDate = todayISO(new Date(this.currentDate.getTime() + 90 * 86_400_000))
             void this.fetchEarningsCalendar(tickers, toDate).then(() => {
                 if (this.currentView !== 'watchlist') return
                 this.watchlistGridApi?.refreshCells({ columns: ['earnings'], force: true })
@@ -247,8 +248,8 @@ export function renderWatchlistView(this: WatchlistContext): void {
         // Dividends
         const hasMissingDividends = tickers.some(ticker => !this.dividendMap.has(ticker))
         if (hasMissingDividends) {
-            const todayStr = this.currentDate.toISOString().slice(0, 10)
-            const toDateStr = new Date(this.currentDate.getTime() + 90 * 86_400_000).toISOString().slice(0, 10)
+            const todayStr = todayISO(this.currentDate)
+            const toDateStr = todayISO(new Date(this.currentDate.getTime() + 90 * 86_400_000))
             void this.fetchDividendCalendar(todayStr, toDateStr).then((events) => {
                 let updated = false
                 for (const event of events) {

@@ -9,7 +9,12 @@ import {
     computeAssignmentConvictionScore,
     computeBalanceSheetScore,
     computePreTradeRiskScore,
-    computeValuationScore
+    computeValuationScore,
+    type ConvictionGrade,
+    type HealthGrade,
+    type RiskTrafficLight,
+    type Score,
+    type ValuationGrade
 } from '../calculations/stock-scores.js'
 import {
     daysBetweenIso,
@@ -22,6 +27,7 @@ import {
 } from '../calculations/market-facts.js'
 import { positionLabel, shortLegDistancePct } from './coach-context.js'
 import { toFiniteNumber } from '@utils/formatting'
+import { todayISO } from '@utils/dates'
 
 type AnyRecord = Record<string, unknown>
 
@@ -43,6 +49,9 @@ export interface TickerContextInput {
     aiRead: AIReadView | null
 }
 
+/** A score without its tooltip rows. Grade 'none' = not rated. */
+type ScoreSummary<Grade extends string> = Omit<Score<Grade>, 'facts'>
+
 export interface TickerContext {
     ticker: string
     asOf: string
@@ -62,10 +71,10 @@ export interface TickerContext {
     /** Next earnings date from the calendar; null means none found or unknown, not "no earnings". */
     nextEarnings: { date: string; daysAway: number } | null
     scores: {
-        risk: ReturnType<typeof computePreTradeRiskScore>
-        own: ReturnType<typeof computeAssignmentConvictionScore>
-        balanceSheet: ReturnType<typeof computeBalanceSheetScore>
-        valuation: ReturnType<typeof computeValuationScore>
+        risk: ScoreSummary<RiskTrafficLight>
+        own: ScoreSummary<ConvictionGrade>
+        balanceSheet: ScoreSummary<HealthGrade>
+        valuation: ScoreSummary<ValuationGrade>
     } | null
     signals: {
         analyst: { buy: number; hold: number; sell: number } | null
@@ -160,8 +169,10 @@ export function trendLabel(w13Pct: number | null, w52Pct: number | null): Ticker
     return only > 0 ? 'up' : only < 0 ? 'down' : 'mixed'
 }
 
+const summarize = <Grade extends string>({ grade, detail, reason }: Score<Grade>): ScoreSummary<Grade> => ({ grade, detail, reason })
+
 export function buildTickerContext(input: TickerContextInput): TickerContext {
-    const asOf = input.now.toISOString().slice(0, 10)
+    const asOf = todayISO(input.now)
     const resolved = resolveTickerPrice(input.prices)
     const price = resolved?.value ?? null
     const m = input.metrics
@@ -187,6 +198,11 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             earningsInLife,
             quote: input.tradeClosed ? null : tradeQuoteFacts(input.tradeQuote, input.now.getTime())
         }
+    }
+
+    const scoreContext = {
+        industry: input.sector,
+        earningsBeforeExpiration: input.trade?.expirationDate ? position?.earningsInLife?.date : null
     }
 
     let watchlist: TickerContext['watchlist'] = null
@@ -224,10 +240,10 @@ export function buildTickerContext(input: TickerContextInput): TickerContext {
             ? { date: input.upcomingEarningsDate, daysAway: daysBetweenIso(asOf, input.upcomingEarningsDate) }
             : null,
         scores: m ? {
-            risk: computePreTradeRiskScore(m),
-            own: computeAssignmentConvictionScore(m),
-            balanceSheet: computeBalanceSheetScore(m),
-            valuation: computeValuationScore(m)
+            risk: summarize(computePreTradeRiskScore(m, scoreContext)),
+            own: summarize(computeAssignmentConvictionScore(m, scoreContext)),
+            balanceSheet: summarize(computeBalanceSheetScore(m, scoreContext)),
+            valuation: summarize(computeValuationScore(m))
         } : null,
         signals: input.signals ? summarizeSignals(input.signals, input.earningsSurprises, asOf) : null,
         position,
@@ -344,6 +360,6 @@ export function gatherTickerContext(
         tradeClosed: trade ? this.isClosedStatus(trade.status) : false,
         tradeQuote: quoteKey ? this.schwab?.tradeQuoteCache?.get(quoteKey) ?? null : null,
         watchlistEntry: scope.watchlistEntry ?? null,
-        aiRead: latestAIRead(this, key, now.toISOString().slice(0, 10))
+        aiRead: latestAIRead(this, key, todayISO(now))
     })
 }

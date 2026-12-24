@@ -26,6 +26,16 @@ export function parseCalendarDate(value: string | Date | null | undefined): Date
 }
 
 /**
+ * The day on the user's own calendar as "YYYY-MM-DD". Not toISOString(), which gives the UTC day:
+ * already tomorrow on an American evening.
+ */
+export function todayISO(now: Date): ISODate {
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
  * The calendar day of an expiration as a UTC day number. A date-only string is its literal day;
  * a Date is read by its UTC day, matching parseDateValue (date-only strings parse at UTC midnight)
  * and the market-close cutoff in trades/lifecycle.ts.

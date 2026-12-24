@@ -3,6 +3,7 @@
 
 import { axisTextColor, cumulativeColor } from './chart-theme'
 import { renderEChart } from './echarts.js'
+import { todayISO } from '@utils/dates'
 import {
     bucketKeyOf,
     bucketLabel,
@@ -171,7 +172,7 @@ export function updatePerformanceTrendChart(this: PerformanceTrendContext): void
     // premium) — e.g. a freshly started blank database. Restore the explicit
     // empty state instead of fabricating an axis around today's bucket.
     const hasData = historyKeys.length > 0 || pendingMap.size > 0
-    const firstKey = historyKeys[0] ?? bucketKeyOf(new Date().toISOString().slice(0, 10), granularity)
+    const firstKey = historyKeys[0] ?? bucketKeyOf(todayISO(new Date()), granularity)
     const lastKey = historyKeys[historyKeys.length - 1] ?? firstKey
 
     const windowStart = start ? toUtcAnchoredDay(start) : bucketKeyToDate(firstKey)

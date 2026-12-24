@@ -8,7 +8,8 @@
 import { evaluateAttention, type AttentionInput, type AttentionItem } from '@calculations/attention.js'
 import { computeNetOpenLegs, filterUnexpired } from '@calculations/net-open-legs.js'
 import { daysBetweenIso, tradeQuoteFacts, type TradeQuoteLike } from '@calculations/market-facts.js'
-import { resolveSpotForTrade, tradeToNetLegInputs, todayISO, type PortfolioGreeksContext } from './dashboard/portfolio-greeks.js'
+import { resolveSpotForTrade, tradeToNetLegInputs, type PortfolioGreeksContext } from './dashboard/portfolio-greeks.js'
+import { todayISO } from '@utils/dates'
 import { toFiniteNumber } from '@utils/formatting'
 
 export type { AttentionFinding, AttentionItem } from '@calculations/attention.js'

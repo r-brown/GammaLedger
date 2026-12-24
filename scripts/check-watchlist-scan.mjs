@@ -51,10 +51,10 @@ test('call and time estimates: signals cost three requests; time is a lower boun
 const METRICS = {
     currentPrice: null, beta: 1.1, marketCap: 1000, vol3MonthStd: 30, return5Day: 1, return13Week: 5, return52Week: 12,
     week52High: 120, week52Low: 80, week52HighDate: '2026-08-01', week52LowDate: '2025-11-01', vol10DayAvg: 1, vol3MonthAvg: 1,
-    priceRelToSP500_13W: 2, peTTM: 20, forwardPE: 18, forwardPEG: 1.2, pfcfTTM: 15, evFCF: 16, evEbitda: 12,
+    priceRelToSP500_13W: 2, peTTM: 20, epsTTM: 4, forwardPE: 18, forwardPEG: 1.2, pfcfTTM: 15, evFCF: 16, evEbitda: 12,
     grossMarginTTM: 50, operatingMarginTTM: 20, netMarginTTM: 15, fcfMarginLatest: null, roeTTM: 18, revenueGrowthYoY: 8,
     epsGrowthYoY: 10, currentRatio: 1.5, netDebtToEquity: 0.2, debtToEquity: 0.4, interestCoverage: 9,
-    epsAnnual: [{ period: '2025-12-31', v: 4 }], peAnnualSeries: [], grossMarginSeries: [], fcfPerShareSeries: []
+    epsAnnual: [{ period: '2025-12-31', v: 4 }], peAnnualSeries: [], grossMarginSeries: [], fcfMarginSeries: []
 }
 const SIGNALS = {
     recommendation: { period: '2026-10-01', strongBuy: 2, buy: 5, hold: 3, sell: 0, strongSell: 0 },

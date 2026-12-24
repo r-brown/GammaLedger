@@ -83,7 +83,7 @@ Your whole journal is one readable JSON file. Export trades to CSV, point the [M
 An accounting view of every credit position, filterable by strategy and ticker. It shows realized option P&L, realized stock P&L and unrealized P&L on assigned shares, and refreshes stock and option quotes on demand.
 
 ### 👀 Watchlist
-Keep a list of tickers you're watching. Rate them, write a thesis, set a watch price with an alert for the day the price crosses it, and open a detail panel with fundamentals, signals, news, insider activity and earnings. Risk, Own?, Balance Sheet and Cheap? scores give you a quick read on each name, and thesis-drift markers flag tickers whose numbers no longer match what you wrote.
+Keep a list of tickers you're watching. Rate them, write a thesis, set a watch price with an alert for the day the price crosses it, and open a detail panel with fundamentals, signals, news, insider activity and earnings. Risk, Own?, Balance Sheet and Cheap? scores give you a quick read on each name and explain themselves: point at one to see the figures, the limits and what decided it. Thesis-drift markers flag tickers whose numbers no longer match what you wrote.
 
 ### 🤖 AI Coach
 - **Ask Coach** from any row in Active Positions, All Trades or the Watchlist. The question arrives with the position's data already attached.

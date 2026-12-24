@@ -10,15 +10,19 @@ const test = (name, fn) => tests.push({ name, fn })
 const METRICS = {
     beta: 1.8, vol3MonthStd: 62, return5Day: -6.2, return13Week: 4.1, return52Week: -20,
     forwardPE: 12, pfcfTTM: 10, currentRatio: 2.1, debtToEquity: 0.3, roeTTM: 25, interestCoverage: 12,
-    peAnnualSeries: [], peTTM: null
+    peAnnualSeries: [], fcfMarginSeries: [], peTTM: null, epsTTM: 5
 }
 
-test('stock scores keep their grades and detail strings after the move', async () => {
-    const s = await load('/src/calculations/stock-scores.ts')
-    assert.deepEqual(s.computePreTradeRiskScore(METRICS), { grade: 'red', detail: 'β1.8 · HV62% · 5D -6.2%' })
-    assert.deepEqual(s.computeAssignmentConvictionScore(METRICS), { grade: 'safe', detail: 'P/E 12× · CR 2.1 · ROE 25%' })
-    assert.deepEqual(s.computeBalanceSheetScore(METRICS), { grade: 'healthy', detail: 'CR 2.1 · D/E 0.3 · IC 12×' })
-    assert.deepEqual(s.computeValuationScore(METRICS), { grade: 'cheap', detail: 'Fwd P/E 12×' })
+test('the scores reach the AI with their figures and reason, without the tooltip rows', async () => {
+    const { buildTickerContext } = await load('/src/ai/ticker-context.ts')
+    const { scores } = buildTickerContext(baseInput())
+    assert.deepEqual(scores.risk, { grade: 'red', detail: 'β1.8 · HV62% · 5D -6.2% · 13W +4.1%', reason: 'Beta 1.8 (limit 1.5); volatility 62% (limit 50%); down 6.2% in 5 days and 20% in 52 weeks' })
+    assert.deepEqual(scores.own, { grade: 'safe', detail: 'P/E 12× · P/FCF 10× · ROE 25% · Balance sheet healthy', reason: '25 of 25 points on average' })
+    assert.equal(scores.balanceSheet.grade, 'healthy')
+    assert.equal(buildTickerContext(baseInput({ sector: 'Banking' })).scores.balanceSheet.grade, 'none')
+    const calm = { ...METRICS, beta: 1, vol3MonthStd: 20, return5Day: 0 }
+    assert.equal(buildTickerContext(baseInput({ metrics: calm })).scores.risk.grade, 'green')
+    assert.equal(buildTickerContext(baseInput({ metrics: calm, trade: TRADE })).scores.risk.grade, 'yellow')   // earnings Oct 9, expires Oct 16
 })
 
 test('resolveTickerPrice: Schwab, then Finnhub, then snapshot; non-positive values skipped', async () => {
@@ -220,7 +224,7 @@ test('watchlist scan: neutral market facts, unscored split out, trader inputs la
     assert.deepEqual(f.nextEarnings, { date: '2026-10-05', daysAway: 8 })
     assert.deepEqual(f.range52w, { fromHighPct: -14.3, fromLowPct: 42.9, positionPct: 64 })
     assert.deepEqual(f.scores, { risk: 'red', own: 'safe', balanceSheet: 'healthy', valuation: 'cheap' })
-    assert.equal(f.scoreNotes.risk, 'β1.8 · HV62% · 5D -6.2%')
+    assert.equal(f.scoreNotes.risk, 'β1.8 · HV62% · 5D -6.2% · 13W +4.1%. Beta 1.8 (limit 1.5); volatility 62% (limit 50%); down 6.2% in 5 days and 20% in 52 weeks')
     assert.equal(f.trend, 'mixed')
     assert.equal(f.sector, 'Health Care')
     assert.equal(f.beta, 1.8)

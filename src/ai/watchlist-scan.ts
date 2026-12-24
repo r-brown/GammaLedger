@@ -33,6 +33,7 @@ import {
 } from './market-research.js'
 import { gradeWatchlist, isJevAvailable, scanGradeCacheKey, type GradeHost, type ScanGrade } from './watchlist-grade.js'
 import { mergeScanTable, type MergeInput, type ScanRowFacts } from './scan-table.js'
+import { todayISO } from '@utils/dates'
 
 const WATCHLIST_SCAN_LABEL = 'Watchlist scan'
 /** Cap on entries sent; the lowest-ranked ones are dropped and counted as omitted. */
@@ -162,6 +163,9 @@ function missingResearch(input: WatchlistScanInput): string[] {
     return missing
 }
 
+/** The figures and what decided the grade; just the reason when a score is not rated. */
+const scoreNote = ({ grade, detail, reason }: { grade: string; detail: string; reason: string }) => grade === 'none' ? reason : `${detail}. ${reason}`
+
 function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
     const { ctx } = input
     const flags: string[] = []
@@ -192,10 +196,10 @@ function buildScanEntry(input: WatchlistScanInput): WatchlistScanEntry {
             valuation: ctx.scores.valuation.grade
         }
         entry.scoreNotes = {
-            risk: ctx.scores.risk.detail,
-            own: ctx.scores.own.detail,
-            balanceSheet: ctx.scores.balanceSheet.detail,
-            valuation: ctx.scores.valuation.detail
+            risk: scoreNote(ctx.scores.risk),
+            own: scoreNote(ctx.scores.own),
+            balanceSheet: scoreNote(ctx.scores.balanceSheet),
+            valuation: scoreNote(ctx.scores.valuation)
         }
     }
     if (ctx.risk) {
@@ -375,7 +379,7 @@ export interface WatchlistScanHost extends Omit<TickerHost, 'metricsCache' | 'si
     }): Promise<void>
 }
 
-const asOfOf = (host: TickerHost) => (host.currentDate instanceof Date ? host.currentDate : new Date()).toISOString().slice(0, 10)
+const asOfOf = (host: TickerHost) => todayISO(host.currentDate instanceof Date ? host.currentDate : new Date())
 
 function gatherWatchlistScanFacts(this: WatchlistScanHost): WatchlistScanFacts {
     const asOf = asOfOf(this)

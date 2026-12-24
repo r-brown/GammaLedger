@@ -28,7 +28,7 @@ const mcpHost = (overrides = {}) => {
         closed, assignedHeld, open,
         host: {
             trades: [closed, assignedHeld, open],
-            currentDate: new Date('2026-09-26T00:00:00Z'),
+            currentDate: new Date('2026-09-26T15:00:00Z'),
             calculateAdvancedStats: () => ({ closedTradesList: [closed, assignedHeld], openTradesList: [open], totalTrades: 3, closedTrades: 2, activePositions: 1, assignedPositions: 1, collateralAtRisk: 1000 }),
             getClosedTradesInRange: () => [closed],
             calculateRealizedPL: (t) => realized[t.id] ?? 0,

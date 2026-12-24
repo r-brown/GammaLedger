@@ -5,6 +5,7 @@ import { describeLLMError, type LLMProvider } from '../integrations/llm/types.js
 import type { ConsentRequirement } from '../core/consent.js'
 import type { ToastVariant } from '@types-gl/common'
 import type { AIAgent } from './chat'
+import { todayISO } from '@utils/dates'
 
 interface ScreenshotImportContext {
     aiAgent: AIAgent | null
@@ -483,7 +484,7 @@ export async function extractAIDraftLegsFromScreenshot(this: ScreenshotImportCon
             data: state.image.data,
             metadata: {
                 source: 'ai_coach_screenshot',
-                currentDate: new Date().toISOString().slice(0, 10),
+                currentDate: todayISO(new Date()),
                 fileName: state.fileName,
                 imageWidth: state.image.width,
                 imageHeight: state.image.height,
@@ -639,7 +640,7 @@ export function importAIDraftTrades(this: ScreenshotImportContext): void {
         return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO(new Date());
     let defaultedDate = 0;
     let defaultedQuantity = 0;
     for (const row of rows) {

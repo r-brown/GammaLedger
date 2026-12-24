@@ -12,6 +12,7 @@ import {
 } from '../calculations/market-facts.js'
 import type { Stats } from '../types/stats.js'
 import { toFiniteNumber } from '@utils/formatting'
+import { todayISO } from '@utils/dates'
 
 type AnyRecord = Record<string, unknown>
 
@@ -393,7 +394,7 @@ export interface CoachHost {
 
 export function gatherCoachContext(this: CoachHost): string {
     const asOfDate = this.currentDate instanceof Date ? this.currentDate : new Date()
-    const asOf = asOfDate.toISOString().slice(0, 10)
+    const asOf = todayISO(asOfDate)
     try {
         const stats = this.calculateAdvancedStats()
         const realized = (t: AnyRecord) => Number(this.calculateRealizedPL(t)) || 0

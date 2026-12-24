@@ -3,6 +3,7 @@
 
 import { LegFormInputSchema, formatZodIssues } from '@core/schema'
 import type { ToastVariant } from '@types-gl/common'
+import { todayISO } from '@utils/dates'
 
 function escapeHtml(s: string): string {
     return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] as string))
@@ -743,7 +744,7 @@ export function createClosingLegFromRow(
     }
 
     // Get today's date as the default execution date for the closing leg
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO(new Date());
 
     const qty = Math.abs(Number(quantity) || 1);
 

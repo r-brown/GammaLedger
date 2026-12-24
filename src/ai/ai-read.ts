@@ -6,6 +6,7 @@ import type { DecisionContext } from '../integrations/decision/registry.js'
 import { currentDecisionEngine, decideWithFallback } from '../integrations/decision/registry.js'
 import { confidenceBand, type DecisionEngine, type DecisionQuestion, type DecisionResult } from '../integrations/decision/types.js'
 import { gatherTickerContext, type TickerContext, type TickerHost } from './ticker-context.js'
+import { todayISO } from '@utils/dates'
 
 export const AI_READ_QUESTIONS: { read: Extract<DecisionQuestion, { type: 'choice' }> } = {
     read: {
@@ -53,7 +54,7 @@ export interface AIReadHost extends TickerHost, DecisionContext {
     signalsPromiseMap: ReadonlyMap<string, Promise<unknown>>
 }
 
-const today = (host: AIReadHost) => (host.currentDate instanceof Date ? host.currentDate : new Date()).toISOString().slice(0, 10)
+const today = (host: AIReadHost) => todayISO(host.currentDate instanceof Date ? host.currentDate : new Date())
 
 export function getCachedAIRead(this: AIReadHost, ticker: string): AIReadView | null {
     const engine = currentDecisionEngine(this)

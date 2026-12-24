@@ -15,6 +15,7 @@ import type {
     InsiderTransaction
 } from '@types-gl/integrations'
 import { fetchFinnhubJson, isRecord, QUOTE_SCOPE } from './requests'
+import { todayISO } from '@utils/dates'
 
 interface CompanyDataContext {
     finnhub: FinnhubState
@@ -30,7 +31,7 @@ export async function fetchEarningsCalendar(
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey || !tickers.length) return;
 
-    const from = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+    const from = todayISO(new Date()); // "YYYY-MM-DD"
     const url = new URL('https://finnhub.io/api/v1/calendar/earnings');
     url.searchParams.set('from', from);
     url.searchParams.set('to', toDate);
@@ -90,7 +91,7 @@ export async function fetchEarningsDate(
     const symbol = ticker.trim().toUpperCase();
     if (!apiKey) throw new Error('Finnhub API key missing');
 
-    const from = new Date().toISOString().slice(0, 10);
+    const from = todayISO(new Date());
     const url = new URL('https://finnhub.io/api/v1/calendar/earnings');
     url.searchParams.set('from', from);
     url.searchParams.set('to', toDate);
@@ -153,7 +154,8 @@ export async function fetchStockMetrics(
                     const i = item as Record<string, unknown>;
                     return { period: String(i.period ?? ''), v: toFiniteNumber(i.v) };
                 })
-                .filter((item): item is { period: string; v: number } => item.v !== null);
+                .filter((item): item is { period: string; v: number } => item.v !== null)
+                .sort((a, b) => a.period.localeCompare(b.period)); // Finnhub sends the newest year first
         }
 
         const cachedEntry = this.finnhub?.cache?.get(ticker.toUpperCase());
@@ -176,6 +178,7 @@ export async function fetchStockMetrics(
             vol3MonthAvg: toFiniteNumber(m['3MonthAverageTradingVolume']),
             priceRelToSP500_13W: toFiniteNumber(m['priceRelativeToS&P50013WeekPriceReturn']) ?? toFiniteNumber(m['priceRelativeToS&P50013Week']),
             peTTM: toFiniteNumber(m['peBasicExclExtraTTM']) ?? toFiniteNumber(m['peNormalizedAnnual']),
+            epsTTM: toFiniteNumber(m['epsTTM']) ?? toFiniteNumber(m['epsBasicExclExtraItemsTTM']),
             forwardPE: toFiniteNumber(m['forwardPE']),
             forwardPEG: toFiniteNumber(m['forwardPEG']),
             pfcfTTM: toFiniteNumber(m['pfcfShareTTM']),
@@ -188,14 +191,14 @@ export async function fetchStockMetrics(
             roeTTM: toFiniteNumber(m['roeTTM']),
             revenueGrowthYoY: toFiniteNumber(m['revenueGrowthTTMYoy']),
             epsGrowthYoY: toFiniteNumber(m['epsGrowthTTMYoy']),
-            currentRatio: toFiniteNumber(m['currentRatioAnnual']),
+            currentRatio: toFiniteNumber(m['currentRatioQuarterly']) ?? toFiniteNumber(m['currentRatioAnnual']),
             netDebtToEquity: toFiniteNumber(m['netDebtToTotalEquityAnnual']),
-            debtToEquity: toFiniteNumber(m['totalDebt/totalEquityAnnual']),
-            interestCoverage: toFiniteNumber(m['netInterestCoverageAnnual']),
+            debtToEquity: toFiniteNumber(m['totalDebt/totalEquityQuarterly']) ?? toFiniteNumber(m['totalDebt/totalEquityAnnual']),
+            interestCoverage: toFiniteNumber(m['netInterestCoverageTTM']) ?? toFiniteNumber(m['netInterestCoverageAnnual']),
             epsAnnual: parseSeriesArray(annual['eps']),
             peAnnualSeries: parseSeriesArray(annual['pe']),
             grossMarginSeries: parseSeriesArray(annual['grossMargin']),
-            fcfPerShareSeries: parseSeriesArray(annual['fcfPerShareTTM']),
+            fcfMarginSeries: parseSeriesArray(annual['fcfMargin']),
         };
     } catch (error) {
         console.warn(`[Finnhub] failed to fetch stock metrics for ${ticker}:`, error);
@@ -318,8 +321,8 @@ export async function fetchSignalsData(
 
     const sym = ticker.toUpperCase();
     const token = String(apiKey);
-    const todayISO = new Date().toISOString().slice(0, 10);
-    const from30d = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const today = todayISO(new Date());
+    const from30d = todayISO(new Date(Date.now() - 30 * 86_400_000));
 
     // Recommendation
     const recUrl = new URL('https://finnhub.io/api/v1/stock/recommendation')
@@ -330,7 +333,7 @@ export async function fetchSignalsData(
     const newsUrl = new URL('https://finnhub.io/api/v1/company-news')
     newsUrl.searchParams.set('symbol', sym)
     newsUrl.searchParams.set('from', from30d)
-    newsUrl.searchParams.set('to', todayISO)
+    newsUrl.searchParams.set('to', today)
     newsUrl.searchParams.set('token', token)
 
     // Insider transactions
