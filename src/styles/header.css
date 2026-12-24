@@ -93,6 +93,9 @@ html { scroll-padding-top: 72px; }
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 .ai-chat__toggle:hover { background-color: var(--color-brand-purple-hover); }
+.ai-chat__corner { height: 48px; padding: 0 var(--space-20); font-size: var(--font-size-md); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); }
+/* The end of a page can be scrolled clear of the corner button. */
+.view { padding-bottom: 96px; }
 
 /* Menus that open below a button. */
 .menu {
@@ -144,6 +147,10 @@ html { scroll-padding-top: 72px; }
   .header-search { width: 34px; padding: 0; justify-content: center; }
   .file-name { max-width: 130px; }
 }
+@media (max-width: 1400px) {
+  /* Above the bar with Save Trade, which reaches into the corner here. */
+  body:has(.add-trade-view.active) .ai-chat__corner { margin-bottom: 56px; }
+}
 @media (max-width: 1024px) {
   .app-header { padding-inline: var(--space-16); gap: var(--space-12); }
   .header-title h1 { font-size: var(--font-size-xl); }
@@ -164,5 +171,7 @@ html { scroll-padding-top: 72px; }
   .header-right .file-menu-btn, .header-right .ai-chat__toggle { width: 40px; height: 40px; padding: 0; }
   .app-header .btn { height: 40px; }
   .file-menu-btn .unsaved-indicator { position: absolute; top: 6px; right: 6px; }
+  .ai-chat__corner { width: 48px; padding: 0; }
+  body:has(.add-trade-view.active) .ai-chat__corner { margin-bottom: 116px; }
   .menu__item { min-height: 44px; }
 }

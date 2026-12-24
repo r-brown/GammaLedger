@@ -194,9 +194,9 @@ export function bindEvents(this: EventsContext): void {
         });
     });
 
-    const aiChatToggle = document.getElementById('ai-chat-toggle');
-    if (aiChatToggle) {
-        aiChatToggle.addEventListener('click', () => this.toggleAIChat());
+    // One button in the header, one in the bottom right corner.
+    for (const id of ['ai-chat-toggle', 'ai-chat-corner']) {
+        document.getElementById(id)?.addEventListener('click', () => this.toggleAIChat());
     }
 
     const aiChatClose = document.getElementById('ai-chat-close');

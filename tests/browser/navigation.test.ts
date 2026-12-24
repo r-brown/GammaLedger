@@ -76,3 +76,29 @@ for (const width of [390, 768, 1024, 1440]) {
         }
     })
 }
+
+for (const width of [390, 1024, 1440]) {
+    test(`at ${width} px the AI Coach opens from the corner too, and the corner button does not cover Save Trade`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 })
+        await openApp(page)
+        const corner = page.locator('#ai-chat-corner')
+        const box = (await corner.boundingBox())!
+        expect(box.x + box.width).toBeGreaterThan(width - 40)
+        expect(box.y + box.height).toBeGreaterThan(844 - 40)
+        await corner.click()
+        await page.getByRole('button', { name: /agree|accept|continue/i }).click()
+        await expect(page.locator('#ai-chat-panel')).toBeVisible()
+        await expect(corner).toBeHidden()
+        await expect(page.locator('#ai-chat-toggle')).toHaveAttribute('aria-expanded', 'true')
+        await page.locator('#ai-chat-close').click()
+        await expect(corner).toBeVisible()
+        await expect(corner).toHaveAttribute('aria-expanded', 'false')
+
+        await page.goto('#/add-trade')
+        const save = page.getByRole('button', { name: 'Save Trade' })
+        await expect(save).toBeVisible()
+        const [button, saving] = [(await corner.boundingBox())!, (await save.boundingBox())!]
+        const isApart = button.x >= saving.x + saving.width || button.y + button.height <= saving.y
+        expect(isApart, 'the button is beside or above Save Trade').toBe(true)
+    })
+}

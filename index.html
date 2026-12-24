@@ -1132,6 +1132,9 @@
     <input type="file" id="ai-chat-image-input" accept="image/png,image/jpeg,image/webp,image/heic,image/heif" class="hidden">
 
     <div class="ai-chat" id="ai-chat">
+            <button type="button" class="ai-chat__toggle ai-chat__corner" id="ai-chat-corner" aria-controls="ai-chat-panel" aria-expanded="false">
+                <span aria-hidden="true">AI</span><span class="ai-chat__toggle-text" aria-hidden="true">&nbsp;Coach</span><span class="sr-only">AI Coach</span>
+            </button>
             <div class="ai-chat__panel hidden" id="ai-chat-panel" aria-hidden="true">
             <div class="ai-chat__resize-handle" id="ai-chat-resize-handle" role="presentation" aria-hidden="true"></div>
                 <div class="ai-chat__header">

@@ -268,9 +268,9 @@ export function initializeAIChat(this: AIChatContext): void {
 
 export function toggleAIChat(this: AIChatContext, forceOpen: boolean | null = null): void {
     const panel = document.getElementById('ai-chat-panel');
-    const toggle = document.getElementById('ai-chat-toggle');
+    const toggles = document.querySelectorAll('#ai-chat-toggle, #ai-chat-corner');
     const input = document.getElementById('ai-chat-input') as HTMLInputElement | null;
-    if (!panel || !toggle) {
+    if (!panel || !toggles.length) {
         return;
     }
 
@@ -283,7 +283,7 @@ export function toggleAIChat(this: AIChatContext, forceOpen: boolean | null = nu
         }
         panel.classList.remove('hidden');
         panel.setAttribute('aria-hidden', 'false');
-        toggle.setAttribute('aria-expanded', 'true');
+        toggles.forEach(toggle => toggle.setAttribute('aria-expanded', 'true'));
         this.aiChatOpen = true;
         if (input) {
             setTimeout(() => input.focus(), 80);
@@ -291,7 +291,7 @@ export function toggleAIChat(this: AIChatContext, forceOpen: boolean | null = nu
     } else {
         panel.classList.add('hidden');
         panel.setAttribute('aria-hidden', 'true');
-        toggle.setAttribute('aria-expanded', 'false');
+        toggles.forEach(toggle => toggle.setAttribute('aria-expanded', 'false'));
         this.aiChatOpen = false;
     }
 }

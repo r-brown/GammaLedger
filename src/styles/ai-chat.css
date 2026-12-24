@@ -12,6 +12,9 @@
   gap: var(--space-12);
 }
 
+/* The open panel takes the place of the button. */
+.ai-chat__corner[aria-expanded="true"] { display: none; }
+
 .ai-chat__panel {
   width: 550px;
   max-width: calc(100vw - var(--space-32));
