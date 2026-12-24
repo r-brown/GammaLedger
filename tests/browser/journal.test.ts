@@ -29,8 +29,24 @@ test('a trade can be added, closed later, and is still there after a reload', as
     await show(page, 'trades-list')
     await expect(cells(page, 'ticker')).toHaveText(['XYZ'])
     await cells(page, 'actions').getByRole('button', { name: 'Edit' }).click()
+    await expect(legs.locator('.trade-leg__line')).toContainText(['Sell to open'])
+    await expect(legs.first().locator('[data-leg-field="strike"]')).toBeHidden()
     await page.locator('#add-leg-button').click()
-    await fillLeg(legs.nth(1), { orderType: 'BTC', type: 'PUT', quantity: '2', executionDate: '2026-11-10', expirationDate: '2027-02-19', strike: '50', premium: '0.5', fees: '1.30' })
+    await fillLeg(legs.nth(1), { orderType: 'BTC', type: 'PUT', quantity: '-1', executionDate: '2026-11-10', expirationDate: '2027-02-19', strike: '50', premium: '0.5', fees: '1.30' })
+    await legs.nth(1).getByRole('button', { name: 'Done' }).click()
+    await legs.nth(1).locator('.trade-leg__line').click()
+    // One row, from left to right; a closing leg cannot be closed again.
+    const labels = await legs.nth(1).locator('.trade-leg__row .form-label').evaluateAll(all => all
+        .map(label => ({ text: label.textContent, ...label.getBoundingClientRect().toJSON() })).sort((a, b) => a.y - b.y || a.x - b.x))
+    expect(new Set(labels.map(label => label.y)).size).toBe(1)
+    expect(labels.map(label => label.text)).toEqual(['Side', 'Effect', 'Trade date', 'Qty', 'Type', 'Strike', 'Expiration', 'Premium / share', 'Fees', 'Stock price'])
+    await expect(legs.nth(1).getByRole('button', { name: 'Close leg' })).toBeHidden()
+    await legs.nth(1).getByRole('button', { name: 'Done' }).click()
+    // The browser refuses the quantity: the closed line opens and shows it.
+    await page.getByRole('button', { name: /^(Save|Update) Trade$/ }).click()
+    await expect(legs.nth(1).locator('[data-leg-field="quantity"]')).toBeFocused()
+    await fillLeg(legs.nth(1), { quantity: '2' })
+    await expect(page.locator('.trade-legs-day')).toHaveText([/Nov 2, opened\s*\+\$398\.70/, /Nov 10, closed\s*−\$101\.30/])
     await page.getByRole('button', { name: /^(Save|Update) Trade$/ }).click()
 
     // 2 x 100 x (2.00 - 0.50) - 2.60 in fees = 297.40

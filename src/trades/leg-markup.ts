@@ -1,69 +1,67 @@
-// The fields of one leg in the trade form: what was traded on the first line, the details on the second.
+// One leg in the trade form: the line that sums it up, and the entry row that the line opens.
+
+const group = (id: string, field: string, label: string, control: string, extra = '') => `
+    <div class="form-group"${extra}>
+        <label class="form-label" for="leg-${id}-${field}">${label}</label>
+        ${control}
+    </div>`
+
+const input = (id: string, field: string, attributes: string) =>
+    `<input id="leg-${id}-${field}" class="form-control" name="leg-${id}-${field}" data-leg-field="${field}" ${attributes}>`
+
+const toggle = (label: string, parts: [value: string, name: string][]) => `
+    <div class="form-group" role="group" aria-label="${label}">
+        <span class="form-label" aria-hidden="true">${label}</span>
+        <div class="leg-toggle">${parts.map(([value, name]) => `<button type="button" data-order-part="${value}" aria-pressed="false">${name}</button>`).join('')}</div>
+    </div>`
+
+const CHEVRON = '<svg class="trade-leg__chevron" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>'
 
 /** `id` must already be safe to put into HTML. */
 export function legRowMarkup(id: string): string {
     return `
-        <div class="trade-leg__header">
-            <span class="trade-leg__title" data-leg-label></span>
-            <div class="trade-leg__actions">
-                <button type="button" class="btn btn--sm btn--secondary trade-leg__close" title="Create a closing leg with pre-filled data">Close Leg</button>
-                <button type="button" class="btn btn--sm btn--secondary trade-leg__remove">Remove</button>
-            </div>
-        </div>
-        <div class="trade-leg__row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-orderType">Action</label>
-                <select id="leg-${id}-orderType" class="form-control" name="leg-${id}-orderType" data-leg-field="orderType">
-                    <option value="BTO">Buy to open</option>
-                    <option value="STO">Sell to open</option>
-                    <option value="BTC">Buy to close</option>
-                    <option value="STC">Sell to close</option>
-                </select>
-            </div>
-            <div class="form-group trade-leg__quantity">
-                <label class="form-label" for="leg-${id}-quantity">Quantity</label>
-                <input id="leg-${id}-quantity" type="number" class="form-control" name="leg-${id}-quantity" data-leg-field="quantity" min="0" step="1">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-type">Instrument</label>
-                <select id="leg-${id}-type" class="form-control" name="leg-${id}-type" data-leg-field="type">
+        <button type="button" class="trade-leg__line" aria-expanded="false" aria-controls="leg-${id}-editor">
+            ${CHEVRON}
+            <span class="trade-leg__number"><span class="sr-only">Leg </span><span data-leg-number></span></span>
+            <span class="trade-leg__action" data-leg-line="action"></span>
+            <span class="trade-leg__contract" data-leg-line="contract"></span>
+            <span class="trade-leg__price" data-leg-line="price"></span>
+            <span class="trade-leg__date" data-leg-line="date"></span>
+            <span class="trade-leg__cash" data-leg-line="cash"></span>
+        </button>
+        <div class="trade-leg__editor" id="leg-${id}-editor" hidden>
+            <div class="trade-leg__row">
+                <input type="hidden" name="leg-${id}-orderType" data-leg-field="orderType" value="BTO">
+                ${toggle('Side', [['B', 'Buy'], ['S', 'Sell']])}
+                ${toggle('Effect', [['TO', 'Open'], ['TC', 'Close']])}
+                ${group(id, 'executionDate', 'Trade date', input(id, 'executionDate', 'type="date"'))}
+                ${group(id, 'quantity', 'Qty', input(id, 'quantity', 'type="number" min="0" step="1" aria-label="Quantity"'))}
+                ${group(id, 'type', 'Type', `<select id="leg-${id}-type" class="form-control" name="leg-${id}-type" data-leg-field="type">
                     <option value="CALL">Call</option>
                     <option value="PUT">Put</option>
                     <option value="STOCK">Stock</option>
-                    <option value="CASH">Cash Settlement</option>
-                </select>
+                    <option value="CASH">Cash</option>
+                </select>`)}
+                ${group(id, 'strike', 'Strike', input(id, 'strike', 'type="number" step="0.01"'), ' data-leg-group="strike-group"')}
+                ${group(id, 'expirationDate', 'Expiration', input(id, 'expirationDate', 'type="date"'), ' data-leg-group="expiration-group"')}
+                <div class="form-group">
+                    <label class="form-label" for="leg-${id}-premium" data-leg-label="premium">Premium / share</label>
+                    ${input(id, 'premium', 'type="number" step="0.000001" min="0"')}
+                </div>
+                ${group(id, 'fees', 'Fees', input(id, 'fees', 'type="number" step="0.0000001"'))}
+                ${group(id, 'underlyingPrice', 'Stock price', input(id, 'underlyingPrice', 'type="number" step="0.0000001" min="0" title="Price of the stock when the leg was traded"'))}
             </div>
-            <div class="form-group" data-leg-group="strike-group">
-                <label class="form-label" for="leg-${id}-strike">Strike</label>
-                <input id="leg-${id}-strike" type="number" class="form-control" name="leg-${id}-strike" data-leg-field="strike" step="0.01">
-            </div>
-            <div class="form-group" data-leg-group="expiration-group">
-                <label class="form-label" for="leg-${id}-expirationDate">Expiration</label>
-                <input id="leg-${id}-expirationDate" type="date" class="form-control" name="leg-${id}-expirationDate" data-leg-field="expirationDate">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-premium" data-leg-label="premium">Premium / share</label>
-                <input id="leg-${id}-premium" type="number" class="form-control" name="leg-${id}-premium" data-leg-field="premium" step="0.000001" min="0">
-            </div>
-        </div>
-        <div class="trade-leg__row trade-leg__row--details">
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-executionDate">Trade date</label>
-                <input id="leg-${id}-executionDate" type="date" class="form-control" name="leg-${id}-executionDate" data-leg-field="executionDate">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-fees">Fees</label>
-                <input id="leg-${id}-fees" type="number" class="form-control" name="leg-${id}-fees" data-leg-field="fees" step="0.0000001">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${id}-underlyingPrice">Stock price at trade</label>
-                <input id="leg-${id}-underlyingPrice" type="number" class="form-control" name="leg-${id}-underlyingPrice" data-leg-field="underlyingPrice" step="0.0000001" min="0">
-            </div>
-            <div class="form-group is-hidden" data-leg-group="multiplier">
+            <div class="trade-leg__multiplier is-hidden" data-leg-group="multiplier">
                 <label class="form-label" for="leg-${id}-multiplier">Multiplier</label>
-                <input id="leg-${id}-multiplier" type="number" class="form-control" name="leg-${id}-multiplier" data-leg-field="multiplier" step="1" min="1" title="Shares per contract: 100 for standard options, 1 for stock">
+                ${input(id, 'multiplier', 'type="number" step="1" min="1" title="Shares per contract: 100 for standard options, 1 for stock"')}
             </div>
-            <button type="button" class="link-button trade-leg__multiplier-toggle" title="Only for contracts that are not 100 shares">Override multiplier</button>
+            <div class="trade-leg__actions">
+                <button type="button" class="btn btn--sm btn--secondary trade-leg__close" title="Create a closing leg with pre-filled data">Close leg</button>
+                <button type="button" class="btn btn--sm btn--secondary trade-leg__copy">Copy</button>
+                <button type="button" class="btn btn--sm btn--secondary trade-leg__remove">Remove</button>
+                <button type="button" class="link-button trade-leg__multiplier-toggle" title="Only for contracts that are not 100 shares">Override multiplier</button>
+                <button type="button" class="btn btn--sm btn--secondary trade-leg__done">Done</button>
+            </div>
         </div>
     `;
 }

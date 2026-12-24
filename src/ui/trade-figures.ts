@@ -4,6 +4,7 @@
 import { positionOutlook } from '@calculations/position-outlook'
 import type { PayoffPosition } from '@calculations/payoff'
 import type { EnrichedTrade } from '@types-gl/trade'
+import { legRowsAsEntered, missingInLeg, readLegRow } from '@trades/leg-lines'
 import { showStrategyName } from './strategy-combobox'
 
 type FormLeg = Record<string, unknown>
@@ -20,23 +21,6 @@ export interface TradeFiguresContext {
 const HINT = 'Credit or debit, max risk and break-even appear here once the legs are filled in.'
 
 const joined = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
-
-function readRow(row: Element): Record<string, string> {
-    const fields = row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-leg-field]')
-    return Object.fromEntries(Array.from(fields, field => [field.dataset.legField ?? '', field.value.trim()]))
-}
-
-/** What a leg needs before anything can be said about the trade. */
-function missingIn(row: Record<string, string>): string[] {
-    const isOption = row.type === 'CALL' || row.type === 'PUT'
-    return [
-        !(Number(row.quantity) > 0) && 'a quantity',
-        isOption && !(Number(row.strike) > 0) && 'a strike',
-        isOption && !row.expirationDate && 'an expiration',
-        !row.premium && (isOption ? 'a premium' : row.type === 'STOCK' ? 'a price per share' : 'an amount'),
-        !row.executionDate && 'a trade date'
-    ].filter(item => typeof item === 'string')
-}
 
 const toLeg = (row: Record<string, string>, index: number): FormLeg => ({
     ...row, id: `figures-${index}`,
@@ -61,15 +45,16 @@ export function tradeFigures(this: TradeFiguresContext, trade: { ticker: string;
 }
 
 function describe(this: TradeFiguresContext): string | Figure[] {
-    const rows = Array.from(this.getLegsContainer()?.querySelectorAll('.trade-leg') ?? [], readRow)
+    const container = this.getLegsContainer()
+    const rows = Array.from(container?.querySelectorAll('.trade-leg') ?? [], readLegRow)
     if (!rows.some(row => row.strike || row.premium || row.expirationDate)) return HINT
     const gaps = rows.flatMap((row, index) => {
-        const missing = missingIn(row)
+        const missing = missingInLeg(row)
         return missing.length ? [`Leg ${index + 1} needs ${joined(missing)}.`] : []
     })
     if (gaps.length) return gaps.join(' ')
     const valueOf = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? ''
-    return tradeFigures.call(this, { ticker: valueOf('ticker'), strategy: valueOf('strategy'), legs: rows.map(toLeg) })
+    return tradeFigures.call(this, { ticker: valueOf('ticker'), strategy: valueOf('strategy'), legs: legRowsAsEntered(container).map(readLegRow).map(toLeg) })
 }
 
 export function updateTradeFigures(this: TradeFiguresContext): void {

@@ -39,12 +39,6 @@
   grid-column: 1 / -1;
 }
 
-.trade-legs-container {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
 /* Paste-to-parse fills block (Add/Edit Trade → Trade Legs) */
 .leg-paste {
   margin-top: var(--space-12);
@@ -112,47 +106,97 @@
 
 .trade-legs-container { container-type: inline-size; margin-top: var(--space-16); }
 
-.trade-leg {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-base);
-  padding: var(--space-12) var(--space-16) var(--space-16);
-  background-color: var(--color-surface);
-}
-.trade-leg:focus-within { border-color: var(--color-primary); }
-
-.trade-leg__row { display: grid; grid-template-columns: 1.2fr 0.7fr 1fr 1fr 1.3fr 1fr; gap: var(--space-12); }
-.trade-leg__row--details { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; margin-top: var(--space-12); }
-.trade-leg__row .form-group { min-width: 0; margin: 0; }
-.trade-leg__row .form-label { font-size: var(--font-size-sm); white-space: nowrap; }
-.trade-leg__row .form-control { height: 38px; padding-inline: var(--space-8); }
-
-@container (max-width: 700px) {
-  .trade-leg__row, .trade-leg__row--details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container (max-width: 460px) {
-  .trade-leg__row, .trade-leg__row--details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.trade-leg__header {
+/* Legs as lines, grouped by trading day */
+.trade-legs-day {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-12);
-}
-
-.trade-leg__title {
+  gap: var(--space-12);
+  padding: var(--space-20) var(--space-4) var(--space-4);
   font-weight: var(--font-weight-semibold);
 }
+.trade-legs-day:first-child { padding-top: 0; }
+.trade-legs__cash { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trade-legs__cash--in { color: var(--color-gain); }
+.trade-legs__cash--out { color: var(--color-loss); }
 
-.trade-leg__actions {
-  display: flex;
-  gap: var(--space-8);
+.trade-leg { border-bottom: 1px solid var(--color-border); background-color: var(--color-surface); }
+.trade-leg__line {
+  display: grid;
+  grid-template-columns: 12px 20px 104px minmax(0, 1fr) 92px 104px 104px;
   align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 42px;
+  padding: var(--space-8) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
 }
+.trade-leg__line:hover { background: var(--color-secondary); }
+.trade-leg__line:focus-visible, .leg-toggle button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.trade-leg__chevron { color: var(--color-text-secondary); transition: transform var(--duration-fast) var(--ease-standard); }
+.trade-leg__line[aria-expanded="true"] .trade-leg__chevron { transform: rotate(90deg); }
+.trade-leg__number, .trade-leg__date { color: var(--color-text-secondary); }
+.trade-leg__action { font-weight: var(--font-weight-semibold); white-space: nowrap; }
+.trade-leg__cash { text-align: right; }
 
+.trade-leg__editor { padding: var(--space-4) var(--space-4) var(--space-16); }
+.trade-leg__row {
+  display: grid;
+  grid-template-columns: 92px 104px minmax(122px, 1fr) 50px 72px 72px minmax(122px, 1fr) 98px 62px 80px;
+  align-items: start;
+  gap: var(--space-6);
+}
+.trade-leg__row .form-group { min-width: 0; margin: 0; }
+.trade-leg__editor .form-label { font-size: var(--font-size-sm); white-space: nowrap; }
+.trade-leg__editor .form-control { height: 38px; padding-inline: var(--space-6); font-size: var(--font-size-base); }
+.trade-leg__multiplier { width: 120px; margin-top: var(--space-12); }
+
+/* Two buttons of which one is pressed */
+.leg-toggle { display: flex; height: 38px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-base); }
+.leg-toggle button { flex: 1; padding: 0 var(--space-6); border: 0; background: none; color: var(--color-text-secondary); font: inherit; font-size: var(--font-size-base); cursor: pointer; }
+.leg-toggle button:hover { background: var(--color-secondary); }
+.leg-toggle button[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); font-weight: var(--font-weight-semibold); }
+
+.trade-leg__actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-top: var(--space-12); }
+.trade-leg__multiplier-toggle { min-height: 36px; margin-left: auto; font-size: var(--font-size-sm); }
+.trade-leg__close[hidden] { display: none; }
 .trade-leg__remove:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Shares have no strike and expiration: the other fields keep their places. */
+@container (min-width: 930px) {
+  .trade-leg__row > * { grid-row: 1; }
+  .trade-leg__row > :nth-child(2) { grid-column: 1; }
+  .trade-leg__row > :nth-child(3) { grid-column: 2; }
+  .trade-leg__row > :nth-child(4) { grid-column: 3; }
+  .trade-leg__row > :nth-child(5) { grid-column: 4; }
+  .trade-leg__row > :nth-child(6) { grid-column: 5; }
+  .trade-leg__row > :nth-child(7) { grid-column: 6; }
+  .trade-leg__row > :nth-child(8) { grid-column: 7; }
+  .trade-leg__row > :nth-child(9) { grid-column: 8; }
+  .trade-leg__row > :nth-child(10) { grid-column: 9; }
+  .trade-leg__row > :nth-child(11) { grid-column: 10; }
+}
+@container (max-width: 929.98px) {
+  .trade-leg__row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-12) var(--space-8); }
+}
+@container (max-width: 600px) {
+  .trade-leg__line { grid-template-columns: 12px 18px minmax(0, 1fr) auto; row-gap: 2px; padding-block: var(--space-10); }
+  .trade-leg__cash { grid-area: 1 / 4; }
+  .trade-leg__contract { grid-area: 2 / 3; }
+  .trade-leg__price { grid-area: 2 / 4; text-align: right; }
+  .trade-leg__date { display: none; }
+  .trade-leg__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trade-leg__editor .form-control, .leg-toggle { height: 44px; }
 }
 
 /* Highlight animation for newly created closing leg */
@@ -167,11 +211,9 @@
   }
   100% {
     background-color: var(--color-surface);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
   }
 }
-
-.trade-leg__multiplier-toggle { justify-self: start; min-height: 36px; font-size: var(--font-size-sm); }
 
 /* Stays in view, so the figures can be read while the legs are typed in. */
 .form-actions {

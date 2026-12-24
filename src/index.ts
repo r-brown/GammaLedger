@@ -125,6 +125,7 @@ import * as dashboardModule from './ui/dashboard.js';
 import * as persistModule from './database/persist.js';
 import * as otherTabsModule from './database/other-tabs.js';
 import * as legFormModule from './trades/leg-form.js';
+import * as legLinesModule from './trades/leg-lines.js';
 import * as legPasteModule from './trades/leg-paste.js';
 import * as activePositionsModule from './ui/tables/active-positions.js';
 import * as recentTradesModule from './ui/tables/recent-trades.js';
@@ -686,6 +687,8 @@ class GammaLedger {
      */
     createClosingLegFromRow(sourceRow: HTMLElement) { return legFormModule.createClosingLegFromRow.call(this, sourceRow); }
 
+    arrangeLegLines() { return legLinesModule.arrangeLegLines.call(this); }
+    refreshLegLines() { return legLinesModule.refreshLegLines.call(this); }
     refreshTradeForm() { return tradeFiguresModule.refreshTradeForm.call(this); }
     updateLegRowNumbers() { return legFormModule.updateLegRowNumbers.call(this); }
 

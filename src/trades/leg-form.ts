@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import { LegFormInputSchema, formatZodIssues } from '@core/schema'
+import { canUseCurrentPrice, legRowsAsEntered, missingInLeg, openQuantity, readLegRow, setLegRowOpen, wireLegLine } from './leg-lines'
 import { legRowMarkup } from './leg-markup'
 import type { ToastVariant } from '@types-gl/common'
 import { todayISO } from '@utils/dates'
@@ -19,9 +20,15 @@ export interface LegFormRowOptions {
      * must opt in, and rows rendered from a saved trade must not.
      */
     autoFee?: boolean
+    /** Show the entry row. By default only a leg with a gap starts open. */
+    open?: boolean
 }
 
 interface LegFormContext {
+    readonly currentDate: Date
+    calculateLegCashFlow(leg: Record<string, unknown>): number
+    arrangeLegLines(): void
+    refreshLegLines(): void
     currentView: string
     currentEditingId: string | null | undefined
     finnhub?: { apiKey?: string | null } | null
@@ -221,6 +228,7 @@ function showEstimatedPrice(row: Element, input: HTMLInputElement): void {
     const accept = () => {
         delete input.dataset.inferred;
         input.classList.remove('form-control--estimated');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
     };
     confirm.addEventListener('click', () => {
         accept();
@@ -317,7 +325,7 @@ export async function autoFillUnderlyingPrice(
     try {
         const quote = await this.getCurrentPrice(ticker, { scope: 'manual', priority: 0 });
         const price = Number(quote?.price);
-        if (Number.isFinite(price) && price > 0 && !inputElement.value) {
+        if (Number.isFinite(price) && price > 0 && canUseCurrentPrice(inputElement, this.currentDate)) {
             inputElement.value = String(price);
         }
     } catch (_error) {
@@ -338,7 +346,7 @@ export async function autoFillUnderlyingPricesForLegs(this: LegFormContext): Pro
     }
 
     const emptyInputs = Array.from(container.querySelectorAll<HTMLInputElement>('[data-leg-field="underlyingPrice"]'))
-        .filter(input => !input.value);
+        .filter(input => canUseCurrentPrice(input, this.currentDate));
 
     if (emptyInputs.length === 0) {
         return;
@@ -373,6 +381,8 @@ export function addLegFormRow(
     row.className = 'trade-leg';
 
     const existingRows = container.querySelectorAll('.trade-leg').length;
+    const lastEntered = legRowsAsEntered(container).at(-1)?.dataset.entered;
+    row.dataset.entered = String(Number(lastEntered ?? -1) + 1);
     const legId = (leg?.id as string) || this.generateLegId(existingRows);
     row.dataset.legId = legId;
     if (typeof leg?.executionTimestamp === 'string' && leg.executionTimestamp) {
@@ -391,7 +401,7 @@ export function addLegFormRow(
 
     row.innerHTML = legRowMarkup(eid);
 
-    const orderTypeSelect = row.querySelector('[data-leg-field="orderType"]') as HTMLSelectElement | null;
+    const orderTypeSelect = row.querySelector('[data-leg-field="orderType"]') as HTMLInputElement | null;
     const normalizedOrderType = this.normalizeLegOrderType(
         (leg?.orderType as string) ||
         (leg?.tradeType as string) ||
@@ -486,7 +496,7 @@ export function addLegFormRow(
 
     const premiumInput = row.querySelector('[data-leg-field="premium"]') as HTMLInputElement | null;
     if (premiumInput) {
-        premiumInput.value = Number.isFinite(Number(leg?.premium)) ? String(Number(leg!.premium)) : '';
+        premiumInput.value = leg?.premium !== '' && Number.isFinite(Number(leg?.premium)) ? String(Number(leg!.premium)) : '';
         // Once the user types, the value is theirs, even if it equals the prefill.
         premiumInput.addEventListener('input', () => {
             if (premiumInput.dataset.prefilled !== undefined) clearPriceMessage(row, 'note');
@@ -572,7 +582,8 @@ export function addLegFormRow(
     const shouldAutoFillPrice = underlyingInput && !Number.isFinite(Number(leg?.underlyingPrice));
 
     if (underlyingInput) {
-        if (Number.isFinite(Number(leg?.underlyingPrice))) {
+        // Older files hold 0 for a price that nobody knew.
+        if (Number(leg?.underlyingPrice) > 0) {
             // Use provided underlying price (e.g., when editing existing leg)
             underlyingInput.value = String(Number(leg!.underlyingPrice));
         }
@@ -594,10 +605,12 @@ export function addLegFormRow(
         });
     }
 
+    wireLegLine.call(this, row);
     container.appendChild(row);
     this.applyUnderlyingTypeToLegMultipliers({ row, force: !leg });
     this.syncLegMultiplierVisibility(row);
     this.syncLegTypeFieldVisibility(row);
+    setLegRowOpen(row, options.open ?? missingInLeg(readLegRow(row)).length > 0);
     this.updateLegRowNumbers();
 
     // Auto-fill underlying price AFTER row is in the DOM
@@ -619,7 +632,7 @@ export function removeLegFormRow(
 
     container.removeChild(row);
 
-    if (container.children.length === 0) {
+    if (!container.querySelector('.trade-leg')) {
         this.addLegFormRow();
     } else {
         this.updateLegRowNumbers();
@@ -671,7 +684,9 @@ export function createClosingLegFromRow(
     // Get today's date as the default execution date for the closing leg
     const today = todayISO(new Date());
 
-    const qty = Math.abs(Number(quantity) || 1);
+    const left = openQuantity(sourceRow);
+    const wanted = Math.abs(Number(quantity) || 1);
+    const qty = left > 0 ? Math.min(wanted, left) : wanted;
 
     // Build the closing leg data. `fees` is left off deliberately so the row
     // seeds from the default-fee setting and keeps tracking the quantity field.
@@ -714,17 +729,14 @@ export function updateLegRowNumbers(this: LegFormContext): void {
         return;
     }
 
-    Array.from(container.querySelectorAll('.trade-leg')).forEach((row, index) => {
-        const label = row.querySelector('[data-leg-label]') as HTMLElement | null;
-        if (label) {
-            label.textContent = `Leg ${index + 1}`;
-        }
-
+    const rows = container.querySelectorAll('.trade-leg');
+    rows.forEach((row) => {
         const removeButton = row.querySelector('.trade-leg__remove') as HTMLButtonElement | null;
         if (removeButton) {
-            removeButton.disabled = container.children.length === 1;
+            removeButton.disabled = rows.length === 1;
         }
     });
+    this.arrangeLegLines();
     this.refreshTradeForm?.();
 }
 
@@ -734,13 +746,17 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
         return [];
     }
 
+    // The line numbers in the messages must match the page.
+    this.arrangeLegLines();
     const rows = Array.from(container.querySelectorAll('.trade-leg')) as HTMLElement[];
     if (rows.length === 0) {
         return [];
     }
 
     const legs: Record<string, unknown>[] = [];
+    const entered: number[] = [];
     const errors: string[] = [];
+    const faulty: HTMLElement[] = [];
 
     rows.forEach((row, index) => {
         clearPriceMessage(row, 'error');
@@ -768,6 +784,7 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
 
         if (!parsed.success) {
             errors.push(formatZodIssues(parsed.error, `Leg ${index + 1}`));
+            faulty.push(row);
             return;
         }
 
@@ -777,6 +794,7 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
         if (parsedLeg.type === 'STOCK'
             && !getFieldValue('premium').toString().trim() && !(Number(parsedLeg.strike) > 0)) {
             errors.push(`Leg ${index + 1}: enter the price per share for the stock leg (for a put assignment, the put strike).`);
+            faulty.push(row);
             setPriceMessage(row, 'error', 'Enter the price per share. For a put assignment, enter the put strike.');
             return;
         }
@@ -811,13 +829,18 @@ export function collectLegsFromForm(this: LegFormContext): Record<string, unknow
         }
 
         legs.push(legData);
+        entered.push(Number(row.dataset.entered ?? index));
     });
 
     if (errors.length > 0) {
+        faulty.forEach(row => setLegRowOpen(row, true));
         this.showNotification(errors.join('\n'), 'error');
         (container.querySelector('[aria-invalid="true"]') as HTMLElement | null)?.focus();
         return null;
     }
 
-    return legs;
+    // Saved in the order the legs were entered in, not in the order of the page.
+    return legs.map((leg, index) => ({ leg, position: entered[index] }))
+        .sort((a, b) => a.position - b.position)
+        .map(({ leg }) => leg);
 }

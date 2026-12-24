@@ -69,6 +69,11 @@ export async function choose(page: Page, input: string, name: string, content: s
 
 export async function fillLeg(leg: Locator, values: Record<string, string>) {
     for (const [name, value] of Object.entries(values)) {
+        if (name === 'orderType') {
+            await leg.getByRole('button', { name: value[0] === 'B' ? 'Buy' : 'Sell', exact: true }).click()
+            await leg.getByRole('button', { name: value[2] === 'O' ? 'Open' : 'Close', exact: true }).click()
+            continue
+        }
         const field = leg.locator(`[data-leg-field="${name}"]`)
         if (await field.evaluate(element => element.tagName === 'SELECT')) await field.selectOption(value)
         else await field.fill(value)
