@@ -1,6 +1,7 @@
 // src/ai/insights-agent.ts
-// AIInsightsAgent — AI Coach backed by the active LLMProvider, with LocalInsightsAgent as fallback.
-import { DEFAULT_GEMINI_TEMPERATURE, DEFAULT_AI_MAX_TOKENS } from '../core/config.js';
+// AIInsightsAgent — AI Coach backed by the LLMProvider, with LocalInsightsAgent as fallback.
+import { DEFAULT_AI_TEMPERATURE, DEFAULT_AI_MAX_TOKENS } from '../core/config.js';
+import { completeJson } from '../integrations/llm/json.js';
 import { LocalInsightsAgent } from './local-agent.js';
 import { buildCoachMessages, type CoachPromptType } from './coach-prompts.js';
 import {
@@ -15,7 +16,6 @@ import {
     describeLLMError,
     type LLMDeltaHandler,
     type LLMProvider,
-    type LLMProviderId,
     type LLMRequest,
     type LLMResponse,
     type LLMUsage
@@ -50,7 +50,6 @@ export interface AIReply {
     text: string
     usage: LLMUsage | null
     model: string | null
-    provider: LLMProviderId | null
     /** The exact snapshot the request carried; the grounding check reads this, never a rebuilt one. */
     snapshotJson: string | null
     /** True when the user pressed Stop. */
@@ -63,7 +62,7 @@ interface DraftLegImageInput {
     metadata?: Record<string, unknown>
 }
 
-const localReply = (text: string): AIReply => ({ text, usage: null, model: null, provider: null, snapshotJson: null });
+const localReply = (text: string): AIReply => ({ text, usage: null, model: null, snapshotJson: null });
 
 export class AIInsightsAgent {
     app: AIAppInterface
@@ -132,19 +131,22 @@ export class AIInsightsAgent {
                 })
                 : await provider.complete(request);
             if (response.text) {
-                return { text: response.text, usage: response.usage, model: response.model, provider: response.provider, snapshotJson };
+                const text = response.truncated
+                    ? `${response.text}\n\n_(Cut off at the output limit. Raise Max output tokens in Settings for longer answers.)_`
+                    : response.text;
+                return { text, usage: response.usage, model: response.model, snapshotJson };
             }
             throw new LLMError('bad_response', 'empty reply');
         } catch (error) {
             // A user Stop is not a failure: keep what streamed, never fall back to the local snapshot.
             if (error instanceof LLMError && error.kind === 'aborted') {
                 const partial = streamed.trim();
-                return { text: partial ? `${partial}\n\n_(Stopped.)_` : 'Stopped.', usage: null, model: null, provider: provider.id, snapshotJson: null, stopped: true };
+                return { text: partial ? `${partial}\n\n_(Stopped.)_` : 'Stopped.', usage: null, model: null, snapshotJson: null, stopped: true };
             }
             console.warn(`${provider.displayName} request failed:`, error);
             const reason = describeLLMError(error, provider.displayName);
             if (streamed.trim()) {
-                return { text: `${streamed.trim()}\n\n_(Response interrupted: ${reason})_`, usage: null, model: null, provider: provider.id, snapshotJson: null };
+                return { text: `${streamed.trim()}\n\n_(Response interrupted: ${reason})_`, usage: null, model: null, snapshotJson: null };
             }
             const fallback = this.fallback.generateResponse(query);
             if (fallback) {
@@ -165,35 +167,27 @@ export class AIInsightsAgent {
         }
 
         await provider.prepare();
-        const capabilities = provider.capabilities(provider.activeModel());
-        if (!capabilities.vision) {
+        if (!provider.capabilities(provider.activeModel()).vision) {
             throw new LLMError('model_unavailable', "The selected model can't read images. Pick a vision model in Settings.");
         }
 
-        const request = this.buildDraftLegExtractionRequest(input, capabilities.structuredOutput);
-        let response: LLMResponse;
-        try {
-            response = await provider.complete(request);
-        } catch (error) {
-            if (!request.responseSchema || !(error instanceof LLMError) || error.kind !== 'model_unavailable') {
-                throw error;
-            }
-            // Some routed endpoints reject json_schema; the lenient parser copes without it.
-            response = await provider.complete({ ...request, responseSchema: undefined });
-        }
-
+        const response = await completeJson(
+            provider,
+            this.buildDraftLegExtractionRequest(input),
+            { name: DRAFT_LEG_SCHEMA_NAME, schema: DRAFT_LEG_EXTRACTION_SCHEMA }
+        );
         if (!response.text) {
             throw new LLMError('bad_response', 'empty extraction response');
         }
         return parseDraftLegExtraction(response.text);
     }
 
-    buildDraftLegExtractionRequest(input: DraftLegImageInput, structuredOutput: boolean): LLMRequest {
+    buildDraftLegExtractionRequest(input: DraftLegImageInput): LLMRequest {
         const metadata = input.metadata && typeof input.metadata === 'object'
             ? JSON.stringify(input.metadata, null, 2)
             : '{}';
 
-        const request: LLMRequest = {
+        return {
             messages: [{
                 role: 'user',
                 content: [
@@ -204,10 +198,6 @@ export class AIInsightsAgent {
             maxOutputTokens: Math.min(this.maxOutputTokens(), DEFAULT_AI_MAX_TOKENS),
             temperature: 0.05
         };
-        if (structuredOutput) {
-            request.responseSchema = { name: DRAFT_LEG_SCHEMA_NAME, schema: DRAFT_LEG_EXTRACTION_SCHEMA };
-        }
-        return request;
     }
 
     buildChatRequestWithSnapshot(question: string, options: AIGenerateOptions = {}): { request: LLMRequest; snapshotJson: string } {
@@ -223,7 +213,7 @@ export class AIInsightsAgent {
             request: {
                 messages: buildCoachMessages({ snapshotJson, history: options.history || [], question, promptType }),
                 maxOutputTokens: this.maxOutputTokens(),
-                temperature: Number(DEFAULT_GEMINI_TEMPERATURE.toFixed(2)),
+                temperature: DEFAULT_AI_TEMPERATURE,
                 signal: options.signal
             }
         };

@@ -208,7 +208,7 @@ async function withFetch(impl, fn) {
     try { return await fn(calls) } finally { globalThis.fetch = original }
 }
 const gradeHost = (over = {}) => ({
-    aiProvider: { active: 'openrouter' }, openRouter: { apiKey: 'k' }, jev: { reachable: true },
+    openRouter: { apiKey: 'k' }, jev: { reachable: true },
     getActiveLLMProvider: () => ({ id: 'openrouter', displayName: 'OpenRouter', isConfigured: () => true }),
     getAICoachConsent: () => ({ at: 't', provider: 'openrouter', version: 2 }),
     scanGradeCache: new Map(), ...over
@@ -231,10 +231,10 @@ test('JEV pre-grade: one calibrated choice per ungraded ticker, cached for the d
         assert.deepEqual(Object.keys(body.questions.quality.criteria), ['strong', 'decent', 'mixed', 'weak'])
     })
     assert.deepEqual(host.scanGradeCache.get(g.scanGradeCacheKey('AAA', TODAY)), { quality: 'strong', confidence: 0.87 })
-    // Without JEV (another provider active) nothing is sent: no per-ticker LLM calls.
-    const gemini = gradeHost({ aiProvider: { active: 'gemini' }, getAICoachConsent: () => ({ at: 't', provider: 'gemini', version: 2 }) })
+    // Without JEV (it failed this session) nothing is sent: no per-ticker LLM calls.
+    const withoutJev = gradeHost({ jev: { reachable: false } })
     await withFetch(() => { throw new Error('no call expected') }, async () => {
-        assert.equal(await g.gradeWatchlist.call(gemini, states, TODAY), 0)
+        assert.equal(await g.gradeWatchlist.call(withoutJev, states, TODAY), 0)
     })
 })
 

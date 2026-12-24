@@ -1,30 +1,27 @@
 // src/integrations/decision/registry.ts — which engine answers typed decisions (spec D3), with the
 // JEV → LLM fallback when JEV can't answer this session (R4).
 
-import type { AIProviderId } from '@core/config'
 import type { AICoachConsentRecord } from '@core/schema'
 import { consentSatisfies } from '@core/consent'
-import { LLMError, type LLMProvider } from '../llm/types.js'
+import { LLMError, type LLMProvider, type OpenRouterDataCollection } from '../llm/types.js'
 import { createJevProvider } from './jev.js'
 import { createLlmDecisionProvider } from './llm-adapter.js'
 import type { DecisionEngine, DecisionProvider, DecisionRequest, DecisionResult } from './types.js'
 
 export interface DecisionResolutionInput {
     consent: AICoachConsentRecord | null
-    activeLlm: AIProviderId
     llmConfigured: boolean
     jevReachable: boolean
 }
 
-/** Spec D3, with JEV served by OpenRouter: JEV whenever OpenRouter is the active, configured provider. */
+/** Spec D3, with JEV served by OpenRouter: JEV whenever it answers, else the chat model. */
 export function resolveDecisionEngine(input: DecisionResolutionInput): DecisionEngine | null {
-    if (!input.llmConfigured || !consentSatisfies(input.consent, input.activeLlm, { minVersion: 2 })) return null
-    return input.activeLlm === 'openrouter' && input.jevReachable ? 'jev' : 'llm'
+    if (!input.llmConfigured || !consentSatisfies(input.consent, { minVersion: 2 })) return null
+    return input.jevReachable ? 'jev' : 'llm'
 }
 
 export interface DecisionContext {
-    aiProvider: { active: AIProviderId }
-    openRouter: { apiKey: string | null }
+    openRouter: { apiKey: string | null; dataCollection: OpenRouterDataCollection }
     jev: { reachable: boolean }
     getActiveLLMProvider(): LLMProvider
     getAICoachConsent(): AICoachConsentRecord | null
@@ -35,7 +32,6 @@ export interface DecisionContext {
 export function currentDecisionEngine(ctx: DecisionContext): DecisionEngine | null {
     return resolveDecisionEngine({
         consent: ctx.getAICoachConsent(),
-        activeLlm: ctx.aiProvider.active,
         llmConfigured: ctx.getActiveLLMProvider().isConfigured(),
         jevReachable: ctx.jev.reachable
     })
@@ -50,7 +46,7 @@ export function getDecisionProvider(ctx: DecisionContext): DecisionProvider | nu
 
 /**
  * JEV failures that the same OpenRouter key can still work around: the route or model is missing
- * (the Decisions API is alpha), the network/CORS failed, or the reply didn't parse. Auth, credits
+ * (or no host meets the privacy setting), the network/CORS failed, or the reply didn't parse. Auth, credits
  * and rate limits would fail the LLM call too, so those are thrown as they are.
  */
 const JEV_UNAVAILABLE: ReadonlySet<string> = new Set(['network', 'timeout', 'http', 'model_unavailable', 'bad_response'])

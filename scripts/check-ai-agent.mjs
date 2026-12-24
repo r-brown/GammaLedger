@@ -9,7 +9,7 @@ const DRAFT_INPUT = {
 const SNAPSHOT = '{"asOf":"2026-09-26","book":{"openPositions":1}}'
 function makeApp() {
     return {
-        aiProvider: { active: 'openrouter', maxOutputTokens: 8192 },
+        aiProvider: { maxOutputTokens: 8192 },
         buildCoachContext: () => SNAPSHOT,
         getCapitalAtRisk: () => 500,
         formatCurrency: (v) => `$${Number(v || 0).toFixed(2)}`,
@@ -122,9 +122,9 @@ test('generateResponse falls back to the local snapshot with a described error',
 test('generateResponse returns text, usage and answering model', async () => {
     const { AIInsightsAgent } = await load('/src/ai/insights-agent.ts')
     const usage = { inputTokens: 10, outputTokens: 4, costUsd: 0.001 }
-    const { provider } = fakeProvider({ complete: async () => ({ text: 'All good', provider: 'openrouter', model: 'vendor/model-b', usage }) })
+    const { provider } = fakeProvider({ complete: async () => ({ text: 'All good', truncated: false, model: 'vendor/model-b', usage }) })
     const reply = await agentWith(AIInsightsAgent, provider).generateResponse('How am I doing?', {})
-    assert.deepEqual(reply, { text: 'All good', usage, model: 'vendor/model-b', provider: 'openrouter', snapshotJson: SNAPSHOT })
+    assert.deepEqual(reply, { text: 'All good', usage, model: 'vendor/model-b', snapshotJson: SNAPSHOT })
 })
 
 test('generateResponse answers locally when the provider is not configured', async () => {
@@ -135,23 +135,13 @@ test('generateResponse answers locally when the provider is not configured', asy
     assert.equal(calls.length, 0)
 })
 
-// ── provider selection & consent ─────────────────────────────────────────────
+// ── consent ─────────────────────────────────────────────
 
-test('resolveAIProviderSelection: stored choice wins, Gemini key keeps Gemini, otherwise OpenRouter', async () => {
-    const { resolveAIProviderSelection } = await load('/src/integrations/ai-provider.ts')
-    assert.deepEqual(resolveAIProviderSelection('{"version":1,"active":"gemini"}', null), { active: 'gemini', persist: false })
-    assert.deepEqual(resolveAIProviderSelection(null, '{"model":"gemini-3.5-flash","enc":true,"payload":{"iv":"a","ct":"b"}}'), { active: 'gemini', persist: true })
-    assert.deepEqual(resolveAIProviderSelection(null, '{"apiKey":"AIza…"}'), { active: 'gemini', persist: true })
-    assert.deepEqual(resolveAIProviderSelection(null, '{"model":"gemini-3.5-flash"}'), { active: 'openrouter', persist: true })
-    assert.deepEqual(resolveAIProviderSelection('{"version":1,"active":"claude"}', 'not json'), { active: 'openrouter', persist: true })
-    assert.deepEqual(resolveAIProviderSelection(null, null), { active: 'openrouter', persist: true })
-})
-
-test('parseAICoachConsent reads JSON records, treats a legacy timestamp as Gemini consent, rejects garbage', async () => {
+test('parseAICoachConsent reads OpenRouter records; consent given for Gemini does not count', async () => {
     const { parseAICoachConsent } = await load('/src/ui/modals/ai-coach-consent.ts')
     assert.deepEqual(parseAICoachConsent('{"at":"2026-09-25T10:00:00.000Z","provider":"openrouter"}'), { at: '2026-09-25T10:00:00.000Z', provider: 'openrouter' })
-    assert.deepEqual(parseAICoachConsent('2026-01-02T03:04:05.000Z'), { at: '2026-01-02T03:04:05.000Z', provider: 'gemini' })
-    assert.equal(parseAICoachConsent('{"at":"x","provider":"claude"}'), null)
+    assert.equal(parseAICoachConsent('2026-01-02T03:04:05.000Z'), null)
+    assert.equal(parseAICoachConsent('{"at":"x","provider":"gemini"}'), null)
     assert.equal(parseAICoachConsent('yes please'), null)
     assert.equal(parseAICoachConsent(''), null)
     assert.equal(parseAICoachConsent(null), null)
@@ -330,13 +320,12 @@ test('generateResponse returns the snapshot string the request was built from', 
 test('consent v2: records carry a version; requirements gate on it', async () => {
     const { parseAICoachConsent } = await load('/src/ui/modals/ai-coach-consent.ts')
     const { consentSatisfies } = await load('/src/core/consent.ts')
-    const v1 = parseAICoachConsent('2026-09-01T00:00:00Z')
+    const v1 = parseAICoachConsent(JSON.stringify({ at: '2026-09-01T00:00:00Z', provider: 'openrouter' }))
     const v2 = parseAICoachConsent(JSON.stringify({ at: '2026-09-27T00:00:00Z', provider: 'openrouter', version: 2 }))
-    assert.equal(consentSatisfies(v1, 'gemini'), true)
-    assert.equal(consentSatisfies(v1, 'gemini', { minVersion: 2 }), false)
-    assert.equal(consentSatisfies(v2, 'openrouter', { minVersion: 2 }), true)
-    assert.equal(consentSatisfies(v2, 'gemini', { minVersion: 2 }), false)
-    assert.equal(consentSatisfies(null, 'openrouter'), false)
+    assert.equal(consentSatisfies(v1), true)
+    assert.equal(consentSatisfies(v1, { minVersion: 2 }), false)
+    assert.equal(consentSatisfies(v2, { minVersion: 2 }), true)
+    assert.equal(consentSatisfies(null), false)
     assert.equal(parseAICoachConsent(JSON.stringify({ at: 'x', provider: 'openrouter', version: 3 })), null)
     assert.equal(parseAICoachConsent(JSON.stringify({ at: 'x', provider: 'openrouter', version: 2, extra: 1 })), null)
 })

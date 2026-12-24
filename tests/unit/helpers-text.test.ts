@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-// The small helpers every screen uses: numbers, text, links, tables, encryption and consent.
+// The small helpers every screen uses: numbers, text, links, tables, and encryption.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fmt from '../../src/utils/formatting'
 import * as dates from '../../src/utils/dates'
 import * as dom from '../../src/utils/dom'
 import * as crypto from '../../src/utils/crypto'
-import { consentSatisfies } from '../../src/core/consent'
 import { EXTERNAL_ANALYTICS_STORAGE_KEY } from '../../src/core/config'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear() })
@@ -169,16 +168,5 @@ describe('encryption of saved keys', () => {
         expect(crypto.getCrypto()).toBe(api)
         vi.stubGlobal('window', undefined)
         expect(crypto.getCrypto()).toBeNull()
-    })
-})
-
-describe('consent to send data to an AI provider', () => {
-    const at = '2026-01-01'
-    it('covers only the provider it was given for, and only what it named', () => {
-        expect(consentSatisfies(null, 'gemini')).toBe(false)
-        expect(consentSatisfies({ at, provider: 'gemini' }, 'openrouter')).toBe(false)
-        expect(consentSatisfies({ at, provider: 'gemini' }, 'gemini')).toBe(true)
-        expect(consentSatisfies({ at, provider: 'gemini' }, 'gemini', { minVersion: 2 })).toBe(false)
-        expect(consentSatisfies({ at, provider: 'gemini', version: 2 }, 'gemini', { minVersion: 2 })).toBe(true)
     })
 })

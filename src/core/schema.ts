@@ -1,7 +1,7 @@
 // src/core/schema.ts — Zod schemas for storage and form validation.
 
 import { z } from 'zod'
-import { AI_PROVIDER_IDS, CURRENT_STORAGE_VERSION, OPENROUTER_MAX_FALLBACK_MODELS } from './config.js'
+import { CURRENT_STORAGE_VERSION, OPENROUTER_MAX_FALLBACK_MODELS } from './config.js'
 
 export const UNDERLYING_TYPES = ['Stock', 'ETF', 'Index', 'Future'] as const;
 const ORDER_TYPES = ['BTO', 'STO', 'BTC', 'STC'] as const;
@@ -214,17 +214,13 @@ export const SchwabSettingsSchema = z.object({
     automaticRefresh: z.boolean().default(false)
 }).strict();
 
-export const AIProviderSelectionSchema = z.object({
-    version: z.literal(1),
-    active: z.enum(AI_PROVIDER_IDS)
-}).strict();
-
 export const AICoachConsentSchema = z.object({
     at: z.string().min(1),
-    provider: z.enum(AI_PROVIDER_IDS),
+    /** Consent given for the retired Gemini option does not parse, so it is asked for again. */
+    provider: z.literal('openrouter'),
     /**
-     * 2 = also covers position/watchlist research data (Ask Coach, AI verdict, thesis drift) and,
-     * with OpenRouter, typed decisions answered by JEV (TypeSafe AI) through OpenRouter.
+     * 2 = also covers position/watchlist research data (Ask Coach, AI verdict, thesis drift) and
+     * typed decisions answered by JEV (TypeSafe AI) through OpenRouter.
      */
     version: z.literal(2).optional()
 }).strict();

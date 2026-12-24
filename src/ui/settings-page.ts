@@ -28,7 +28,6 @@ export interface SettingsPageHost {
   schwab: { vault: { accessToken?: string; refreshToken?: string } | null; encryptionKey: unknown }
   finnhub: { apiKey: string | null }
   getActiveLLMProvider(): LLMProviderLike
-  aiProvider: { active: string }
   openRouter: { jevModel: string | null }
   jev: { reachable: boolean }
   defaultFeePerContract: number | null
@@ -59,7 +58,6 @@ const CARD_STATUS: Record<string, (host: SettingsPageHost) => CardStatus> = {
     return { tone: 'ok', text: `${provider.displayName} · ${model ? provider.modelLabel(model) : 'default model'}` }
   },
   jev: (host) => {
-    if (host.aiProvider.active !== 'openrouter') return { tone: 'info', text: 'Needs OpenRouter' }
     if (!host.jev.reachable) return { tone: 'warn', text: 'Unavailable' }
     const model = (host.openRouter.jevModel ?? JEV_DEFAULT_MODEL).replace(/^typesafe\//, '')
     return { tone: 'ok', text: host.openRouter.jevModel ? `${model} · custom` : model }

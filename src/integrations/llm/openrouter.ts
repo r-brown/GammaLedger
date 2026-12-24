@@ -135,22 +135,20 @@ export function buildOpenRouterBody(request: LLMRequest, settings: OpenRouterReq
         model: settings.model,
         messages: request.messages.map(toOpenRouterMessage),
         max_tokens: fitMaxTokens(request, settings),
-        temperature: request.temperature,
-        usage: { include: true }
+        temperature: request.temperature
     }
     const fallbacks = settings.fallbackModels.filter(id => id && id !== settings.model)
     if (fallbacks.length) {
         body.models = [settings.model, ...fallbacks]
     }
-    const provider: Record<string, unknown> = { data_collection: settings.dataCollection }
+    // No require_parameters: many models do not list temperature, and it would leave them without a host.
+    body.provider = { data_collection: settings.dataCollection }
     if (request.responseSchema) {
-        provider.require_parameters = true
         body.response_format = {
             type: 'json_schema',
             json_schema: { name: request.responseSchema.name, strict: true, schema: request.responseSchema.schema }
         }
     }
-    body.provider = provider
     if (stream) {
         body.stream = true
     }
@@ -161,7 +159,7 @@ function openRouterErrorKind(status: number, message: string): LLMErrorKind {
     if (status === 401) return 'auth'
     if (status === 402) return 'insufficient_credits'
     if (status === 403) return 'blocked'
-    if (status === 404 || /no endpoints|no allowed providers|not a valid model/i.test(message)) return 'model_unavailable'
+    if (status === 404 || status === 503 || /no endpoints|no allowed providers|not a valid model/i.test(message)) return 'model_unavailable'
     if (status === 408) return 'timeout'
     if (status === 429) return 'rate_limit'
     return 'http'
@@ -190,6 +188,16 @@ function toUsage(usage: Completion['usage']): LLMUsage | null {
         outputTokens: finiteOrNull(usage.completion_tokens),
         costUsd: finiteOrNull(usage.cost)
     }
+}
+
+/** Hidden reasoning counts against the output limit, so an answer can end before its first word. */
+function toResponse(rawText: string, finishReason: string | null | undefined, model: string, usage: LLMUsage | null): LLMResponse {
+    const text = rawText.trim()
+    const truncated = finishReason === 'length'
+    if (truncated && !text) {
+        throw new LLMError('cut_off', 'the output limit was used up before any text')
+    }
+    return { text, truncated, model, usage }
 }
 
 export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMProvider {
@@ -225,7 +233,6 @@ export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMPro
     })
 
     return {
-        id: 'openrouter',
         displayName: 'OpenRouter',
         isConfigured: () => apiKey().length > 0,
         activeModel,
@@ -258,19 +265,15 @@ export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMPro
                 if (error || !response.ok) {
                     throw toOpenRouterError(errorStatus(error?.code, response.status), error?.message, settings)
                 }
-                return {
-                    text: (data.choices?.[0]?.message?.content ?? '').trim(),
-                    provider: 'openrouter',
-                    model: data.model || settings.model,
-                    usage: toUsage(data.usage)
-                }
+                const choice = data.choices?.[0]
+                return toResponse(choice?.message?.content ?? '', choice?.finish_reason, data.model || settings.model, toUsage(data.usage))
             })
         },
 
         async stream(request, onDelta): Promise<LLMResponse> {
             const key = requireKey()
             const settings = settingsFor(activeModel())
-            return runWithTimeout(LLM_REQUEST_TIMEOUT_MS, request.signal, async (signal) => {
+            return runWithTimeout(LLM_REQUEST_TIMEOUT_MS, request.signal, async (signal, stillAlive) => {
                 const response = await post(key, buildOpenRouterBody(request, settings, true), signal)
                 if (!response.ok) {
                     const parsed = CompletionSchema.safeParse(await readJson(response))
@@ -283,6 +286,7 @@ export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMPro
                 let text = ''
                 let usage: LLMUsage | null = null
                 let answeredModel = settings.model
+                let finishReason: string | null = null
                 await readSSE(response.body, (data) => {
                     if (data.trim() === '[DONE]') {
                         return
@@ -302,6 +306,7 @@ export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMPro
                     if (error || choice?.finish_reason === 'error') {
                         throw toOpenRouterError(errorStatus(error?.code, 200), error?.message ?? 'stream ended with an error', settings)
                     }
+                    finishReason = choice?.finish_reason ?? finishReason
                     const piece = choice?.delta?.content ?? ''
                     if (piece) {
                         text += piece
@@ -311,8 +316,8 @@ export function createOpenRouterProvider(ctx: OpenRouterProviderContext): LLMPro
                         answeredModel = chunk.data.model
                     }
                     usage = toUsage(chunk.data.usage) ?? usage
-                })
-                return { text: text.trim(), provider: 'openrouter', model: answeredModel, usage }
+                }, stillAlive)
+                return toResponse(text, finishReason, answeredModel, usage)
             })
         }
     }

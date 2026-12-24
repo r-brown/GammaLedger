@@ -77,9 +77,6 @@ export type WheelCoverage = 'covered' | 'partial' | 'uncovered' | 'n/a'
 /** Source of a live market-price quote */
 export type MarketPriceSource = 'schwab-cache' | 'live' | 'snapshot' | 'fallback-strike' | null | undefined
 
-/** Gemini model identifiers supported by the app — derived from GEMINI_MODELS in @core/config */
-export type { GeminiModel } from '@core/config'
-
 /** Cumulative P&L time range selector */
 export type CumulativePLRange = '7D' | 'MTD' | '1M' | '3M' | 'YTD' | '1Y' | 'ALL'
 

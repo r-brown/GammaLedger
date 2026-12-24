@@ -86,15 +86,12 @@ test('runWithTimeout maps a fetch TypeError to LLMError(network) and passes LLME
 test('describeLLMError gives a provider-named sentence per kind', async () => {
     const { describeLLMError, LLMError } = await load('/src/integrations/llm/types.ts')
     assert.equal(describeLLMError(new LLMError('rate_limit', 'x'), 'OpenRouter'), 'Rate-limited by OpenRouter. Try again in a minute.')
-    assert.equal(describeLLMError(new LLMError('insufficient_credits', 'x'), 'OpenRouter'), 'Your OpenRouter account is out of credits. Add credits and try again.')
+    assert.equal(describeLLMError(new LLMError('insufficient_credits', 'x'), 'OpenRouter'), 'OpenRouter refused the request over credits: x. Add credits, raise the limit of your key, or lower Max output tokens in Settings.')
     assert.equal(describeLLMError(new LLMError('model_unavailable', 'The model "x/y" is unavailable: gone'), 'OpenRouter'), 'The model "x/y" is unavailable: gone')
-    assert.equal(describeLLMError(new Error('plain'), 'Gemini'), 'plain')
-    assert.equal(describeLLMError('weird', 'Gemini'), 'Unknown error')
+    assert.equal(describeLLMError(new Error('plain'), 'OpenRouter'), 'plain')
+    assert.equal(describeLLMError('weird', 'OpenRouter'), 'Unknown error')
 })
 
-// ── Gemini ───────────────────────────────────────────────────────────────────
-
-const geminiCtx = (overrides = {}) => ({ gemini: { apiKey: 'g-key', model: 'gemini-3.5-flash', ...overrides } })
 const textRequest = (extra = {}) => ({
     messages: [
         { role: 'user', content: [{ type: 'text', text: 'hi' }] },
@@ -104,82 +101,6 @@ const textRequest = (extra = {}) => ({
     maxOutputTokens: 1000,
     temperature: 0.25,
     ...extra
-})
-
-test('buildGeminiBody maps roles, images, system text and response schema', async () => {
-    const { buildGeminiBody } = await load('/src/integrations/llm/gemini.ts')
-    const body = buildGeminiBody({
-        messages: [
-            { role: 'system', content: [{ type: 'text', text: 'be brief' }] },
-            { role: 'user', content: [{ type: 'image', mimeType: 'image/png', base64: 'AAA' }, { type: 'text', text: 'read this' }] },
-            { role: 'assistant', content: [{ type: 'text', text: 'ok' }] }
-        ],
-        maxOutputTokens: 500,
-        temperature: 0.05,
-        responseSchema: { name: 's', schema: { type: 'object' } }
-    })
-    assert.deepEqual(body, {
-        contents: [
-            { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'AAA' } }, { text: 'read this' }] },
-            { role: 'model', parts: [{ text: 'ok' }] }
-        ],
-        generationConfig: { maxOutputTokens: 500, temperature: 0.05, responseMimeType: 'application/json', responseJsonSchema: { type: 'object' } },
-        systemInstruction: { parts: [{ text: 'be brief' }] }
-    })
-})
-
-test('Gemini complete sends the key only in the header and parses text + usage', async () => {
-    const { createGeminiProvider } = await load('/src/integrations/llm/gemini.ts')
-    const reply = { candidates: [{ content: { parts: [{ text: '  Hello ' }, { text: 'there  ' }] } }], usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 5 }, modelVersion: 'gemini-3.5-flash-002' }
-    await withFetch(() => jsonResponse(200, reply), async (calls) => {
-        const result = await createGeminiProvider(geminiCtx()).complete(textRequest())
-        assert.equal(calls[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent')
-        assert.ok(!calls[0].url.includes('g-key'))
-        assert.equal(calls[0].init.headers['x-goog-api-key'], 'g-key')
-        assert.deepEqual(result, { text: 'Hello there', provider: 'gemini', model: 'gemini-3.5-flash-002', usage: { inputTokens: 12, outputTokens: 5, costUsd: null } })
-    })
-})
-
-test('Gemini complete maps HTTP errors and blocked prompts to LLMError kinds', async () => {
-    const { createGeminiProvider } = await load('/src/integrations/llm/gemini.ts')
-    const provider = createGeminiProvider(geminiCtx())
-    await withFetch(() => jsonResponse(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }), () => rejectsKind(provider.complete(textRequest()), 'auth'))
-    await withFetch(() => jsonResponse(429, { error: { code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED' } }), () => rejectsKind(provider.complete(textRequest()), 'rate_limit'))
-    await withFetch(() => jsonResponse(404, { error: { code: 404, message: 'models/x is not found', status: 'NOT_FOUND' } }), () => rejectsKind(provider.complete(textRequest()), 'model_unavailable'))
-    await withFetch(() => jsonResponse(200, { promptFeedback: { blockReason: 'SAFETY' } }), () => rejectsKind(provider.complete(textRequest()), 'blocked'))
-    await withFetch(() => jsonResponse(500, 'oops'), () => rejectsKind(provider.complete(textRequest()), 'http'))
-    await rejectsKind(createGeminiProvider(geminiCtx({ apiKey: '' })).complete(textRequest()), 'missing_key')
-})
-
-test('Gemini stream uses alt=sse, keeps leading spaces between chunks and reads final usage', async () => {
-    const { createGeminiProvider } = await load('/src/integrations/llm/gemini.ts')
-    const chunk = (text, extra = {}) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], ...extra })}\n\n`
-    const deltas = []
-    await withFetch(() => sseResponse(chunk('Hello'), chunk(' world'), chunk('!', { usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2 } })), async (calls) => {
-        const result = await createGeminiProvider(geminiCtx()).stream(textRequest(), (t) => deltas.push(t))
-        assert.equal(calls[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:streamGenerateContent?alt=sse')
-        assert.deepEqual(deltas, ['Hello', 'Hello world', 'Hello world!'])
-        assert.equal(result.text, 'Hello world!')
-        assert.deepEqual(result.usage, { inputTokens: 3, outputTokens: 2, costUsd: null })
-    })
-})
-
-test('Gemini stream surfaces a JSON error body returned instead of SSE', async () => {
-    const { createGeminiProvider } = await load('/src/integrations/llm/gemini.ts')
-    await withFetch(() => jsonResponse(403, [{ error: { code: 403, message: 'Permission denied', status: 'PERMISSION_DENIED' } }]),
-        () => rejectsKind(createGeminiProvider(geminiCtx()).stream(textRequest(), () => {}), 'auth'))
-})
-
-test('Gemini provider falls back to the default model for unknown IDs and labels models', async () => {
-    const { createGeminiProvider, geminiModelLabel } = await load('/src/integrations/llm/gemini.ts')
-    assert.equal(createGeminiProvider(geminiCtx({ model: 'nope' })).activeModel(), 'gemini-3.5-flash')
-    assert.equal(geminiModelLabel('gemini-3.1-pro-preview'), 'Gemini 3.1 Pro (Preview)')
-    assert.equal(geminiModelLabel('gemini-9-ultra'), 'Gemini 9 Ultra')
-})
-
-test('registry returns the Gemini provider when gemini is active', async () => {
-    const { getActiveLLMProvider } = await load('/src/integrations/llm/registry.ts')
-    assert.equal(getActiveLLMProvider({ aiProvider: { active: 'gemini' }, ...geminiCtx() }).id, 'gemini')
 })
 
 // ── crypto ───────────────────────────────────────────────────────────────────
@@ -251,7 +172,7 @@ test('ensureOpenRouterCatalogue falls back to the curated list and retries later
 
 test('describeOpenRouterModel summarises context, prices and capabilities', async () => {
     const { describeOpenRouterModel, OPENROUTER_CURATED_MODELS } = await load('/src/integrations/llm/openrouter-models.ts')
-    assert.equal(describeOpenRouterModel(OPENROUTER_CURATED_MODELS[0]), 'Google: Gemini 3.8 Flash · 1.05M context · $0.75/M in · $3.75/M out · reads images · structured output')
+    assert.equal(describeOpenRouterModel(OPENROUTER_CURATED_MODELS[0]), 'Google: Gemini 3.8 Flash · 1.05M context · $0.82/M in · $4.13/M out · reads images · structured output')
 })
 
 // ── OpenRouter provider ──────────────────────────────────────────────────────
@@ -260,7 +181,7 @@ const orState = (overrides = {}) => ({ apiKey: 'or-key', model: 'anthropic/claud
 const orCtx = (overrides) => ({ openRouter: orState(overrides) })
 const orSettings = (overrides = {}) => ({ model: 'anthropic/claude-sonnet-5', fallbackModels: [], dataCollection: 'deny', modelMaxOutputTokens: null, modelContextLength: null, ...overrides })
 
-test('buildOpenRouterBody: string content for text, parts for images, schema + require_parameters, fallbacks, clamp, stream', async () => {
+test('buildOpenRouterBody: string content for text, parts for images, schema, fallbacks, clamp, stream', async () => {
     const { buildOpenRouterBody } = await load('/src/integrations/llm/openrouter.ts')
     const plain = buildOpenRouterBody(textRequest({ maxOutputTokens: 65536 }), orSettings({ modelMaxOutputTokens: 8192 }), false)
     assert.deepEqual(plain, {
@@ -268,7 +189,6 @@ test('buildOpenRouterBody: string content for text, parts for images, schema + r
         messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'how am I doing?' }],
         max_tokens: 8192,
         temperature: 0.25,
-        usage: { include: true },
         provider: { data_collection: 'deny' }
     })
     const rich = buildOpenRouterBody({
@@ -277,7 +197,7 @@ test('buildOpenRouterBody: string content for text, parts for images, schema + r
     }, orSettings({ fallbackModels: ['openai/gpt-6-luna', 'anthropic/claude-sonnet-5'], dataCollection: 'allow' }), true)
     assert.deepEqual(rich.messages[0].content, [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } }, { type: 'text', text: 'read' }])
     assert.deepEqual(rich.models, ['anthropic/claude-sonnet-5', 'openai/gpt-6-luna'])
-    assert.deepEqual(rich.provider, { data_collection: 'allow', require_parameters: true })
+    assert.deepEqual(rich.provider, { data_collection: 'allow' })
     assert.deepEqual(rich.response_format, { type: 'json_schema', json_schema: { name: 'draft', strict: true, schema: { type: 'object' } } })
     assert.equal(rich.stream, true)
     assert.equal(rich.max_tokens, 100)
@@ -310,7 +230,7 @@ test('OpenRouter complete sends attribution headers and parses text, answering m
         assert.equal(calls[0].init.headers.Authorization, 'Bearer or-key')
         assert.equal(calls[0].init.headers['HTTP-Referer'], 'https://gammaledger.com')
         assert.equal(calls[0].init.headers['X-Title'], 'GammaLedger')
-        assert.deepEqual(result, { text: 'Fine.', provider: 'openrouter', model: 'openai/gpt-6-luna', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.00042 } })
+        assert.deepEqual(result, { text: 'Fine.', truncated: false, model: 'openai/gpt-6-luna', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.00042 } })
     })
 })
 
@@ -350,7 +270,7 @@ test('OpenRouter stream ignores comments, stops at [DONE], reads final usage', a
         const result = await createOpenRouterProvider(orCtx()).stream(textRequest(), (t) => deltas.push(t))
         assert.equal(JSON.parse(calls[0].init.body).stream, true)
         assert.deepEqual(deltas, ['Hel', 'Hello'])
-        assert.deepEqual(result, { text: 'Hello', provider: 'openrouter', model: 'anthropic/claude-sonnet-5', usage: { inputTokens: 9, outputTokens: 2, costUsd: 0 } })
+        assert.deepEqual(result, { text: 'Hello', truncated: false, model: 'anthropic/claude-sonnet-5', usage: { inputTokens: 9, outputTokens: 2, costUsd: 0 } })
     })
 })
 
@@ -380,14 +300,8 @@ test('OpenRouter capabilities: catalogue values when known, optimistic when unkn
     assert.equal(createOpenRouterProvider(orCtx({ model: 'not valid' })).activeModel(), 'google/gemini-3.8-flash')
 })
 
-test('registry returns the OpenRouter provider when openrouter is active', async () => {
-    const { getActiveLLMProvider } = await load('/src/integrations/llm/registry.ts')
-    assert.equal(getActiveLLMProvider({ aiProvider: { active: 'openrouter' }, ...geminiCtx(), ...orCtx() }).id, 'openrouter')
-})
-
-test('cache flag: OpenRouter marks flagged text parts with cache_control; Gemini ignores it', async () => {
+test('cache flag: OpenRouter marks flagged text parts with cache_control', async () => {
     const { buildOpenRouterBody } = await load('/src/integrations/llm/openrouter.ts')
-    const { buildGeminiBody } = await load('/src/integrations/llm/gemini.ts')
     const request = {
         messages: [
             { role: 'system', content: [{ type: 'text', text: 'rules' }] },
@@ -400,9 +314,6 @@ test('cache flag: OpenRouter marks flagged text parts with cache_control; Gemini
     assert.equal(body.messages[0].content, 'rules')
     assert.deepEqual(body.messages[1].content, [{ type: 'text', text: 'SNAPSHOT', cache_control: { type: 'ephemeral' } }])
     assert.equal(body.messages[2].content, 'question')
-    const gemini = buildGeminiBody(request)
-    assert.deepEqual(gemini.contents[0], { role: 'user', parts: [{ text: 'SNAPSHOT' }] })
-    assert.ok(!JSON.stringify(gemini).includes('cache'))
 })
 
 // ── run ──────────────────────────────────────────────────────────────────────

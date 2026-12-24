@@ -1,129 +1,101 @@
-// src/integrations/ai-provider.ts — active AI provider: selection, persistence, selector UI.
+// src/integrations/ai-provider.ts — AI settings that do not depend on the model: the reply length limit,
+// the name shown in the chat, and removing what versions with a Gemini option left in the browser.
 // Uses the .call(this, …) delegation pattern.
 
 import { z } from 'zod'
-import { AI_PROVIDER_IDS, AI_PROVIDER_STORAGE_KEY, GEMINI_STORAGE_KEY, type AIProviderId } from '@core/config'
-import { AIProviderSelectionSchema } from '@core/schema'
+import { AI_MAX_TOKENS_STORAGE_KEY, DEFAULT_AI_MAX_TOKENS, RETIRED_GEMINI_STORAGE } from '@core/config'
 import { safeLocalStorage } from '@core/storage'
+import type { AIStatusVariant } from '@types-gl/integrations'
 import type { LLMProvider } from './llm/types.js'
 
-interface AIProviderDisplayContext {
-    getActiveLLMProvider(): LLMProvider
+interface AISettingsContext {
+    aiProvider: { maxOutputTokens: number }
+    updateOpenRouterStatus(message: string, variant?: AIStatusVariant): void
 }
 
-function isAIProviderId(value: unknown): value is AIProviderId {
-    return typeof value === 'string' && (AI_PROVIDER_IDS as readonly string[]).includes(value)
-}
+const MIN_MAX_TOKENS = 1024
 
-function parseAIProviderSelection(raw: string | null): AIProviderId | null {
-    if (!raw) {
-        return null
-    }
-    try {
-        const parsed = AIProviderSelectionSchema.safeParse(JSON.parse(raw))
-        return parsed.success ? parsed.data.active : null
-    } catch {
-        return null
-    }
-}
-
-const GeminiKeyPresenceSchema = z.object({
+const GeminiKeySchema = z.object({
     payload: z.unknown().optional(),
-    apiKey: z.string().optional(),
-    fallback: z.string().optional()
+    apiKey: z.unknown().optional(),
+    fallback: z.unknown().optional()
 })
 
-/** True when the stored Gemini config carries a key (encrypted, plaintext or base64 backup). */
-function geminiConfigHasKey(raw: string | null): boolean {
-    if (!raw) {
-        return false
-    }
+function holdsGeminiKey(raw: string | null): boolean {
+    if (!raw) return false
     try {
-        const parsed = GeminiKeyPresenceSchema.safeParse(JSON.parse(raw))
-        return parsed.success && Boolean(parsed.data.payload || parsed.data.apiKey?.trim() || parsed.data.fallback?.trim())
+        const parsed = GeminiKeySchema.safeParse(JSON.parse(raw))
+        return parsed.success && Boolean(parsed.data.payload || parsed.data.apiKey || parsed.data.fallback)
     } catch {
         return false
     }
 }
 
-/** Existing Gemini users stay on Gemini; everyone else starts on OpenRouter. */
-export function resolveAIProviderSelection(
-    storedSelection: string | null,
-    storedGeminiConfig: string | null
-): { active: AIProviderId; persist: boolean } {
-    const stored = parseAIProviderSelection(storedSelection)
-    if (stored) {
-        return { active: stored, persist: false }
+/** Versions up to 2.13.0 could also use Gemini directly. Returns true when a Gemini key was deleted. */
+function removeGeminiSettings(): boolean {
+    const { CONFIG, SECRET, PROVIDER_CHOICE, MAX_TOKENS } = RETIRED_GEMINI_STORAGE
+    const hadKey = holdsGeminiKey(safeLocalStorage.getItem(CONFIG))
+    // The limit applied to every provider, so it moves to its own name.
+    const maxTokens = safeLocalStorage.getItem(MAX_TOKENS)
+    if (maxTokens !== null && safeLocalStorage.getItem(AI_MAX_TOKENS_STORAGE_KEY) === null) {
+        safeLocalStorage.setItem(AI_MAX_TOKENS_STORAGE_KEY, maxTokens)
     }
-    return { active: geminiConfigHasKey(storedGeminiConfig) ? 'gemini' : 'openrouter', persist: true }
+    for (const key of [CONFIG, SECRET, PROVIDER_CHOICE, MAX_TOKENS]) safeLocalStorage.removeItem(key)
+    return hadKey
 }
 
-function saveActiveAIProvider(active: AIProviderId): void {
-    safeLocalStorage.setItem(AI_PROVIDER_STORAGE_KEY, JSON.stringify({ version: 1, active }))
+export function loadAISettings(this: AISettingsContext): void {
+    if (removeGeminiSettings()) {
+        this.updateOpenRouterStatus('GammaLedger now uses OpenRouter only. Your Gemini key was deleted from this browser.', 'neutral')
+    }
+    const stored = Number.parseInt(safeLocalStorage.getItem(AI_MAX_TOKENS_STORAGE_KEY) ?? '', 10)
+    this.aiProvider.maxOutputTokens = stored > 0 ? stored : DEFAULT_AI_MAX_TOKENS
 }
 
-export function getAIChatDisplayName(this: AIProviderDisplayContext): string {
+function showMaxTokensNote(current: number, message = '', variant: AIStatusVariant = 'neutral'): void {
+    const note = document.getElementById('ai-tokens-status')
+    if (!note) return
+    const base = `Maximum tokens per AI response, including a model's hidden reasoning.${current === DEFAULT_AI_MAX_TOKENS ? '' : ` Currently ${current.toLocaleString()}.`} Default: ${DEFAULT_AI_MAX_TOKENS.toLocaleString()}.`
+    note.textContent = message ? `${message} ${base}` : base
+    note.classList.toggle('is-success', variant === 'success')
+    note.classList.toggle('is-error', variant === 'error')
+}
+
+export function initializeAIMaxTokensControls(this: AISettingsContext): void {
+    const input = document.querySelector<HTMLInputElement>('#ai-max-tokens')
+    if (!input) return
+    input.value = String(this.aiProvider.maxOutputTokens)
+    showMaxTokensNote(this.aiProvider.maxOutputTokens)
+
+    const save = () => {
+        const value = Number.parseInt(input.value, 10)
+        if (!(value >= MIN_MAX_TOKENS)) {
+            showMaxTokensNote(this.aiProvider.maxOutputTokens, `Enter at least ${MIN_MAX_TOKENS.toLocaleString()} tokens.`, 'error')
+            return
+        }
+        this.aiProvider.maxOutputTokens = value
+        safeLocalStorage.setItem(AI_MAX_TOKENS_STORAGE_KEY, String(value))
+        showMaxTokensNote(value, 'Saved.', 'success')
+    }
+    document.getElementById('ai-tokens-save')?.addEventListener('click', (event) => {
+        event.preventDefault()
+        save()
+    })
+    input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        save()
+    })
+    document.getElementById('ai-tokens-reset')?.addEventListener('click', (event) => {
+        event.preventDefault()
+        this.aiProvider.maxOutputTokens = DEFAULT_AI_MAX_TOKENS
+        safeLocalStorage.removeItem(AI_MAX_TOKENS_STORAGE_KEY)
+        input.value = String(DEFAULT_AI_MAX_TOKENS)
+        showMaxTokensNote(DEFAULT_AI_MAX_TOKENS, 'Reset.')
+    })
+}
+
+export function getAIChatDisplayName(this: { getActiveLLMProvider(): LLMProvider }): string {
     const provider = this.getActiveLLMProvider()
     return provider.modelLabel(provider.activeModel()) || provider.displayName
-}
-
-interface AIProviderSelectorContext {
-    aiProvider: { active: AIProviderId }
-    initializeAIChat(): void
-    updateAIChatHeader(): void
-    renderAIProviderSelector(): void
-    setActiveAIProvider(active: AIProviderId): void
-    ensureOpenRouterModels(): Promise<unknown>
-}
-
-/** Runs after the Gemini and OpenRouter configs have loaded. */
-export function loadActiveAIProvider(this: AIProviderSelectorContext): void {
-    const resolved = resolveAIProviderSelection(
-        safeLocalStorage.getItem(AI_PROVIDER_STORAGE_KEY),
-        safeLocalStorage.getItem(GEMINI_STORAGE_KEY)
-    )
-    this.aiProvider.active = resolved.active
-    if (resolved.persist) {
-        saveActiveAIProvider(resolved.active)
-    }
-}
-
-export function setActiveAIProvider(this: AIProviderSelectorContext, active: AIProviderId): void {
-    if (this.aiProvider.active === active) {
-        this.renderAIProviderSelector()
-        return
-    }
-    this.aiProvider.active = active
-    saveActiveAIProvider(active)
-    this.renderAIProviderSelector()
-    if (active === 'openrouter') {
-        void this.ensureOpenRouterModels()
-    }
-    // New provider → new chat session (and consent is re-checked on next open).
-    this.initializeAIChat()
-    this.updateAIChatHeader()
-}
-
-export function renderAIProviderSelector(this: AIProviderSelectorContext): void {
-    document.querySelectorAll<HTMLElement>('[data-ai-provider]').forEach((button) => {
-        const selected = button.dataset.aiProvider === this.aiProvider.active
-        button.setAttribute('aria-checked', String(selected))
-        button.classList.toggle('is-active', selected)
-    })
-    document.querySelectorAll<HTMLElement>('[data-ai-provider-fields]').forEach((panel) => {
-        panel.hidden = panel.dataset.aiProviderFields !== this.aiProvider.active
-    })
-}
-
-export function initializeAIProviderControls(this: AIProviderSelectorContext): void {
-    document.querySelectorAll<HTMLElement>('[data-ai-provider]').forEach((button) => {
-        button.addEventListener('click', (event) => {
-            event.preventDefault()
-            const id = button.dataset.aiProvider
-            if (isAIProviderId(id)) {
-                this.setActiveAIProvider(id)
-            }
-        })
-    })
-    this.renderAIProviderSelector()
 }

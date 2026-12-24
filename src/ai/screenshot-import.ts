@@ -155,6 +155,10 @@ async function preprocessScreenshotFile(file: File): Promise<PreparedScreenshotI
             wasResized: scale < 1
         };
     } catch (_error) {
+        // OpenRouter takes PNG, JPEG, WebP and GIF, so a HEIC photo only works where the browser can convert it.
+        if (mimeType === 'image/heic' || mimeType === 'image/heif') {
+            throw new Error('This browser cannot open HEIC photos. Save the picture as PNG or JPEG and attach that.');
+        }
         const dataUrl = await blobToDataUrl(file);
         const dimensions = await blobToImageDimensions(file);
         return {
@@ -173,7 +177,14 @@ function numberOrEmpty(value: unknown): number | '' {
     if (value === null || value === undefined || value === '') {
         return '';
     }
-    const numeric = Number(String(value).replace(/,/g, '.'));
+    // Of two kinds of separator the last one is the decimal mark; "1,234" groups thousands, "2,35" does not.
+    let text = String(value).replace(/[$\s]/g, '');
+    if (/^-?\d{1,3}(,\d{3})+$/.test(text) || text.lastIndexOf('.') > text.lastIndexOf(',')) {
+        text = text.replace(/,/g, '');
+    } else if (text.includes(',')) {
+        text = text.replace(/\./g, '').replace(',', '.');
+    }
+    const numeric = Number(text);
     return Number.isFinite(numeric) ? numeric : '';
 }
 
@@ -186,11 +197,16 @@ function isoDateOrEmpty(value: unknown): string {
     if (!text) {
         return '';
     }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-        return text;
+    const isoDay = /^\d{4}-\d{2}-\d{2}(?=$|T)/.exec(text);
+    if (isoDay) {
+        return isoDay[0];
     }
+    // Other forms are read in local time, so the day must come from local time as well.
     const date = new Date(text);
-    return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
 }
 
 function normalizeDraftOptionAction(value: unknown): string {

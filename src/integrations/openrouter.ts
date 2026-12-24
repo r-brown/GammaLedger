@@ -5,8 +5,7 @@ import {
     DEFAULT_OPENROUTER_MODEL,
     OPENROUTER_MAX_FALLBACK_MODELS,
     OPENROUTER_SECRET_STORAGE_KEY,
-    OPENROUTER_STORAGE_KEY,
-    type AIProviderId
+    OPENROUTER_STORAGE_KEY
 } from '@core/config'
 import { OpenRouterConfigSchema, type OpenRouterConfig } from '@core/schema'
 import { safeLocalStorage } from '@core/storage'
@@ -25,7 +24,6 @@ import type { OpenRouterModel } from './llm/types.js'
 
 interface OpenRouterSettingsContext {
     openRouter: OpenRouterState
-    aiProvider: { active: AIProviderId }
     getCrypto(): Crypto | null
     initializeAIChat(): void
     updateAIChatHeader(): void
@@ -466,7 +464,7 @@ export function initializeOpenRouterControls(this: OpenRouterSettingsContext): v
         this.updateOpenRouterStatus(this.openRouter.apiKey ? 'API key loaded' : 'Not set', this.openRouter.apiKey ? 'success' : 'neutral')
     }
     this.renderOpenRouterModelOptions()
-    if (this.openRouter.apiKey && this.aiProvider.active === 'openrouter') {
+    if (this.openRouter.apiKey) {
         void this.ensureOpenRouterModels()
     }
 }

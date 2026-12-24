@@ -16,7 +16,7 @@ declare global {
 }
 import {
     APP_CONFIG,
-    DEFAULT_GEMINI_MODEL,
+    DEFAULT_AI_MAX_TOKENS,
     SHARE_CARD_EXPORT_SIZE,
     DEFAULT_FINNHUB_RATE_LIMIT,
     DEFAULT_OPENROUTER_MODEL
@@ -29,9 +29,9 @@ import { safeLocalStorage } from './core/storage.js';
 import { parseCsvRow } from './utils/import-csv.js';
 import { AIInsightsAgent } from './ai/insights-agent.js';
 import { gatherCoachContext } from './ai/coach-context.js';
-import { getActiveLLMProvider as resolveActiveLLMProvider } from './integrations/llm/registry.js';
-import type { LLMProvider, LLMProviderId } from './integrations/llm/types.js';
-import type { AIStatusVariant, FinnhubState, GeminiState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
+import { createOpenRouterProvider } from './integrations/llm/openrouter.js';
+import type { LLMProvider } from './integrations/llm/types.js';
+import type { AIStatusVariant, FinnhubState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
 import * as legsModule from './trades/legs.js';
 import * as legSummaryModule from './trades/leg-summary.js';
 import * as lifecycleModule from './trades/lifecycle.js';
@@ -53,7 +53,6 @@ import * as priceCellModule from './integrations/finnhub/price-cell.js';
 import * as marketStatusModule from './integrations/finnhub/market-status.js';
 import * as companyDataModule from './integrations/finnhub/company-data.js';
 import * as schwabModule from './integrations/schwab.js';
-import * as geminiIntegrationModule from './integrations/gemini.js';
 import * as aiProviderModule from './integrations/ai-provider.js';
 import * as openRouterIntegrationModule from './integrations/openrouter.js';
 import * as jevModule from './integrations/jev.js';
@@ -186,9 +185,8 @@ class GammaLedger {
     declare aiCoachConsent: AICoachConsentState
     declare finnhub: FinnhubState
     declare schwab: SchwabState
-    declare gemini: GeminiState
     declare aiAgent: AIInsightsAgent | null
-    declare aiProvider: { active: LLMProviderId; maxOutputTokens: number }
+    declare aiProvider: { maxOutputTokens: number }
     declare openRouter: OpenRouterState
     declare jev: JevState
     declare aiReadCache: Map<string, import('./types/ai.js').AIReadView | 'loading' | 'error'>
@@ -366,20 +364,7 @@ class GammaLedger {
             elements: {}
         };
 
-        this.gemini = {
-            apiKey: '',
-            encryptionKey: null,
-            model: DEFAULT_GEMINI_MODEL,
-            statusTimeoutId: null,
-            lastStatus: null,
-            pendingStatus: null,
-            elements: {}
-        };
-
-        this.aiProvider = {
-            active: 'gemini',
-            maxOutputTokens: this.loadGeminiMaxTokensFromStorage()
-        };
+        this.aiProvider = { maxOutputTokens: DEFAULT_AI_MAX_TOKENS };
 
         this.openRouter = {
             apiKey: '',
@@ -537,9 +522,6 @@ class GammaLedger {
         this.cleanupSchwab();
         this.releaseCreditPlaybookGrid();
         // Clear all timeouts
-        if (this.gemini?.statusTimeoutId) {
-            clearTimeout(this.gemini.statusTimeoutId);
-        }
         if (this.openRouter?.statusTimeoutId) {
             clearTimeout(this.openRouter.statusTimeoutId);
         }
@@ -1091,8 +1073,6 @@ class GammaLedger {
 
     generateMonteCarloProjection(dailyReturns: number[] = [], options: Parameters<typeof monteCarloModule.generateMonteCarloProjection>[1] = {}) { return monteCarloModule.generateMonteCarloProjection(dailyReturns, options); }
 
-    initializeGeminiControls() { return geminiIntegrationModule.initializeGeminiControls.call(this); }
-
     async loadOpenRouterConfigFromStorage() { return openRouterIntegrationModule.loadOpenRouterConfigFromStorage.call(this); }
 
     initializeOpenRouterControls() { return openRouterIntegrationModule.initializeOpenRouterControls.call(this); }
@@ -1128,43 +1108,15 @@ class GammaLedger {
 
     renderOpenRouterModelOptions() { return openRouterIntegrationModule.renderOpenRouterModelOptions.call(this); }
 
-    loadActiveAIProvider() { return aiProviderModule.loadActiveAIProvider.call(this); }
+    loadAISettings() { return aiProviderModule.loadAISettings.call(this); }
 
     loadAccountSizeFromStorage() { return accountSizeModule.loadAccountSizeFromStorage.call(this); }
 
     initializeAccountSizeControls() { return accountSizeModule.initializeAccountSizeControls.call(this); }
 
-    setActiveAIProvider(active: Parameters<typeof aiProviderModule.setActiveAIProvider>[0]) { return aiProviderModule.setActiveAIProvider.call(this, active); }
-
-    renderAIProviderSelector() { return aiProviderModule.renderAIProviderSelector.call(this); }
-
-    initializeAIProviderControls() { return aiProviderModule.initializeAIProviderControls.call(this); }
-
-    initializeGeminiMaxTokensControls() { return geminiIntegrationModule.initializeGeminiMaxTokensControls.call(this); }
-
-    updateGeminiTokensStatus(element: HTMLElement | null, message: string | null = null, variant: AIStatusVariant = 'neutral') { return geminiIntegrationModule.updateGeminiTokensStatus.call(this, element, message, variant); }
-
-    syncGeminiControlsFromState(options: Parameters<typeof geminiIntegrationModule.syncGeminiControlsFromState>[0] = {}) { return geminiIntegrationModule.syncGeminiControlsFromState.call(this, options); }
-
-    flushPendingGeminiStatus() { return geminiIntegrationModule.flushPendingGeminiStatus.call(this); }
+    initializeAIMaxTokensControls() { return aiProviderModule.initializeAIMaxTokensControls.call(this); }
 
     updateAIChatHeader() { return aiChatModule.updateAIChatHeader.call(this); }
-
-    updateGeminiStatus(message: string, variant: AIStatusVariant = 'neutral', autoClearMs = 0) { return geminiIntegrationModule.updateGeminiStatus.call(this, message, variant, autoClearMs); }
-
-    setGeminiApiKey(value: string, options: Parameters<typeof geminiIntegrationModule.setGeminiApiKey>[1] = {}) { return geminiIntegrationModule.setGeminiApiKey.call(this, value, options); }
-
-    setGeminiModel(value: string) { return geminiIntegrationModule.setGeminiModel.call(this, value); }
-
-    async loadGeminiConfigFromStorage() { return geminiIntegrationModule.loadGeminiConfigFromStorage.call(this); }
-
-    saveGeminiConfigToStorage(options: Parameters<typeof geminiIntegrationModule.saveGeminiConfigToStorage>[0] = {}) { return geminiIntegrationModule.saveGeminiConfigToStorage.call(this, options); }
-
-    removeGeminiEncryptionKey() { return geminiIntegrationModule.removeGeminiEncryptionKey.call(this); }
-
-    async ensureGeminiEncryptionKey(cryptoApi = this.getCrypto()) { return geminiIntegrationModule.ensureGeminiEncryptionKey.call(this, cryptoApi); }
-
-    async encryptAndStoreGeminiApiKey(cryptoApi = this.getCrypto()) { return geminiIntegrationModule.encryptAndStoreGeminiApiKey.call(this, cryptoApi); }
 
     initializeFinnhubControls() { return finnhubSettingsModule.initializeFinnhubControls.call(this); }
 
@@ -1220,13 +1172,6 @@ class GammaLedger {
 
     removeFinnhubRateLimitFromStorage() { return finnhubSettingsModule.removeFinnhubRateLimitFromStorage.call(this); }
 
-    // Gemini max tokens storage methods
-    loadGeminiMaxTokensFromStorage() { return geminiIntegrationModule.loadGeminiMaxTokensFromStorage.call(this); }
-
-    saveGeminiMaxTokensToStorage() { return geminiIntegrationModule.saveGeminiMaxTokensToStorage.call(this); }
-
-    removeGeminiMaxTokensFromStorage() { return geminiIntegrationModule.removeGeminiMaxTokensFromStorage.call(this); }
-
     updateDefaultFeeStatus(element: HTMLElement | null, message: string | null = null, variant = 'neutral', duration = 4000) { return defaultFeeModule.updateDefaultFeeStatus.call(this, element, message, variant, duration); }
 
     /**
@@ -1277,7 +1222,7 @@ class GammaLedger {
 
     getAIChatDisplayName() { return aiProviderModule.getAIChatDisplayName.call(this); }
 
-    getActiveLLMProvider(): LLMProvider { return resolveActiveLLMProvider(this); }
+    getActiveLLMProvider(): LLMProvider { return createOpenRouterProvider(this); }
 
     buildCoachContext(): string { return gatherCoachContext.call(this); }
 
@@ -1706,8 +1651,6 @@ class GammaLedger {
 
     formatDate(dateString: string | null | undefined) { return dates.formatDate(dateString); }
 }
-
-// AI agent classes have moved to src/ai/{local,gemini}-agent.js.
 
 // Initialize the application when DOM is ready
 document.addEventListener('DOMContentLoaded', function () {

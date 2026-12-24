@@ -37,17 +37,17 @@ const JEV_OK = {
 test('JEV via OpenRouter: Decisions endpoint, OpenRouter key and attribution headers, body {model, state, questions}', async () => {
     const { createJevProvider } = await load('/src/integrations/decision/jev.ts')
     await withFetch(() => jsonResponse(200, { id: 'gen-1', provider: 'TypeSafe', ...JEV_OK, usage: { input_tokens: 1000, output_tokens: 3, cost: 0.00005 } }), async (calls) => {
-        const result = await createJevProvider({ openRouter: { apiKey: ' sk-or-key ' } }).decide({ state: { ticker: 'VEEV' }, questions: Q })
-        assert.equal(calls[0].url, 'https://openrouter.ai/api/alpha/decisions')
+        const result = await createJevProvider({ openRouter: { apiKey: ' sk-or-key ', dataCollection: 'deny' } }).decide({ state: { ticker: 'VEEV' }, questions: Q })
+        assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/decisions')
         assert.equal(calls[0].init.headers.Authorization, 'Bearer sk-or-key')
         assert.equal(calls[0].init.headers['X-Title'], 'GammaLedger')
-        assert.deepEqual(JSON.parse(calls[0].init.body), { model: 'typesafe/jev-1.14', state: { ticker: 'VEEV' }, questions: Q })
+        assert.deepEqual(JSON.parse(calls[0].init.body), { model: 'typesafe/jev-1.14', state: { ticker: 'VEEV' }, questions: Q, provider: { data_collection: 'deny' } })
         assert.equal(result.engine, 'jev')
         assert.equal(result.calibrated, true)
         assert.equal(result.answers.read.choice, 'bullish')
         assert.equal(result.answers.read.confidence, 0.62)
         assert.equal(result.answers.drift.noul, 0.81)
-        assert.equal(result.usage.costUsd, 0.00005)              // OpenRouter's own cost wins
+        assert.equal(result.usage.costUsd, 0.00005)              // what OpenRouter charged
     })
     // Answers without a "type" tag, a bare noul number, no score confidence, no usage cost
     const bare = { model: 'typesafe/jev-1.14-20261001', answers: { read: { choice: 'neutral', probabilities: { neutral: 0.6 } }, urgency: { score: 1.4 }, drift: 0.3 }, usage: { input_tokens: 1000 } }
@@ -57,7 +57,7 @@ test('JEV via OpenRouter: Decisions endpoint, OpenRouter key and attribution hea
         assert.deepEqual(result.answers.urgency, { type: 'score', score: 1.4, probabilities: {}, confidence: null })
         assert.deepEqual(result.answers.drift, { type: 'noul', noul: 0.3 })
         assert.equal(result.model, 'typesafe/jev-1.14-20261001')
-        assert.equal(result.usage.costUsd, 1000 * 0.042 / 1e6)
+        assert.equal(result.usage.costUsd, null)                 // never estimated
     })
 })
 
@@ -116,16 +116,14 @@ test('LLM adapter rejects an out-of-set choice as bad_response', async () => {
     assert.throws(() => parseAdapterAnswers(Q, '{"read":{"choice":"moon"},"urgency":{"level":0},"drift":{"answer":false}}'), (e) => e.kind === 'bad_response')
 })
 
-test('resolveDecisionEngine: consent v2 and a configured model required; JEV whenever OpenRouter is active and reachable', async () => {
+test('resolveDecisionEngine: consent v2 and a configured model required; JEV whenever it is reachable', async () => {
     const { resolveDecisionEngine } = await load('/src/integrations/decision/registry.ts')
     const v2 = { at: 't', provider: 'openrouter', version: 2 }
-    const base = { consent: v2, activeLlm: 'openrouter', llmConfigured: true, jevReachable: true }
+    const base = { consent: v2, llmConfigured: true, jevReachable: true }
     assert.equal(resolveDecisionEngine(base), 'jev')
     assert.equal(resolveDecisionEngine({ ...base, jevReachable: false }), 'llm')
-    assert.equal(resolveDecisionEngine({ ...base, activeLlm: 'gemini', consent: { ...v2, provider: 'gemini' } }), 'llm')
     assert.equal(resolveDecisionEngine({ ...base, llmConfigured: false }), null)
     assert.equal(resolveDecisionEngine({ ...base, consent: { at: 't', provider: 'openrouter' } }), null)   // v1
-    assert.equal(resolveDecisionEngine({ ...base, consent: { ...v2, provider: 'gemini' } }), null)        // consent for another provider
     assert.equal(resolveDecisionEngine({ ...base, consent: null }), null)
 })
 
@@ -135,7 +133,7 @@ const fakeLlm = (onComplete) => ({
     complete: async () => onComplete()
 })
 const decisionCtx = (llm) => ({
-    aiProvider: { active: 'openrouter' }, openRouter: { apiKey: 'k' }, jev: { reachable: true },
+    openRouter: { apiKey: 'k' }, jev: { reachable: true },
     getActiveLLMProvider: () => llm, getAICoachConsent: () => ({ at: 't', provider: 'openrouter', version: 2 })
 })
 
@@ -205,8 +203,8 @@ test('decideWithFallback jevOnly: never calls the LLM (automatic thesis checks)'
     const { decideWithFallback } = await load('/src/integrations/decision/registry.ts')
     let llmCalls = 0
     const llm = fakeLlm(() => { llmCalls += 1; return { text: '{}', provider: 'openrouter', model: 'm', usage: null } })
-    const gemini = { ...decisionCtx(llm), aiProvider: { active: 'gemini' }, getAICoachConsent: () => ({ at: 't', provider: 'gemini', version: 2 }) }
-    assert.equal(await decideWithFallback(gemini, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)
+    const withoutJev = { ...decisionCtx(llm), jev: { reachable: false } }
+    assert.equal(await decideWithFallback(withoutJev, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)
     const jevCtx = decisionCtx(llm)
     await withFetch(() => { throw new TypeError('Failed to fetch') }, async () => {
         assert.equal(await decideWithFallback(jevCtx, { state: {}, questions: { a: { type: 'noul', instructions: 'x' } } }, { jevOnly: true }), null)

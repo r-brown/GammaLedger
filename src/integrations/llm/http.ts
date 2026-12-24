@@ -4,20 +4,25 @@ import { LLMError } from './types.js'
 
 /**
  * Runs `run` with an AbortSignal that fires after `timeoutMs` or when
- * `externalSignal` aborts. The timer covers the whole callback, so a streamed
- * body read inside `run` is bounded too. Failures come out as LLMError.
+ * `externalSignal` aborts. The timer covers the whole callback; a streamed body
+ * calls `stillAlive` for each part, which starts the time again. Failures come out as LLMError.
  */
 export async function runWithTimeout<T>(
     timeoutMs: number,
     externalSignal: AbortSignal | undefined,
-    run: (signal: AbortSignal) => Promise<T>
+    run: (signal: AbortSignal, stillAlive: () => void) => Promise<T>
 ): Promise<T> {
     const controller = new AbortController()
     let timedOut = false
-    const timer = setTimeout(() => {
+    const startTimer = () => setTimeout(() => {
         timedOut = true
         controller.abort()
     }, timeoutMs)
+    let timer = startTimer()
+    const stillAlive = () => {
+        clearTimeout(timer)
+        timer = startTimer()
+    }
     const forwardAbort = () => controller.abort()
     if (externalSignal?.aborted) {
         controller.abort()
@@ -25,7 +30,7 @@ export async function runWithTimeout<T>(
     externalSignal?.addEventListener('abort', forwardAbort, { once: true })
 
     try {
-        return await run(controller.signal)
+        return await run(controller.signal, stillAlive)
     } catch (error) {
         if (timedOut) {
             throw new LLMError('timeout', `No response after ${Math.round(timeoutMs / 1000)} s`)
