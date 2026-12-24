@@ -141,6 +141,27 @@ it('importing the same CSV file again changes nothing; a closing order updates t
     expect(app.notices[2]).toBe('success: Robinhood import complete: 1 trade updated.')
 })
 
+it('shows the summary, the queue and the log only when they have content', () => {
+    for (const id of ['import-summary', 'import-log', 'import-merge-list']) {
+        const section = document.createElement('section')
+        $(id).replaceWith(section)
+        section.append(Object.assign(document.createElement('div'), { id }))
+    }
+    const shown = () => ['import-summary', 'import-merge-list', 'import-log'].map(id => !$(id).closest('section')!.hidden)
+    const app = openPage()
+    app.renderImportLog()
+    app.renderImportSummary()
+    app.refreshImportMergeList()
+    expect(shown()).toEqual([false, false, false])
+    app.appendImportLog({ message: 'Read 1 file.' })
+    app.importSummary = { stats: {}, timestamp: new Date() }
+    app.renderImportSummary()
+    app.stats([{ ...soldPut('A'), importReview: true }])
+    app.getImportReviewTrades = () => app.trades
+    app.refreshImportMergeList()
+    expect(shown()).toEqual([true, true, true])
+})
+
 describe('the review queue', () => {
     const waiting = (id: string, changes = {}) => soldPut(id, { importReview: true, importBatchId: 'RH-1', openedDate: '2026-11-02', ...changes })
     const card = (id: string) => document.querySelector(`.import-merge-card[data-trade-id="${id}"]`)!

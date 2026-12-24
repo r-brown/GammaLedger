@@ -94,3 +94,13 @@ test('the all-in total says which positions it cannot include', () => {
     context.renderCreditPlaybookMetrics(rowsOf(closedSpread))
     expect(cardOf('All-in marked P&L')).toEqual(['$100.00', 'Realized + unrealized options + stock P&L'])
 })
+
+test('four figures are shown, the others open on request and stay open', () => {
+    const labels = (root: string) => [...document.querySelectorAll(`${root} .card-subtitle`)].map(item => item.textContent)
+    context.renderCreditPlaybookMetrics(rowsOf(openSpread))
+    expect(labels('#credit-playbook-metrics > .credit-playbook-metric-grid')).toEqual(['All-in marked P&L', 'Net Premium', 'Win Rate', 'Active Risk'])
+    expect(labels('details')).toHaveLength(6)
+    document.querySelector('details')!.open = true
+    context.renderCreditPlaybookMetrics(rowsOf(closedSpread))
+    expect(document.querySelector('details')!.open).toBe(true)
+})

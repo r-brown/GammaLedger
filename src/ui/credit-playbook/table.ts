@@ -548,7 +548,7 @@ function buildCreditPlaybookColumnDefs(
         { colId: 'status', headerName: 'Status', width: 115, valueGetter: params => params.data ? getPairStatus(params.data).label : '', cellRenderer: (params: ICellRendererParams<LegPair>) => params.data ? createStatusBadge(params.data) : '—', filter: 'agTextColumnFilter' },
         { colId: 'quantity', field: 'quantity', headerName: 'Exposure', width: 170, valueFormatter: params => formatCreditExposure(params.data), filter: 'agNumberColumnFilter' },
         { colId: 'pricePerContract', field: 'pricePerContract', headerName: 'Price/Contract', width: 145, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(params.value) : '—', filter: 'agNumberColumnFilter' },
-        { colId: 'fees', field: 'fees', headerName: 'Fees', width: 105, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(Math.abs(params.value as number)) : '—', cellClass: 'pl-negative', filter: 'agNumberColumnFilter' },
+        { colId: 'fees', field: 'fees', headerName: 'Fees', width: 105, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(Math.abs(params.value as number)) : '—', filter: 'agNumberColumnFilter' },
         { colId: 'premium', field: 'premium', headerName: 'Net Premium', width: 130, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(params.value) : '—', cellClass: params => signedClass(params.value), filter: 'agNumberColumnFilter' },
         { colId: 'optionPL', field: 'optionPL', headerName: 'Realized Option P&L', width: 165, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(params.value) : '—', cellClass: params => signedClass(params.value), filter: 'agNumberColumnFilter' },
         { colId: 'unrealizedOptionPL', field: 'unrealizedOptionPL', headerName: 'Unrealized Option P&L', width: 175, valueFormatter: params => Number.isFinite(params.value as number) ? this.formatCurrency(params.value) : '—', cellClass: params => signedClass(params.value), filter: 'agNumberColumnFilter' },
@@ -599,6 +599,11 @@ function buildCreditPlaybookColumnDefs(
     ];
 }
 
+const MAX_ROWS_AT_FULL_HEIGHT = 12;
+
+/** A short list takes only the height it needs, a long one scrolls inside the table. */
+const layoutFor = (rows: number): 'normal' | 'autoHeight' => (rows > MAX_ROWS_AT_FULL_HEIGHT ? 'normal' : 'autoHeight');
+
 function createCreditPlaybookGridOptions(
     this: PlaybookTableContext,
     rows: LegPair[],
@@ -621,6 +626,7 @@ function createCreditPlaybookGridOptions(
         getRowHeight: params => (params.node.data as LegPair)?._isDetailRow ? 420 : 46,
         rowHeight: 46,
         headerHeight: 44,
+        domLayout: layoutFor(rows.length),
         rowBuffer: 16,
         animateRows: false,
         onSortChanged: (event: SortChangedEvent<LegPair>) => {
@@ -671,6 +677,7 @@ export function renderCreditPlaybookTableFromLegPairs(this: PlaybookTableContext
     syncCreditQuoteEntries(rows, quoteEntries);
     this.creditPlaybookQuoteEntries = quoteEntries;
 
+    gridRoot.classList.toggle('credit-playbook-grid--scrolls', layoutFor(rows.length) === 'normal');
     if (!this.creditPlaybookGridApi || this.creditPlaybookGridApi.isDestroyed()) {
         this.creditPlaybookGridApi = createGrid(
             gridRoot,
@@ -684,10 +691,10 @@ export function renderCreditPlaybookTableFromLegPairs(this: PlaybookTableContext
             this.creditPlaybookGridApi.setFilterModel(this.creditPlaybookGridState.filterModel);
         }
     } else {
-        this.creditPlaybookGridApi.setGridOption(
-            'rowData',
-            buildCreditPlaybookRowsWithDetail(rows, this.creditPlaybookExpandedTradeId)
-        );
+        this.creditPlaybookGridApi.updateGridOptions({
+            domLayout: layoutFor(rows.length),
+            rowData: buildCreditPlaybookRowsWithDetail(rows, this.creditPlaybookExpandedTradeId)
+        });
     }
 
     // A detached cell just means that column is not currently rendered — drop the

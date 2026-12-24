@@ -21,7 +21,7 @@ interface PnlContext extends ReuseContext {
     getCapitalAtRisk(trade: EnrichedTrade | null | undefined): number
     getPeakCapitalAtRisk(trade: EnrichedTrade): number
     calculatePL(trade: EnrichedTrade | null | undefined): DollarAmount
-    calculateROI(trade: EnrichedTrade): number
+    calculateROI(trade: EnrichedTrade): number | null
     calculateDaysHeld(trade: EnrichedTrade | null | undefined): number
     isClosedStatus(status: string | null | undefined): boolean
     summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
@@ -67,13 +67,13 @@ export function calculateRealizedPL(
 }
 
 /**
- * ROI of held shares against their effective cost basis. Undefined (0) when the basis is not
+ * ROI of held shares against their effective cost basis. Null when the basis is not
  * positive — e.g. a wheel whose premiums already exceed the stock cost — where dividing would
  * flip the sign (a +$2,467 position read as -1,502%).
  */
-export function calculateBasisROI(unrealizedPL: number, effectiveCostBasis: number): number {
+export function calculateBasisROI(unrealizedPL: number, effectiveCostBasis: number): number | null {
     if (!Number.isFinite(unrealizedPL) || !Number.isFinite(effectiveCostBasis) || !(effectiveCostBasis > 0)) {
-        return 0;
+        return null;
     }
     return parseFloat(((unrealizedPL / effectiveCostBasis) * 100).toFixed(2));
 }
@@ -81,13 +81,14 @@ export function calculateBasisROI(unrealizedPL: number, effectiveCostBasis: numb
 /**
  * Return on investment as a percentage (e.g. 15.5 = 15.5%): the P&L of the whole trade on the
  * most it had at risk. What is left at risk would be too small once part of it is closed.
+ * Null when there is nothing to divide by: no risk is known, or the loss has no limit.
  */
-export function calculateROI(this: PnlContext, trade: EnrichedTrade): number {
+export function calculateROI(this: PnlContext, trade: EnrichedTrade): number | null {
     const pl = this.calculatePL(trade);
     const capital = this.getPeakCapitalAtRisk(trade);
 
-    if (!(capital > 0)) {
-        return 0;
+    if (!(capital > 0) || !Number.isFinite(capital)) {
+        return null;
     }
 
     return parseFloat(((pl / capital) * 100).toFixed(2));
@@ -109,10 +110,11 @@ export function getCapitalAtRisk(this: PnlContext, trade: EnrichedTrade | null |
     return this.calculateMaxRisk(trade);
 }
 
-/** ROI of a finished trade scaled to a period: ROI × period ÷ days held, without compounding. */
-function periodROI(context: PnlContext, trade: EnrichedTrade | null | undefined, period: number): number {
+/** ROI of a finished trade scaled to a period: ROI × period ÷ days held, without compounding. Null when the ROI is. */
+function periodROI(context: PnlContext, trade: EnrichedTrade | null | undefined, period: number): number | null {
     if (!trade || !context.isClosedStatus(trade.status)) return 0;
-    const roi = Number.isFinite(Number(trade.roi)) ? Number(trade.roi) : context.calculateROI(trade);
+    const roi = Number.isFinite(trade.roi) ? trade.roi : context.calculateROI(trade);
+    if (roi === null) return null;
     const daysHeld = Math.max(1, Number(trade.daysHeld) || context.calculateDaysHeld(trade));
     return parseFloat(((period * roi) / daysHeld).toFixed(2));
 }
@@ -122,15 +124,15 @@ function periodROI(context: PnlContext, trade: EnrichedTrade | null | undefined,
  * collateral; compounding would turn a 2% one-day trade into ~137,000% a year. Disclosed in the
  * UI tooltips.
  */
-export function calculateAnnualizedROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
+export function calculateAnnualizedROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number | null {
     return periodROI(this, trade, 365);
 }
 
-export function calculateWeeklyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
+export function calculateWeeklyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number | null {
     return periodROI(this, trade, 7);
 }
 
-export function calculateMonthlyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number {
+export function calculateMonthlyROI(this: PnlContext, trade: EnrichedTrade | null | undefined): number | null {
     return periodROI(this, trade, 30);
 }
 

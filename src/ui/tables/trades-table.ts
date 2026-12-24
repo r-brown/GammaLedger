@@ -1,6 +1,8 @@
 // src/ui/tables/trades-table.ts — Wave 9: Trades table rendering and actions.
 // Uses the .call(this, …) delegation pattern.
 
+import { isNarrowViewport } from './active-positions'
+import { createRowMenuButton } from './row-menu'
 import { noRowsMessage } from './no-rows'
 import {
   createGrid,
@@ -51,6 +53,7 @@ interface TradesTableContext extends PositionDetailPanelContext {
   filterTrades(): void
   renderTradesTable(trades?: TradeRecord[]): void
   updateDashboard(): void
+  discardTradeDraft(): boolean
   resetAddTradeForm(): void
   renderLegForms(legs: unknown[]): void
   showView(viewName: string): void
@@ -194,20 +197,24 @@ function createActionsRenderer(
         this.editTrade(trade.id, trade);
     });
 
-    const deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.className = 'action-btn action-btn--delete';
-    deleteButton.textContent = 'Delete';
-    deleteButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        this.deleteTrade(trade.id, trade);
-    });
+    const menuButton = createRowMenuButton(`More for ${String(trade.ticker || 'this trade')}`, [
+        { label: 'Delete trade', danger: true, run: () => this.deleteTrade(trade.id, trade) }
+    ]);
 
-    wrapper.append(editButton, deleteButton);
+    wrapper.append(editButton, menuButton);
     return wrapper;
 }
 
+/** On a phone one column fits between the ticker and the actions: the result. */
 function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
+    const all = allTradeColumns.call(this);
+    if (!isNarrowViewport()) return all;
+    const first = all.filter(def => def.colId === 'pl');
+    const at = all.findIndex(def => def.colId === 'strategy');
+    return [...all.slice(0, at), ...first, ...all.slice(at).filter(def => def.colId !== 'pl')];
+}
+
+function allTradeColumns(this: TradesTableContext): ColDef<TradeRecord>[] {
     return [
         {
             colId: MERGE_COLUMN_ID,
@@ -261,9 +268,60 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             filter: 'agTextColumnFilter'
         },
         {
+            colId: 'pl',
+            headerName: 'P&L',
+            width: 125,
+            valueGetter: params => toFiniteNumber(params.data?.pl),
+            cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
+                const trade = params.data || {};
+                const plValue = toFiniteNumber(trade.pl);
+                const text = plValue !== null ? this.formatCurrency(plValue, { signed: true }) : '—';
+                const formulaIcon = trade.strategy && plValue !== null
+                    ? this.createFormulaIcon(trade, 'pl')
+                    : null;
+                const metricEl = createMetricElement(text, formulaIcon);
+                if (formulaIcon) {
+                    attachCellHoverTooltip(metricEl, formulaIcon, (anchor, tip) => this.positionFormulaTooltip(anchor, tip));
+                }
+                return metricEl;
+            },
+            cellClass: params => {
+                const plValue = toFiniteNumber(params.data?.pl);
+                return plValue !== null
+                    ? (plValue > 0 ? 'pl-positive' : plValue < 0 ? 'pl-negative' : 'pl-neutral')
+                    : 'pl-neutral';
+            },
+            filter: 'agNumberColumnFilter'
+        },
+        {
+            colId: 'roi',
+            headerName: 'ROI',
+            width: 105,
+            valueGetter: params => toFiniteNumber(params.data?.roi),
+            valueFormatter: params => {
+                const value = toFiniteNumber(params.value);
+                return value !== null ? (value > 0 ? '+' : '') + this.formatPercent(value, '—').replace('-', '\u2212') : '—';
+            },
+            cellClass: params => {
+                const value = toFiniteNumber(params.value);
+                return value !== null
+                    ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
+                    : 'pl-neutral';
+            },
+            filter: 'agNumberColumnFilter'
+        },
+        {
+            colId: 'status',
+            headerName: 'Status',
+            width: 130,
+            valueGetter: params => params.data ? this.getDisplayStatus(params.data) : '',
+            cellRenderer: (params: ICellRendererParams<TradeRecord>) => params.data ? createStatusBadge.call(this, params.data) : '—',
+            filter: 'agTextColumnFilter'
+        },
+        {
             colId: 'strikePrice',
             headerName: 'Strike',
-            width: 110,
+            width: 160,
             valueGetter: params => toFiniteNumber(params.data?.strikePrice),
             cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
                 const trade = params.data;
@@ -361,49 +419,6 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             filter: 'agNumberColumnFilter'
         },
         {
-            colId: 'pl',
-            headerName: 'P&L',
-            width: 125,
-            valueGetter: params => toFiniteNumber(params.data?.pl),
-            cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
-                const trade = params.data || {};
-                const plValue = toFiniteNumber(trade.pl);
-                const text = plValue !== null ? this.formatCurrency(plValue, { signed: true }) : '—';
-                const formulaIcon = trade.strategy && plValue !== null
-                    ? this.createFormulaIcon(trade, 'pl')
-                    : null;
-                const metricEl = createMetricElement(text, formulaIcon);
-                if (formulaIcon) {
-                    attachCellHoverTooltip(metricEl, formulaIcon, (anchor, tip) => this.positionFormulaTooltip(anchor, tip));
-                }
-                return metricEl;
-            },
-            cellClass: params => {
-                const plValue = toFiniteNumber(params.data?.pl);
-                return plValue !== null
-                    ? (plValue > 0 ? 'pl-positive' : plValue < 0 ? 'pl-negative' : 'pl-neutral')
-                    : 'pl-neutral';
-            },
-            filter: 'agNumberColumnFilter'
-        },
-        {
-            colId: 'roi',
-            headerName: 'ROI',
-            width: 105,
-            valueGetter: params => toFiniteNumber(params.data?.roi),
-            valueFormatter: params => {
-                const value = toFiniteNumber(params.value);
-                return value !== null ? (value > 0 ? '+' : '') + this.formatPercent(value, '—').replace('-', '\u2212') : '—';
-            },
-            cellClass: params => {
-                const value = toFiniteNumber(params.value);
-                return value !== null
-                    ? (value > 0 ? 'pl-positive' : value < 0 ? 'pl-negative' : 'pl-neutral')
-                    : 'pl-neutral';
-            },
-            filter: 'agNumberColumnFilter'
-        },
-        {
             colId: 'weeklyROI',
             headerName: 'Weekly ROI',
             headerTooltip: 'Simple (non-compounded) scaling: ROI × 7 ÷ days held',
@@ -467,18 +482,10 @@ function buildTradeColumnDefs(this: TradesTableContext): ColDef<TradeRecord>[] {
             filter: 'agNumberColumnFilter'
         },
         {
-            colId: 'status',
-            headerName: 'Status',
-            width: 130,
-            valueGetter: params => params.data ? this.getDisplayStatus(params.data) : '',
-            cellRenderer: (params: ICellRendererParams<TradeRecord>) => params.data ? createStatusBadge.call(this, params.data) : '—',
-            filter: 'agTextColumnFilter'
-        },
-        {
             colId: 'actions',
             headerName: 'Actions',
-            width: 120,
-            minWidth: 120,
+            width: 112,
+            minWidth: 112,
             pinned: 'right',
             sortable: false,
             filter: false,
@@ -704,6 +711,7 @@ export function editTrade(this: TradesTableContext, id: unknown, selectedTrade?:
         return;
     }
 
+    if (!this.discardTradeDraft()) return;
     this.resetAddTradeForm();
     this.currentEditingId = id;
     this.currentEditingTrade = trade;

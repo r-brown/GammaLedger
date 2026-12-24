@@ -88,9 +88,7 @@
 /* Mobile */
 @media (max-width: 640px) {
   .headline-value { font-size: var(--font-size-3xl); }
-  .ai-chat__toggle { padding: var(--space-8) var(--space-12); }
   .ai-chat { right: var(--space-8); bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); }
-  .dashboard-view { padding-bottom: 72px; }
   #cumulative-pl-controls { display: none; }
   .chart-range-select { display: block; margin-bottom: var(--space-12); min-height: 44px; }
   .dashboard-performance-trend .chart-responsive-wrapper { min-height: 280px; }
@@ -108,7 +106,6 @@
 .bridge-val { margin-left: 8px; }
 .metric-col .row .rv > span { white-space: nowrap; }
 .metric-col .row > span:last-child { text-align: right; }
-.dashboard-view { padding-bottom: 88px; }
 
 /* ---- Critique 2: estimate state, contrast, non-colour urgency, touch, mobile ---- */
 .estimate-tag {
@@ -146,13 +143,6 @@ td.position-expiring-critical::before, .ag-cell.position-expiring-critical::befo
   .info-pop::after { inset: -14px; }
 }
 
-/* Mobile: compact round coach button, clear of content */
-@media (max-width: 640px) {
-  .ai-chat__toggle { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 13px; opacity: 0.94; }
-  .ai-chat__toggle .ai-chat__toggle-text { display: none; }
-  .dashboard-view { padding-bottom: 96px; }
-}
-
 /* Dark theme: concentration band text needs the brighter reds/ambers */
 @media (prefers-color-scheme: dark) {
   :root:not([data-color-scheme="light"]) .conc-pct--critical { color: #F87171; }
@@ -167,11 +157,10 @@ td.position-expiring-critical::before, .ag-cell.position-expiring-critical::befo
 @media (max-width: 768px) {
   .mobile-nav-toggle {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 44px; min-height: 44px; margin-right: var(--space-8);
+    min-width: 44px; min-height: 44px; flex-shrink: 0;
     background: transparent; border: 1px solid var(--color-card-border);
     border-radius: var(--radius-md, 8px); color: var(--color-text); cursor: pointer;
   }
-  .header-left { display: flex; align-items: center; }
   .mobile-nav-open .mobile-nav-scrim {
     display: block; position: fixed; inset: 0; z-index: 999; background: rgba(0, 0, 0, 0.45);
   }
@@ -201,21 +190,9 @@ button.formula-info-icon:focus-visible { outline: var(--focus-outline); outline-
 @media (max-width: 768px) {
   .announcement-banner { gap: var(--space-8); padding: var(--space-6) var(--space-12); font-size: var(--font-size-xs); line-height: 1.4; }
   .announcement-banner__dot { display: none; }
-  .app-header { padding: var(--space-10) var(--space-12); gap: var(--space-8); }
-  .header-left h1 { font-size: var(--font-size-xl); text-align: left; }
-  .header-left { gap: var(--space-4) var(--space-12); }
-  .header-left .market-status { margin-top: 0; }
-  .share-action__label, .file-management__sep { display: none; }
-  .file-management { flex-wrap: nowrap; gap: var(--space-4); max-width: 100%; }
-  .file-management .btn { padding: var(--space-6) var(--space-8); font-size: var(--font-size-xs); line-height: 1.25; white-space: normal; }
-  .file-info { margin-top: 0; }
   .sample-data-banner { margin: var(--space-12) var(--space-16) 0; padding: var(--space-10) var(--space-12); gap: var(--space-8); }
   .watchlist-add-form { flex-wrap: wrap; }
   .watchlist-add-input { flex: 1 1 180px; width: auto; min-width: 0; }
-}
-
-@media (max-width: 360px) {
-  .file-management { flex-wrap: wrap; justify-content: center; }
 }
 
 /* 24px hit area around the 14px glyph without moving the layout. */

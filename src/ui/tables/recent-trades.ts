@@ -29,6 +29,7 @@ interface RecentTradesContext extends PositionDetailPanelContext {
 }
 
 function safeNumber(value: unknown): number | null {
+    if (value === null) return null; // Number(null) is 0
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : null;
 }

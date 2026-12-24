@@ -1,6 +1,6 @@
 // Database files: saving, opening again, and not overwriting someone else's changes.
 import type { Page } from '@playwright/test'
-import { cells, databaseText, expect, openApp, show, soldPut, test } from './helpers'
+import { cells, chooseFromFileMenu, databaseText, expect, openApp, show, soldPut, test } from './helpers'
 
 /** The file dialogs cannot be clicked by a test. They are answered with a real file in the browser's private folder. */
 async function answerDialogs(page: Page) {
@@ -32,7 +32,7 @@ test('a saved file holds every trade and opens again', async ({ page }) => {
     expect(saved.trades[0]).not.toHaveProperty('pl')
 
     await writeFile(page, JSON.stringify({ ...saved, trades: [saved.trades[1]] }))
-    await page.locator('#load-database-btn').click()
+    await chooseFromFileMenu(page, 'Load Database')
     await show(page, 'trades-list')
     await expect(cells(page, 'ticker')).toHaveText(['ABC'])
 })
@@ -57,7 +57,7 @@ test.describe('when it goes wrong', () => {
         await answerDialogs(page)
         await openApp(page, databaseText([soldPut()]))
         await writeFile(page, 'shopping list')
-        await page.locator('#load-database-btn').click()
+        await chooseFromFileMenu(page, 'Load Database')
         await expect(page.getByRole('alert')).toContainText('does not appear to be a valid GammaLedger JSON file')
         await show(page, 'trades-list')
         await expect(cells(page, 'ticker')).toHaveText(['XYZ'])

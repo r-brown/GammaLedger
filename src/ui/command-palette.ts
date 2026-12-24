@@ -8,6 +8,7 @@ interface PaletteContext {
   trades: Record<string, unknown>[]
   commandPaletteIndex: number
   showView(viewName: string): void
+  discardTradeDraft(): boolean
   saveDatabase(): Promise<void> | void
   loadDatabase(): Promise<void> | void
   newDatabase(): void
@@ -65,6 +66,7 @@ function buildCommands(this: PaletteContext, query: string): PaletteCommand[] {
     const commands: PaletteCommand[] = [
         { label: 'Go to Dashboard', hint: 'g d', keywords: 'nav home', run: () => this.showView('dashboard') },
         { label: 'Go to All Trades', hint: 'g t', keywords: 'nav list', run: () => this.showView('trades-list') },
+        { label: 'Go to Credit Playbook', hint: 'g p', keywords: 'nav premium income', run: () => this.showView('credit-playbook') },
         { label: 'Go to Watchlist', hint: 'g w', keywords: 'nav watchlist watch list', run: () => this.showView('watchlist') },
         { label: 'Add New Trade', hint: 'n', keywords: 'nav create new', run: () => this.showView('add-trade') },
         { label: 'Go to Import', hint: 'g i', keywords: 'nav csv ofx broker', run: () => this.showView('import') },
@@ -106,6 +108,7 @@ function buildCommands(this: PaletteContext, query: string): PaletteCommand[] {
         commands.push({
             label: `${ticker}: add trade`, hint: 'ticker', keywords: `ticker new ${ticker}`,
             run: () => {
+                if (!this.discardTradeDraft()) return
                 this.showView('add-trade')
                 const input = document.getElementById('ticker') as HTMLInputElement | null
                 if (input) {

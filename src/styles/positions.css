@@ -161,24 +161,22 @@
 
 .credit-playbook-metrics {
   display: grid;
-  gap: var(--space-20);
+  gap: var(--space-12);
   width: 100%;
   max-width: 100%;
 }
 
-.credit-playbook-metric-group {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.credit-playbook-metric-group__title {
-  margin: 0;
+.credit-playbook-more > summary {
+  width: fit-content;
+  padding: var(--space-6) 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
 }
+.credit-playbook-more > summary:hover { color: var(--color-text); }
+.credit-playbook-more > summary:focus-visible { outline: var(--focus-outline); outline-offset: 2px; border-radius: var(--radius-sm); }
+.credit-playbook-more[open] > summary { margin-bottom: var(--space-8); }
 
 .credit-playbook-metric-grid {
   display: grid;
@@ -195,7 +193,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-16);
-  align-items: end;
+  align-items: start;
   padding: var(--space-20);
   background-color: var(--color-surface);
   border: 1px solid var(--color-card-border);
@@ -280,6 +278,8 @@
 
 #credit-playbook-table {
   font-size: var(--font-size-sm);
+}
+#credit-playbook-table.credit-playbook-grid--scrolls {
   height: clamp(500px, 68vh, 760px);
 }
 

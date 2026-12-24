@@ -46,13 +46,18 @@ export async function openApp(page: Page, stored?: string) {
     await ready(page)
 }
 
-/** The dashboard is there; its charts follow a moment later. */
+/** The page of the address is there; the charts of the dashboard follow a moment later. */
 export async function ready(page: Page) {
-    await expect(page.locator('#headline-strip .headline-cell').first()).toBeAttached()
+    await expect(page.locator('.nav-item[aria-current="page"]')).toBeAttached()
     await page.waitForTimeout(500)
 }
 
 export const show = (page: Page, view: string) => page.locator(`.nav-item[data-view="${view}"]`).click()
+/** Picks an entry of the menu behind the file name. */
+export async function chooseFromFileMenu(page: Page, name: 'Load Database' | 'New Database') {
+    await page.locator('#file-menu-btn').click()
+    await page.getByRole('button', { name }).click()
+}
 /** The visible cells of one table column, from top to bottom. */
 export const cells = (page: Page, column: string) => page.locator(`.ag-row .ag-cell[col-id="${column}"]:visible`)
 /** The figure under a heading at the top of the dashboard. */

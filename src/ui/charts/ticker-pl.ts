@@ -13,6 +13,7 @@
 // label. Do not remove it.
 
 import { renderEChart } from './echarts.js'
+import { axisTextColor } from './chart-theme'
 import { DRILL_HINT } from './dashboard-charts.js'
 import type { TickerPLRow, TickerPLStats } from '@types-gl/stats'
 
@@ -108,16 +109,17 @@ export function renderTickerPLChart(this: TickerPLChartContext, stats: TickerPLS
     const axisBound = maxAbs > 0 ? Math.ceil(maxAbs * 1.3) : 1
 
     // Neutral legend swatches: colour means polarity, never series.
-    const legendSwatch = cssVar('--color-text-secondary', '#64748B')
+    const textColor = axisTextColor()
 
     this.charts.tickerPL = renderEChart(root, this.charts.tickerPL, {
         aria: { enabled: true },
         grid: { top: 28, right: 96, bottom: 24, left: 64, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         legend: {
             top: 0,
+            textStyle: { color: textColor },
             data: [
-                { name: 'Realized', itemStyle: { color: legendSwatch } },
-                { name: 'Unrealized', itemStyle: { color: legendSwatch, decal: UNREALIZED_DECAL } },
+                { name: 'Realized', itemStyle: { color: textColor } },
+                { name: 'Unrealized', itemStyle: { color: textColor, decal: UNREALIZED_DECAL } },
             ],
         },
         tooltip: {
@@ -150,13 +152,14 @@ export function renderTickerPLChart(this: TickerPLChartContext, stats: TickerPLS
             type: 'value',
             min: -axisBound,
             max: axisBound,
-            axisLabel: { formatter: (value: number) => fmt(value) },
+            axisLabel: { color: textColor, formatter: (value: number) => fmt(value) },
             splitLine: { show: true, lineStyle: { color: cssVar('--color-border', '#ccc'), type: 'dashed' } },
-            axisLine: { show: true, onZero: true, lineStyle: { color: cssVar('--color-text-secondary', '#888'), width: 1 } },
+            axisLine: { show: true, onZero: true, lineStyle: { color: textColor, width: 1 } },
         },
         yAxis: {
             type: 'category',
             data: categories,
+            axisLabel: { color: textColor },
             axisTick: { show: false },
             axisLine: { show: false },
         },
@@ -171,6 +174,7 @@ export function renderTickerPLChart(this: TickerPLChartContext, stats: TickerPLS
                 label: {
                     show: true,
                     position: 'outside',
+                    color: textColor,
                     formatter: (p: { value?: unknown }) => {
                         const val = Number(p.value);
                         return val === 0 ? '' : fmt(val);
@@ -185,6 +189,7 @@ export function renderTickerPLChart(this: TickerPLChartContext, stats: TickerPLS
                 label: {
                     show: true,
                     position: 'outside',
+                    color: textColor,
                     formatter: (p: { value?: unknown }) => {
                         const val = Number(p.value);
                         return val === 0 ? '' : fmt(val);

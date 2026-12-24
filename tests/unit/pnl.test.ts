@@ -26,9 +26,20 @@ describe('ROI', () => {
         expect(context.calculateWeeklyROI(open)).toBe(0)
     })
 
+    test('there is no return on a risk without a limit, for the trade or any period', () => {
+        const context = createContext()
+        // Sold for 200, bought back for 100: +100 on a loss that had no limit.
+        const closed = context.enrichTradeData(trade('Short Call', [
+            leg('STO', 'CALL', 100, 2, 1, '2026-12-18', '2026-11-02'),
+            leg('BTC', 'CALL', 100, 1, 1, '2026-12-18', '2026-11-12')
+        ]))
+        expect(closed.pl).toBe(100)
+        expect([closed.roi, closed.weeklyROI, closed.monthlyROI, closed.annualizedROI]).toEqual([null, null, null, null])
+    })
+
     test('return on a held-share basis is undefined once premium has paid for the shares', () => {
         expect(calculateBasisROI(500, 10000)).toBe(5)
-        expect(calculateBasisROI(2467, -164)).toBe(0)
+        expect(calculateBasisROI(2467, -164)).toBeNull()
     })
 })
 
@@ -42,7 +53,7 @@ describe('values without enriched fields', () => {
         expect(context.calculateRealizedPL({ status: 'Closed', pl: 'x' })).toBe(0)
         // 100 on 9800 at risk for 10 days: 1.02%, times 36.5.
         expect(context.calculateAnnualizedROI({ status: 'Closed', openedDate: '2026-12-01', closedDate: '2026-12-11', legs })).toBe(37.23)
-        expect(context.calculateROI({ legs: [leg('STO', 'CALL', 100, 2)] })).toBe(0)
+        expect(context.calculateROI({ legs: [leg('STO', 'CALL', 100, 2)] })).toBeNull()
     })
 
     test('capital at risk: your limit, the legs, then a stored amount', () => {

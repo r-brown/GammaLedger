@@ -4,6 +4,8 @@
 import { TradeFormInputSchema, formatZodIssues } from '@core/schema'
 import { APP_CONFIG } from '@core/config'
 import { safeLocalStorage } from '@core/storage'
+import { setAddress, titleOf } from './addresses'
+import { updateEmptyJournal } from './dashboard/empty-journal'
 import type { LegFormRowOptions } from '@trades/leg-form'
 import type { AIStatusVariant, FinnhubState } from '@types-gl/integrations'
 import type { ToastVariant } from '@types-gl/common'
@@ -14,6 +16,7 @@ interface ViewsContext {
   currentView: string
   currentEditingId: unknown
   currentEditingTrade: TradeRecord | null
+  blankTradeForm: string | null
   trades: TradeRecord[]
   finnhub: Pick<FinnhubState, 'lastStatus' | 'elements'>
   updateDashboard(): void
@@ -62,6 +65,7 @@ export function showView(this: ViewsContext, viewName: string): void {
     if (this.currentView === 'add-trade' && viewName !== 'add-trade' && this.currentEditingId) {
         this.currentEditingId = null;
         this.currentEditingTrade = null;
+        this.blankTradeForm = null;
     }
 
     // Update navigation
@@ -85,20 +89,15 @@ export function showView(this: ViewsContext, viewName: string): void {
     }
 
     // Update page title
-    const titles: Record<string, string> = {
-        dashboard: 'Options Trading Dashboard',
-        'add-trade': this.currentEditingId ? 'Edit Trade' : 'Add New Trade',
-        'trades-list': 'All Trades',
-        import: 'Import Trades',
-        settings: 'Settings',
-        'credit-playbook': 'Credit Playbook',
-        watchlist: 'Watchlist'
-    };
-    const titleText = titles[viewName] || 'GammaLedger';
+    const titleText = this.currentEditingId && viewName === 'add-trade' ? 'Edit Trade' : titleOf(viewName);
     const titleEl = document.getElementById('page-title');
     if (titleEl) titleEl.textContent = titleText;
+    document.title = `${titleText} · GammaLedger`;
 
+    setAddress(viewName);
+    if (this.currentView !== viewName && document.scrollingElement) document.scrollingElement.scrollTop = 0;
     this.currentView = viewName;
+    updateEmptyJournal.call(this);
 
     // Free-tier budget is 60 calls/minute: drop queued work and abort in-flight
     // fetches for the view we just left, so the one now on screen gets the whole
@@ -112,7 +111,8 @@ export function showView(this: ViewsContext, viewName: string): void {
             this.updateDashboard();
             break;
         case 'add-trade':
-            if (!this.currentEditingId) {
+            // A trade that was started before looking at another page is still there.
+            if (!this.currentEditingId && !hasTradeDraft.call(this)) {
                 this.resetAddTradeForm();
             }
             break;
@@ -173,6 +173,27 @@ function populateLastUsedStrategies(this: ViewsContext): void {
     group.hidden = ordered.length === 0;
 }
 
+/** Everything typed or chosen in the trade form, as one text to compare. */
+function tradeFormText(): string {
+    // The text in the strategy field only repeats the chosen strategy.
+    const fields = document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        '#add-trade-form :is(input, select, textarea):not(#strategy-search)');
+    return JSON.stringify(Array.from(fields, field => field.value));
+}
+
+/** True while a new trade is started but not saved: the form differs from how it was handed out. */
+function hasTradeDraft(this: Pick<ViewsContext, 'blankTradeForm' | 'currentEditingId'>): boolean {
+    return !this.currentEditingId && this.blankTradeForm !== null && this.blankTradeForm !== tradeFormText();
+}
+
+/** Clears a started trade once the user agrees. False when they want to keep it. */
+export function discardTradeDraft(this: ViewsContext): boolean {
+    if (!hasTradeDraft.call(this)) return true;
+    if (!confirm('You started a new trade that is not saved yet. Discard it?')) return false;
+    this.resetAddTradeForm();
+    return true;
+}
+
 export function resetAddTradeForm(this: ViewsContext): void {
     populateLastUsedStrategies.call(this);
     const form = document.getElementById('add-trade-form') as HTMLFormElement | null;
@@ -202,18 +223,13 @@ export function resetAddTradeForm(this: ViewsContext): void {
         strategySelect.value = lastStrategy;
         templateLegs = this.buildStrategyTemplateLegs(lastStrategy);
     }
-    const strategySearch = document.getElementById('strategy-search') as HTMLInputElement | null;
-    if (strategySearch && strategySearch.value) {
-        strategySearch.value = '';
-        strategySearch.dispatchEvent(new Event('input'));
-    }
-
     this.currentEditingId = null;
     this.currentEditingTrade = null;
     this.renderLegForms(templateLegs ?? [], { autoFee: true });
 
     this.setTodayDate();
     this.updateTickerPreview('');
+    this.blankTradeForm = tradeFormText();
 }
 
 export function handleTradeSubmit(this: ViewsContext): void {

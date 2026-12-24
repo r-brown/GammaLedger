@@ -1,14 +1,19 @@
 // Connects the page's buttons, forms and filters to the app. Runs once, at the start.
 
+import { followAddress } from './addresses'
+import { setupHeader } from './header'
+import { setupTradeFigures, type TradeFiguresContext } from './trade-figures'
+import { setupEmptyJournal } from './dashboard/empty-journal'
 import { initDashboardTabs } from './dashboard/tabs.js'
 
 /** What the page's controls call in the app. */
-interface EventsContext {
+interface EventsContext extends TradeFiguresContext {
     addLegFormRow(): unknown
     aiChatPendingRequest: boolean | Promise<unknown> | null
     applyUnderlyingTypeToLegMultipliers(options?: { force?: boolean }): void
     askCoachWatchlistScan(): Promise<unknown>
     autoFillUnderlyingPricesForLegs(): Promise<void>
+    currentView: string
     exportToCSV(): void
     filterTrades(): void
     handleAIChatSubmit(): Promise<void>
@@ -41,6 +46,7 @@ interface EventsContext {
     sortTrades(key: string): void
     stopAIChatRequest(): void
     toggleAIChat(forceOpen?: boolean | null): void
+    toggleCommandPalette(force?: boolean): void
     updateTickerPreview(ticker: string): void
 }
 
@@ -133,12 +139,16 @@ export function bindEvents(this: EventsContext): void {
 
     // Strategy picker: ⭐ templates + type-ahead filter
     this.setupStrategyPicker();
+    setupTradeFigures.call(this);
 
     // Global keyboard shortcuts + `?` help dialog
     this.setupKeyboardShortcuts();
 
     // ⌘K command palette
     this.setupCommandPalette();
+    setupHeader.call(this);
+    setupEmptyJournal.call(this);
+    followAddress.call(this);
 
     // Dashboard tab groups (analytics charts, positions tables)
     initDashboardTabs();

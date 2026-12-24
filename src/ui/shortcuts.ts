@@ -16,7 +16,8 @@ const CHORD_VIEWS: Record<string, string> = {
     t: 'trades-list',
     i: 'import',
     s: 'settings',
-    w: 'watchlist'
+    w: 'watchlist',
+    p: 'credit-playbook'
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -41,7 +42,7 @@ export function setupKeyboardShortcuts(this: ShortcutsContext): void {
         if (event.key === 'Escape') {
             // Open <dialog>s and info popovers close themselves; otherwise
             // Esc collapses the AI chat panel.
-            if (document.querySelector('dialog[open]')) return
+            if (document.querySelector('dialog[open], [popover]:popover-open')) return
             const popover = document.getElementById('gl-info-popover')
             if (popover?.classList.contains('is-open')) return
             const aiPanel = document.getElementById('ai-chat-panel')

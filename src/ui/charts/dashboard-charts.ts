@@ -329,7 +329,7 @@ export function updateTimeInTradeChart(this: DashboardChartsContext): void {
 }
 
 /** Fill (or create) the collapsed <details> table that mirrors a chart for screen readers. */
-function renderChartDataTable(id: string, headers: string[], rows: string[][]): void {
+export function renderChartDataTable(id: string, headers: string[], rows: string[][]): void {
     const holder = document.getElementById(id);
     if (!holder) {
         return;
@@ -536,93 +536,6 @@ export function updateStrategyPerformanceChart(this: DashboardChartsContext): vo
         strategyChart.off?.('click');
         strategyChart.on('click', strategyClickHandler);
         const dom = strategyChart.getDom?.();
-        if (dom) dom.style.cursor = 'pointer';
-    }
-}
-
-export function updateWinRateByStrategyChart(this: DashboardChartsContext): void {
-    const root = getChartRoot('winRateChart');
-    if (!root) return;
-
-    const filteredTrades = this.getClosedTradesInRange();
-    const strategyStats: Record<string, { total: number; wins: number }> = {};
-    filteredTrades.forEach(trade => {
-        const strategy = (trade.strategy as string) || 'Unknown';
-        if (!strategyStats[strategy]) {
-            strategyStats[strategy] = { total: 0, wins: 0 };
-        }
-        strategyStats[strategy].total++;
-        if (toFiniteNumber(this.calculateRealizedPL(trade)) > 0) {
-            strategyStats[strategy].wins++;
-        }
-    });
-
-    const validStrategies = Object.entries(strategyStats)
-        .filter(([, s]) => s.total >= 1)
-        .map(([strategy, s]) => ({
-            strategy,
-            winRate: (s.wins / s.total) * 100,
-            total: s.total
-        }))
-        .sort((a, b) => b.winRate - a.winRate);
-
-    const winRateClickHandler = (params: { name?: string }) => {
-        // slice name format: "Strategy Name (N)" — strip the count suffix
-        const rawName = (params.name ?? '').replace(/\s*\(\d+\)$/, '').trim();
-        if (rawName && validStrategies.length) {
-            this.openTradesFilteredByStrategy(rawName);
-        }
-    };
-
-    const colors = [PROFIT_COLOR, WARNING_COLOR, LOSS_COLOR, '#ECEBD5', '#5D878F', '#DB4545', '#D2BA4C', '#964325', '#944454', '#13343B'];
-    const data = validStrategies.length
-        ? validStrategies.map((item, index) => ({
-            name: `${item.strategy} (${item.total})`,
-            value: item.winRate,
-            itemStyle: { color: colors[index % colors.length] }
-        }))
-        : [{ name: 'No closed trades', value: 1, itemStyle: { color: MUTED_BAR_COLOR } }];
-
-    renderChartDataTable('winRateTable', ['Strategy', 'Trades', 'Win rate'],
-        validStrategies.map(item => [item.strategy, String(item.total), this.formatPercent(item.winRate, '0%', { decimals: 1 })]));
-
-    renderStoredChart(this.charts, 'winRate', root, {
-        aria: { enabled: true },
-        legend: validStrategies.length
-            ? { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: axisTextColor() }, type: 'scroll' }
-            : { show: false },
-        tooltip: {
-            formatter: (params: unknown) => {
-                if (!validStrategies.length) {
-                    return 'No closed trades';
-                }
-                const item = params as { name?: string; value?: unknown };
-                const percent = this.formatPercent(item.value, '0%', { decimals: 2 });
-                // The strategy name comes from the user's file, and a tooltip is inserted as HTML.
-                return `${escapeHTML(item.name)}: ${percent}${DRILL_HINT}`;
-            }
-        },
-        series: [{
-            type: 'pie',
-            radius: ['30%', '76%'],
-            center: validStrategies.length ? ['38%', '50%'] : ['50%', '50%'],
-            avoidLabelOverlap: true,
-            label: { show: false },
-            emphasis: {
-                label: {
-                    show: true,
-                    formatter: (params: { value?: unknown }) => this.formatPercent(params.value, '0%', { decimals: 1 })
-                }
-            },
-            data
-        }]
-    });
-
-    const winRateChart = this.charts.winRate as { off?: (e: string) => void; on?: (e: string, h: unknown) => void; getDom?: () => HTMLElement } | undefined;
-    if (winRateChart?.on) {
-        winRateChart.off?.('click');
-        winRateChart.on('click', winRateClickHandler);
-        const dom = winRateChart.getDom?.();
         if (dom) dom.style.cursor = 'pointer';
     }
 }

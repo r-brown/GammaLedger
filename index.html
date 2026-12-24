@@ -184,37 +184,46 @@
                     <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation">
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
                     </button>
-                    <h1 id="page-title">Options Trading Dashboard</h1>
-                    <div id="market-status" class="market-status market-status--loading">
-                        <span class="market-status__dot"></span>
-                        <span id="market-status-label" class="market-status__label">Checking market…</span>
-                        <span id="market-status-countdown" class="market-status__countdown"></span>
+                    <div class="header-title">
+                        <h1 id="page-title">Dashboard</h1>
+                        <div id="market-status" class="market-status market-status--loading">
+                            <span class="market-status__dot"></span>
+                            <span id="market-status-label" class="market-status__label">Checking market…</span>
+                            <span id="market-status-countdown" class="market-status__countdown"></span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="header-right">
-                    <div class="file-management">
-                        <button class="icon-button" id="theme-toggle" aria-label="Toggle color theme" title="Toggle color theme"></button>
-                        <div class="share-action">
-                            <button class="icon-button" id="share-portfolio-card"
-                                aria-label="Share portfolio snapshot"
-                                title="Share portfolio snapshot">
-                                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
-                            </button>
-                            <span class="share-action__label">Share your portfolio snapshot</span>
-                        </div>
-                        <div class="file-management__sep"></div>
-                        <button class="btn btn--sm btn--secondary" id="new-database-btn">New Database</button>
-                        <button class="btn btn--sm btn--secondary" id="load-database-btn">Load Database</button>
-                        <button class="btn btn--sm btn--primary" id="save-database-btn">Save Database</button>
-                        <div id="loading-indicator" class="loading-indicator hidden">Saving…</div>
+                <div class="header-right" id="header-right">
+                    <button type="button" class="header-search" id="command-palette-btn" title="Search pages, tickers and commands">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+                        <span class="header-search__text">Search</span>
+                        <kbd class="header-search__key" id="command-palette-key" aria-hidden="true">Ctrl K</kbd>
+                    </button>
+                    <div class="header-tools" id="header-tools">
+                        <button type="button" class="icon-button" id="theme-toggle" aria-label="Toggle color theme" title="Toggle color theme"></button>
+                        <button type="button" class="icon-button" id="share-portfolio-card" aria-label="Share portfolio snapshot" title="Share portfolio snapshot">
+                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
+                        </button>
                     </div>
-                    <div class="file-info">
+                    <button type="button" class="file-menu-btn" id="file-menu-btn" popovertarget="file-menu" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+                        <span class="sr-only">Database file: </span>
                         <span id="current-file-name" class="file-name">Unsaved Database</span>
-                        <span id="unsaved-indicator" class="unsaved-indicator hidden">●</span>
-                    </div>
+                        <span id="unsaved-indicator" class="unsaved-indicator hidden" title="Changes are not saved to a file yet"><span class="sr-only">, not saved to a file yet</span></span>
+                        <svg class="file-menu-btn__arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <div id="loading-indicator" class="loading-indicator hidden">Saving…</div>
+                    <button type="button" class="btn btn--sm btn--primary" id="save-database-btn" title="Save the database to a file">Save</button>
+                    <button type="button" class="ai-chat__toggle" id="ai-chat-toggle" aria-controls="ai-chat-panel" aria-expanded="false">
+                        <span aria-hidden="true">AI</span><span class="ai-chat__toggle-text" aria-hidden="true">&nbsp;Coach</span><span class="sr-only">AI Coach</span>
+                    </button>
                 </div>
             </header>
+            <div class="menu" id="file-menu" popover>
+                <button type="button" class="menu__item" id="load-database-btn">Load Database…</button>
+                <button type="button" class="menu__item" id="new-database-btn">New Database</button>
+            </div>
 
             <!-- Sample-data first-run banner — toggled by src/ui/announcement.ts -->
             <div id="sample-data-banner" class="sample-data-banner hidden" role="status">
@@ -236,37 +245,21 @@
                 </div>
             </div>
 
+            <section id="empty-journal" class="empty-journal" aria-labelledby="empty-journal-title" hidden>
+                <h2 id="empty-journal-title">No trades yet</h2>
+                <p>Bring in your trade history, add a trade by hand, or open a journal you saved before.</p>
+                <div class="empty-journal__actions">
+                    <button type="button" class="btn btn--primary" id="empty-journal-import">Import broker file</button>
+                    <button type="button" class="btn btn--secondary" id="empty-journal-add">Add a trade</button>
+                    <button type="button" class="btn btn--secondary" id="empty-journal-load">Load database file</button>
+                </div>
+                <p class="empty-journal__note">Your data stays in this browser and in the files you save.</p>
+            </section>
+
             <!-- Enhanced Dashboard View with Integrated Analytics -->
             <div class="view dashboard-view active is-loading">
                 <section id="headline-strip" class="headline-strip" aria-label="Headline numbers"></section>
-                <section id="grouped-metrics" class="metric-grid" aria-label="Portfolio metrics"></section>
-
-                <section class="card dashboard-performance-trend">
-                    <div class="card-header">
-                        <h3>Performance Trend</h3>
-                        <div class="chart-range" id="cumulative-pl-controls" role="group" aria-label="Performance trend time range">
-                            <button type="button" class="chart-range__button" data-range="7D">7D</button>
-                            <button type="button" class="chart-range__button" data-range="MTD">MTD</button>
-                            <button type="button" class="chart-range__button" data-range="1M">1M</button>
-                            <button type="button" class="chart-range__button" data-range="3M">3M</button>
-                            <button type="button" class="chart-range__button" data-range="YTD">YTD</button>
-                            <button type="button" class="chart-range__button" data-range="1Y">1Y</button>
-                            <button type="button" class="chart-range__button" data-range="ALL">All</button>
-                        </div>
-                        <select id="cumulative-pl-select" class="chart-range-select" aria-label="Performance trend time range">
-                            <option value="7D">7D</option><option value="MTD">MTD</option><option value="1M">1M</option>
-                            <option value="3M">3M</option><option value="YTD">YTD</option><option value="1Y">1Y</option><option value="ALL">All</option>
-                        </select>
-                        <div class="chart-range" id="chart-granularity-controls" role="group" aria-label="Chart granularity">
-                            <button type="button" class="chart-range__button" data-granularity="day">Day</button>
-                            <button type="button" class="chart-range__button" data-granularity="week">Week</button>
-                            <button type="button" class="chart-range__button" data-granularity="month">Month</button>
-                        </div>
-                    </div>
-                    <div class="chart-responsive-wrapper chart-responsive-wrapper--tall">
-                        <div id="performanceTrendChart" class="echarts-chart" role="img" aria-label="Monthly P&L bars with cumulative growth line"></div>
-                    </div>
-                </section>
+                <section id="attention-list" class="attention-list" hidden></section>
 
                 <!-- Positions & trades (tabbed — Wheel/PMCC tracker promoted to a peer tab) -->
                 <section class="card dashboard-positions gl-tabs" data-tab-group>
@@ -308,6 +301,35 @@
                                 <div id="recent-trades-table" class="dashboard-ag-grid ag-theme-quartz" aria-label="Recent closed trades"></div>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <section id="grouped-metrics" class="metric-grid" aria-label="Portfolio metrics"></section>
+
+                <section class="card dashboard-performance-trend">
+                    <div class="card-header">
+                        <h3>Performance Trend</h3>
+                        <div class="chart-range" id="cumulative-pl-controls" role="group" aria-label="Performance trend time range">
+                            <button type="button" class="chart-range__button" data-range="7D">7D</button>
+                            <button type="button" class="chart-range__button" data-range="MTD">MTD</button>
+                            <button type="button" class="chart-range__button" data-range="1M">1M</button>
+                            <button type="button" class="chart-range__button" data-range="3M">3M</button>
+                            <button type="button" class="chart-range__button" data-range="YTD">YTD</button>
+                            <button type="button" class="chart-range__button" data-range="1Y">1Y</button>
+                            <button type="button" class="chart-range__button" data-range="ALL">All</button>
+                        </div>
+                        <select id="cumulative-pl-select" class="chart-range-select" aria-label="Performance trend time range">
+                            <option value="7D">7D</option><option value="MTD">MTD</option><option value="1M">1M</option>
+                            <option value="3M">3M</option><option value="YTD">YTD</option><option value="1Y">1Y</option><option value="ALL">All</option>
+                        </select>
+                        <div class="chart-range" id="chart-granularity-controls" role="group" aria-label="Chart granularity">
+                            <button type="button" class="chart-range__button" data-granularity="day">Day</button>
+                            <button type="button" class="chart-range__button" data-granularity="week">Week</button>
+                            <button type="button" class="chart-range__button" data-granularity="month">Month</button>
+                        </div>
+                    </div>
+                    <div class="chart-responsive-wrapper chart-responsive-wrapper--tall">
+                        <div id="performanceTrendChart" class="echarts-chart" role="img" aria-label="Monthly P&L bars with cumulative growth line"></div>
                     </div>
                 </section>
 
@@ -419,15 +441,98 @@
             <div class="view add-trade-view">
                 <form id="add-trade-form" class="trade-form">
                     <div class="form-sections">
-                        <!-- Basic Trade Info -->
                         <section class="form-section">
-                            <h2>Basic Trade Information</h2>
-                            <p class="form-help-text">Opened, expiration, and closed dates are automatically derived from leg activity.</p>
-                            <div class="form-row">
+                            <h2>Trade</h2>
+                            <div class="form-row form-row--thirds">
                                 <div class="form-group">
-                                    <label class="form-label" for="ticker">Ticker Symbol</label>
-                                    <input type="text" id="ticker" name="ticker" class="form-control" required>
+                                    <label class="form-label" for="ticker">Ticker</label>
+                                    <input type="text" id="ticker" name="ticker" class="form-control" autocapitalize="characters" autocomplete="off" required>
                                     <div class="ticker-preview" id="ticker-preview"></div>
+                                </div>
+                                <div class="form-group combobox">
+                                    <label class="form-label" for="strategy-search">Strategy</label>
+                                    <input type="text" id="strategy-search" class="form-control combobox__input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="strategy-options" aria-describedby="strategy-help" placeholder="Search or pick a strategy" autocomplete="off" required>
+                                    <div id="strategy-options" class="combobox__list" role="listbox" aria-label="Strategies" hidden></div>
+                                    <select id="strategy" name="strategy" class="sr-only" tabindex="-1" aria-hidden="true">
+                                        <option value="">Select Strategy</option>
+                                        <optgroup id="strategy-last-used" label="Last used" hidden></optgroup>
+                            <optgroup label="Income &amp; covered">
+                                <option value="Cash-Secured Put">Cash-Secured Put</option>
+                                <option value="Collar">Collar</option>
+                                <option value="Covered Call">Covered Call</option>
+                                <option value="Covered Put">Covered Put</option>
+                                <option value="Covered Short Straddle">Covered Short Straddle</option>
+                                <option value="Covered Short Strangle">Covered Short Strangle</option>
+                                <option value="Jade Lizard">Jade Lizard</option>
+                                <option value="Poor Man's Covered Call">Poor Man's Covered Call</option>
+                                <option value="Protective Put">Protective Put</option>
+                                <option value="Reverse Jade Lizard">Reverse Jade Lizard</option>
+                                <option value="Short Call">Short Call</option>
+                                <option value="Short Put">Short Put</option>
+                                <option value="Wheel">Wheel</option>
+                            </optgroup>
+                            <optgroup label="Vertical spreads &amp; ladders">
+                                <option value="Bear Call Ladder">Bear Call Ladder</option>
+                                <option value="Bear Call Spread">Bear Call Spread</option>
+                                <option value="Bear Put Ladder">Bear Put Ladder</option>
+                                <option value="Bear Put Spread">Bear Put Spread</option>
+                                <option value="Box Spread">Box Spread</option>
+                                <option value="Bull Call Ladder">Bull Call Ladder</option>
+                                <option value="Bull Call Spread">Bull Call Spread</option>
+                                <option value="Bull Put Ladder">Bull Put Ladder</option>
+                                <option value="Bull Put Spread">Bull Put Spread</option>
+                            </optgroup>
+                            <optgroup label="Calendars &amp; diagonals">
+                                <option value="Calendar Call Spread">Calendar Call Spread</option>
+                                <option value="Calendar Put Spread">Calendar Put Spread</option>
+                                <option value="Calendar Straddle">Calendar Straddle</option>
+                                <option value="Calendar Strangle">Calendar Strangle</option>
+                                <option value="Diagonal Call Spread">Diagonal Call Spread</option>
+                                <option value="Diagonal Put Spread">Diagonal Put Spread</option>
+                                <option value="Double Diagonal">Double Diagonal</option>
+                            </optgroup>
+                            <optgroup label="Condors, butterflies &amp; wings">
+                                <option value="Call Broken Wing">Call Broken Wing</option>
+                                <option value="Inverse Call Broken Wing">Inverse Call Broken Wing</option>
+                                <option value="Inverse Iron Butterfly">Inverse Iron Butterfly</option>
+                                <option value="Inverse Iron Condor">Inverse Iron Condor</option>
+                                <option value="Inverse Put Broken Wing">Inverse Put Broken Wing</option>
+                                <option value="Iron Albatross">Iron Albatross</option>
+                                <option value="Iron Butterfly">Iron Butterfly</option>
+                                <option value="Iron Condor">Iron Condor</option>
+                                <option value="Long Call Butterfly">Long Call Butterfly</option>
+                                <option value="Long Call Condor">Long Call Condor</option>
+                                <option value="Long Put Butterfly">Long Put Butterfly</option>
+                                <option value="Long Put Condor">Long Put Condor</option>
+                                <option value="Put Broken Wing">Put Broken Wing</option>
+                                <option value="Short Call Butterfly">Short Call Butterfly</option>
+                                <option value="Short Call Condor">Short Call Condor</option>
+                                <option value="Short Put Butterfly">Short Put Butterfly</option>
+                                <option value="Short Put Condor">Short Put Condor</option>
+                            </optgroup>
+                            <optgroup label="Volatility (straddles &amp; strangles)">
+                                <option value="Guts">Guts</option>
+                                <option value="Long Straddle">Long Straddle</option>
+                                <option value="Long Strangle">Long Strangle</option>
+                                <option value="Short Guts">Short Guts</option>
+                                <option value="Short Straddle">Short Straddle</option>
+                                <option value="Short Strangle">Short Strangle</option>
+                                <option value="Strap">Strap</option>
+                                <option value="Strip">Strip</option>
+                            </optgroup>
+                            <optgroup label="Advanced &amp; synthetic">
+                                <option value="Call Ratio Backspread">Call Ratio Backspread</option>
+                                <option value="Call Ratio Spread">Call Ratio Spread</option>
+                                <option value="Long Call">Long Call</option>
+                                <option value="Long Put">Long Put</option>
+                                <option value="Put Ratio Backspread">Put Ratio Backspread</option>
+                                <option value="Put Ratio Spread">Put Ratio Spread</option>
+                                <option value="Synthetic Long Stock">Synthetic Long Stock</option>
+                                <option value="Synthetic Put">Synthetic Put</option>
+                                <option value="Synthetic Short Stock">Synthetic Short Stock</option>
+                            </optgroup>
+                        </select>
+                                    <p class="form-help-text" id="strategy-help">Common strategies fill in their opening legs.</p>
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label" for="underlyingType">Underlying Type</label>
@@ -437,143 +542,16 @@
                                         <option value="Index">Index</option>
                                         <option value="Future">Future</option>
                                     </select>
-                                    <p class="form-help-text">Choose the asset category so GammaLedger can apply the right contract multiplier.</p>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label" for="strategy">Strategy</label>
-                                    <input type="search" id="strategy-search" class="form-control strategy-search" placeholder="Type to filter strategies…" aria-label="Filter strategies" autocomplete="off">
-                                    <select id="strategy" name="strategy" class="form-control" required>
-                                        <option value="">Select Strategy</option>
-                                        <optgroup id="strategy-last-used" label="Last used" hidden></optgroup>
-                                        <optgroup label="Income &amp; covered">
-                                            <option value="Cash-Secured Put">Cash-Secured Put</option>
-                                            <option value="Collar">Collar</option>
-                                            <option value="Covered Call">Covered Call</option>
-                                            <option value="Covered Put">Covered Put</option>
-                                            <option value="Covered Short Straddle">Covered Short Straddle</option>
-                                            <option value="Covered Short Strangle">Covered Short Strangle</option>
-                                            <option value="Jade Lizard">Jade Lizard</option>
-                                            <option value="Poor Man's Covered Call">Poor Man's Covered Call</option>
-                                            <option value="Protective Put">Protective Put</option>
-                                            <option value="Reverse Jade Lizard">Reverse Jade Lizard</option>
-                                            <option value="Short Call">Short Call</option>
-                                            <option value="Short Put">Short Put</option>
-                                            <option value="Wheel">Wheel</option>
-                                        </optgroup>
-                                        <optgroup label="Vertical spreads &amp; ladders">
-                                            <option value="Bear Call Ladder">Bear Call Ladder</option>
-                                            <option value="Bear Call Spread">Bear Call Spread</option>
-                                            <option value="Bear Put Ladder">Bear Put Ladder</option>
-                                            <option value="Bear Put Spread">Bear Put Spread</option>
-                                            <option value="Box Spread">Box Spread</option>
-                                            <option value="Bull Call Ladder">Bull Call Ladder</option>
-                                            <option value="Bull Call Spread">Bull Call Spread</option>
-                                            <option value="Bull Put Ladder">Bull Put Ladder</option>
-                                            <option value="Bull Put Spread">Bull Put Spread</option>
-                                        </optgroup>
-                                        <optgroup label="Calendars &amp; diagonals">
-                                            <option value="Calendar Call Spread">Calendar Call Spread</option>
-                                            <option value="Calendar Put Spread">Calendar Put Spread</option>
-                                            <option value="Calendar Straddle">Calendar Straddle</option>
-                                            <option value="Calendar Strangle">Calendar Strangle</option>
-                                            <option value="Diagonal Call Spread">Diagonal Call Spread</option>
-                                            <option value="Diagonal Put Spread">Diagonal Put Spread</option>
-                                            <option value="Double Diagonal">Double Diagonal</option>
-                                        </optgroup>
-                                        <optgroup label="Condors, butterflies &amp; wings">
-                                            <option value="Call Broken Wing">Call Broken Wing</option>
-                                            <option value="Inverse Call Broken Wing">Inverse Call Broken Wing</option>
-                                            <option value="Inverse Iron Butterfly">Inverse Iron Butterfly</option>
-                                            <option value="Inverse Iron Condor">Inverse Iron Condor</option>
-                                            <option value="Inverse Put Broken Wing">Inverse Put Broken Wing</option>
-                                            <option value="Iron Albatross">Iron Albatross</option>
-                                            <option value="Iron Butterfly">Iron Butterfly</option>
-                                            <option value="Iron Condor">Iron Condor</option>
-                                            <option value="Long Call Butterfly">Long Call Butterfly</option>
-                                            <option value="Long Call Condor">Long Call Condor</option>
-                                            <option value="Long Put Butterfly">Long Put Butterfly</option>
-                                            <option value="Long Put Condor">Long Put Condor</option>
-                                            <option value="Put Broken Wing">Put Broken Wing</option>
-                                            <option value="Short Call Butterfly">Short Call Butterfly</option>
-                                            <option value="Short Call Condor">Short Call Condor</option>
-                                            <option value="Short Put Butterfly">Short Put Butterfly</option>
-                                            <option value="Short Put Condor">Short Put Condor</option>
-                                        </optgroup>
-                                        <optgroup label="Volatility (straddles &amp; strangles)">
-                                            <option value="Guts">Guts</option>
-                                            <option value="Long Straddle">Long Straddle</option>
-                                            <option value="Long Strangle">Long Strangle</option>
-                                            <option value="Short Guts">Short Guts</option>
-                                            <option value="Short Straddle">Short Straddle</option>
-                                            <option value="Short Strangle">Short Strangle</option>
-                                            <option value="Strap">Strap</option>
-                                            <option value="Strip">Strip</option>
-                                        </optgroup>
-                                        <optgroup label="Advanced &amp; synthetic">
-                                            <option value="Call Ratio Backspread">Call Ratio Backspread</option>
-                                            <option value="Call Ratio Spread">Call Ratio Spread</option>
-                                            <option value="Long Call">Long Call</option>
-                                            <option value="Long Put">Long Put</option>
-                                            <option value="Put Ratio Backspread">Put Ratio Backspread</option>
-                                            <option value="Put Ratio Spread">Put Ratio Spread</option>
-                                            <option value="Synthetic Long Stock">Synthetic Long Stock</option>
-                                            <option value="Synthetic Put">Synthetic Put</option>
-                                            <option value="Synthetic Short Stock">Synthetic Short Stock</option>
-                                        </optgroup>
-                                    </select>
-                                    <p class="form-help-text">Picking a strategy pre-fills its opening legs.</p>
-                                </div>
-                                <div class="form-group">
-                                    <label class="form-label" for="tradeStatus">Trade Status</label>
-                                    <select id="tradeStatus" name="tradeStatus" class="form-control">
-                                        <option value="">Auto (based on legs)</option>
-                                        <option value="Open">Open</option>
-                                        <option value="Closed">Closed</option>
-                                        <option value="Rolling">Rolled</option>
-                                        <option value="Expired">Expired</option>
-                                        <option value="Assigned">Assigned</option>
-                                    </select>
-                                    <p class="form-help-text">Leave on Auto for lifecycle detection or pick a status to override it.</p>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label" for="exitReason">Exit Reason (if closed)</label>
-                                    <select id="exitReason" name="exitReason" class="form-control">
-                                        <option value="">Select reason</option>
-                                        <option value="Profit target reached">Profit target reached</option>
-                                        <option value="Early profit take">Early profit take</option>
-                                        <option value="Stop loss triggered">Stop loss triggered</option>
-                                        <option value="Expired">Expired</option>
-                                        <option value="Assignment">Assignment</option>
-                                        <option value="Cash Settlement">Cash Settlement</option>
-                                        <option value="Rolling position">Rolling position</option>
-                                        <option value="Time decay">Time decay</option>
-                                        <option value="Market change">Market change</option>
-                                        <option value="Volatility crush">Volatility crush</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label" for="notes">Notes</label>
-                                    <textarea id="notes" name="notes" class="form-control" rows="4"
-                                        placeholder="Capture market context, execution details, and risk management plans."></textarea>
                                 </div>
                             </div>
                         </section>
-                        <!-- Trade Legs -->
                         <section class="form-section">
-                            <div class="form-section__header">
-                                <h2>Trade Legs</h2>
-                                <p class="form-help-text">Add one or more legs to fully describe this trade. Each leg represents a single execution (including rolls).</p>
-                            </div>
+                            <h2>Legs</h2>
+                            <p class="form-help-text">One leg per execution, rolls included. The dates of the trade come from its legs.</p>
                             <div id="trade-legs-container" class="trade-legs-container" aria-live="polite"></div>
-                            <div class="form-row trade-legs-actions">
+                            <div class="trade-legs-actions">
                                 <button type="button" class="btn btn--secondary" id="add-leg-button">Add Leg</button>
-                                <button type="button" class="btn btn--secondary" id="leg-paste-toggle" aria-expanded="false" aria-controls="leg-paste-panel">📋 Paste fills…</button>
+                                <button type="button" class="btn btn--secondary" id="leg-paste-toggle" aria-expanded="false" aria-controls="leg-paste-panel">Paste fills…</button>
                             </div>
                             <div class="leg-paste" id="leg-paste">
                                 <div class="leg-paste__panel is-hidden" id="leg-paste-panel">
@@ -609,9 +587,48 @@
                                 </div>
                             </div>
                         </section>
+                        <section class="form-section">
+                            <h2>Status and notes</h2>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label" for="tradeStatus">Trade Status</label>
+                                    <select id="tradeStatus" name="tradeStatus" class="form-control">
+                                        <option value="">Auto (based on legs)</option>
+                                        <option value="Open">Open</option>
+                                        <option value="Closed">Closed</option>
+                                        <option value="Rolling">Rolled</option>
+                                        <option value="Expired">Expired</option>
+                                        <option value="Assigned">Assigned</option>
+                                    </select>
+                                    <p class="form-help-text">Auto follows the legs. Pick a status only to override it.</p>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="exitReason">Exit Reason (if closed)</label>
+                                    <select id="exitReason" name="exitReason" class="form-control">
+                                        <option value="">Select reason</option>
+                                        <option value="Profit target reached">Profit target reached</option>
+                                        <option value="Early profit take">Early profit take</option>
+                                        <option value="Stop loss triggered">Stop loss triggered</option>
+                                        <option value="Expired">Expired</option>
+                                        <option value="Assignment">Assignment</option>
+                                        <option value="Cash Settlement">Cash Settlement</option>
+                                        <option value="Rolling position">Rolling position</option>
+                                        <option value="Time decay">Time decay</option>
+                                        <option value="Market change">Market change</option>
+                                        <option value="Volatility crush">Volatility crush</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="notes">Notes</label>
+                                    <textarea id="notes" name="notes" class="form-control" rows="3"
+                                        placeholder="Capture market context, execution details, and risk management plans."></textarea>
+                            </div>
+                        </section>
                     </div>
 
                     <div class="form-actions">
+                        <p id="trade-figures" class="trade-figures" role="status"></p>
                         <button type="button" class="btn btn--secondary" id="cancel-trade">Cancel</button>
                         <button type="submit" class="btn btn--primary">Save Trade</button>
                     </div>
@@ -762,11 +779,11 @@
                         </div>
                         <p class="import-dropzone__hint">or drag &amp; drop an OFX or CSV file here — CSVs are auto-detected (Robinhood, Schwab, or a column-mapper for anything else)</p>
                     </div>
-                    <section class="import-stats" aria-live="polite">
+                    <section class="import-stats" aria-live="polite" hidden>
                         <h3>Latest Import Summary</h3>
                         <div id="import-summary" class="import-summary"></div>
                     </section>
-                    <section class="import-merge import-merge--hint" aria-live="polite">
+                    <section class="import-merge import-merge--hint" aria-live="polite" hidden>
                         <h3>Review Queue <span id="import-merge-count" class="import-merge__badge"></span></h3>
                         <p id="import-merge-hint" class="import-merge__help">After importing, some trades may need to be combined — for example, matching STO and BTC legs or rolling positions. Use the Merge Trades tool on the All Trades page to review and merge them.</p>
                         <div id="import-merge-list" class="import-merge-list"></div>
@@ -777,7 +794,7 @@
                             <button type="button" class="btn btn--sm btn--secondary" id="import-merge-hint-btn">Review Merge Opportunities</button>
                         </div>
                     </section>
-                    <section class="import-feedback" aria-live="polite">
+                    <section class="import-feedback" aria-live="polite" hidden>
                         <h3>Import Log</h3>
                         <div id="import-log" class="import-log" role="status"></div>
                     </section>
@@ -1117,9 +1134,6 @@
     <input type="file" id="ai-chat-image-input" accept="image/png,image/jpeg,image/webp,image/heic,image/heif" class="hidden">
 
     <div class="ai-chat" id="ai-chat">
-        <button type="button" class="ai-chat__toggle" id="ai-chat-toggle" aria-controls="ai-chat-panel" aria-expanded="false">
-            <span aria-hidden="true">AI</span><span class="ai-chat__toggle-text" aria-hidden="true">&nbsp;Coach</span><span class="sr-only">AI Coach</span>
-        </button>
             <div class="ai-chat__panel hidden" id="ai-chat-panel" aria-hidden="true">
             <div class="ai-chat__resize-handle" id="ai-chat-resize-handle" role="presentation" aria-hidden="true"></div>
                 <div class="ai-chat__header">
@@ -1209,6 +1223,7 @@
                     <tr><td><kbd>g</kbd> then <kbd>d</kbd></td><td>Go to Dashboard</td></tr>
                     <tr><td><kbd>g</kbd> then <kbd>t</kbd></td><td>Go to All Trades</td></tr>
                     <tr><td><kbd>g</kbd> then <kbd>w</kbd></td><td>Go to Watchlist</td></tr>
+                    <tr><td><kbd>g</kbd> then <kbd>p</kbd></td><td>Go to Credit Playbook</td></tr>
                     <tr><td><kbd>g</kbd> then <kbd>i</kbd></td><td>Go to Import</td></tr>
                     <tr><td><kbd>g</kbd> then <kbd>s</kbd></td><td>Go to Settings</td></tr>
                     <tr><td><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd></td><td>Command palette</td></tr>

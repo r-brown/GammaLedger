@@ -12,8 +12,12 @@ import { buildRowsWithDetail, createPositionDetailPanelRenderer } from '../posit
 import { createAskCoachButton } from '../position-detail/ai-read.js'
 import { type PositionDetailPanelContext } from '../position-detail/context.js'
 import { computeAttentionByTrade, type AttentionItem } from '../attention.js'
+import { renderAttentionList } from '../dashboard/attention-list.js'
+import { createPositionPLCell } from './position-pl-cell.js'
+import { positionResult, type PositionResult } from '@calculations/position-result'
 import type { EarningsCalendarEntry } from '../../types/integrations.js'
 import type { NormalizedLeg } from '@types-gl/leg'
+import type { EnrichedTrade } from '@types-gl/trade'
 
 type TradeRecord = Record<string, unknown>
 
@@ -21,6 +25,10 @@ interface ActivePositionsContext extends PositionDetailPanelContext {
   trades: TradeRecord[]
   activePositionsTrades: TradeRecord[]
   expandedTradeId: string | null
+  currentView: string
+  attentionByTrade: Map<string, AttentionItem>
+  positionResultsTimer?: ReturnType<typeof setTimeout>
+  positionResultOf(trade: TradeRecord): PositionResult | null
   activePositionsGridApi?: GridApi<TradeRecord> | null
   activeQuoteEntries: Map<string, Record<string, unknown>>
   isActiveStatus(status: unknown): boolean
@@ -397,33 +405,37 @@ function buildActivePositionsColumnDefs(
     attentionMap: Map<string, AttentionItem>
 ): ColDef<TradeRecord>[] {
     const defs = buildActivePositionsBaseColumnDefs.call(this, quoteEntries, attentionMap);
-    return isNarrowViewport() ? toCompactColumns(defs) : defs;
+    return isNarrowViewport() ? toCompactColumns(defs, params => createQuoteRenderer.call(this, quoteEntries, params)) : defs;
 }
 
 const NARROW_QUERY = '(max-width: 640px)';
-// Phone view reads like a card list: Ticker, DTE and Max Risk first, the rest dropped.
-const COMPACT_ORDER = ['attention', 'ticker', 'dte', 'maxRisk'];
+// Phone view reads like a card list: ticker, days left and P&L. The rest is behind a tap.
+const COMPACT_ORDER = ['attention', 'ticker', 'dte', 'pl'];
 
-function isNarrowViewport(): boolean {
+export function isNarrowViewport(): boolean {
     return typeof window !== 'undefined' && window.matchMedia(NARROW_QUERY).matches;
 }
 
 // Phone view reads like a card list: the ticker cell carries a second line
 // (strategy · strike) so the position stays identifiable without the wide columns.
-function toCompactColumns(defs: ColDef<TradeRecord>[]): ColDef<TradeRecord>[] {
+function toCompactColumns(
+    defs: ColDef<TradeRecord>[],
+    createPrice: (params: ICellRendererParams<TradeRecord>) => HTMLElement
+): ColDef<TradeRecord>[] {
     const byId = new Map(defs.map(def => [def.colId, def]));
     return COMPACT_ORDER
         .map(id => byId.get(id))
         .filter((def): def is ColDef<TradeRecord> => Boolean(def))
         .map(def => {
             if (def.colId !== 'ticker') {
-                return def.colId === 'attention' ? def : { ...def, width: def.colId === 'dte' ? 64 : 96, minWidth: 60 };
+                return def.colId === 'attention' ? def : { ...def, width: def.colId === 'dte' ? 60 : 100, minWidth: 60, suppressHeaderFilterButton: true };
             }
             const renderer = def.cellRenderer as ((p: ICellRendererParams<TradeRecord>) => HTMLElement | string) | undefined;
             return {
                 ...def,
                 pinned: undefined,
-                width: 126,
+                suppressHeaderFilterButton: true,
+                width: 140,
                 cellRenderer: (params: ICellRendererParams<TradeRecord>) => {
                     const wrap = document.createElement('div');
                     wrap.className = 'compact-position-cell';
@@ -439,6 +451,11 @@ function toCompactColumns(defs: ColDef<TradeRecord>[]): ColDef<TradeRecord>[] {
                     sub.className = 'compact-position-cell__sub';
                     sub.textContent = [strategy, Number.isFinite(strike) ? `$${strike}` : ''].filter(Boolean).join(' · ');
                     wrap.appendChild(sub);
+                    // Prices are loaded for the price cells of the table. There is no room for the
+                    // column here, but the P&L and what needs attention depend on the price.
+                    const price = createPrice(params);
+                    price.hidden = true;
+                    wrap.appendChild(price);
                     return wrap;
                 }
             };
@@ -546,6 +563,17 @@ function buildActivePositionsBaseColumnDefs(
                 cell.className = 'quote-cell';
                 return params.data ? this.renderSchwabTradeQuoteCell(cell, params.data) : cell;
             }
+        },
+        {
+            colId: 'pl',
+            headerName: 'P&L',
+            headerTooltip: 'Whole trade after fees. Without an option price: the result if the share price stays until expiration.',
+            width: 130,
+            valueGetter: params => params.data ? this.positionResultOf(params.data)?.amount ?? null : null,
+            cellRenderer: (params: ICellRendererParams<TradeRecord>) => params.data
+                ? createPositionPLCell(this.positionResultOf(params.data), amount => this.formatCurrency(amount, { signed: true }))
+                : '',
+            filter: 'agNumberColumnFilter'
         },
         {
             colId: 'dte',
@@ -659,6 +687,45 @@ function createActivePositionsGridOptions(
     };
 }
 
+/** The P&L of a position at the share price known right now. */
+export function positionResultOf(this: ActivePositionsContext & ThisParameterType<typeof positionResult>, trade: TradeRecord): PositionResult | null {
+    const ticker = String(trade.ticker ?? '').trim().toUpperCase();
+    const price = Number(this.schwab?.quoteCache?.get(ticker)?.price ?? this.getCachedQuote(ticker)?.value?.price);
+    return positionResult.call(this, trade as unknown as EnrichedTrade, price > 0 ? price : null);
+}
+
+function updateAttention(this: ActivePositionsContext): void {
+    // The same map stays in use, because the cells of the table hold on to it.
+    this.attentionByTrade.clear();
+    computeAttentionByTrade.call(this, this.activePositionsTrades).forEach((item, id) => this.attentionByTrade.set(id, item));
+    renderAttentionList(this.attentionByTrade.values(), id => openPosition.call(this, id));
+}
+
+/** Opens the details of a position in the table and scrolls to it. */
+function openPosition(this: ActivePositionsContext, tradeId: string): void {
+    document.querySelector<HTMLElement>('[data-tab-target="tables-active"]')?.click();
+    this.expandedTradeId = tradeId;
+    this.activePositionsGridApi?.setGridOption('rowData', buildRowsWithDetail(this.activePositionsTrades, tradeId));
+    const index = this.activePositionsTrades.findIndex(trade => String(trade.id ?? '') === tradeId);
+    const rowId = index < 0 ? '' : activeRowKey(this.activePositionsTrades[index]);
+    requestAnimationFrame(() => {
+        const row = document.querySelector(`#active-positions-table .ag-row[row-id="${CSS.escape(rowId)}"]`);
+        const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row?.scrollIntoView({ block: 'start', behavior: isStill ? 'auto' : 'smooth' });
+    });
+}
+
+/** New prices change the P&L and what needs attention. Many arriving together count once. */
+export function refreshPositionResults(this: ActivePositionsContext): void {
+    if (this.currentView !== 'dashboard' || this.positionResultsTimer) return;
+    this.positionResultsTimer = setTimeout(() => {
+        this.positionResultsTimer = undefined;
+        if (this.currentView !== 'dashboard' || !this.activePositionsGridApi || this.activePositionsGridApi.isDestroyed()) return;
+        updateAttention.call(this);
+        this.activePositionsGridApi.refreshCells({ columns: ['attention', 'pl'], force: true });
+    }, 200);
+}
+
 export function updateActivePositionsTable(
     this: ActivePositionsContext,
     openTrades: TradeRecord[] = (this.trades as TradeRecord[]).filter(trade => {
@@ -691,7 +758,8 @@ export function updateActivePositionsTable(
     this.expandedTradeId = null;
     this.activePositionsTrades = sortedTrades;
 
-    const attentionMap = computeAttentionByTrade.call(this, sortedTrades);
+    updateAttention.call(this);
+    const attentionMap = this.attentionByTrade;
     const quoteEntries = new Map<string, Record<string, unknown>>();
     if (!this.activePositionsGridApi || this.activePositionsGridApi.isDestroyed()) {
         this.activePositionsGridApi = createGrid(
@@ -712,7 +780,7 @@ export function updateActivePositionsTable(
                 columnDefs: buildActivePositionsColumnDefs.call(
                     this,
                     this.activeQuoteEntries,
-                    computeAttentionByTrade.call(this, this.activePositionsTrades)
+                    this.attentionByTrade
                 )
             });
         });

@@ -3,6 +3,7 @@
 import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js'
 import { watchThemeChanges } from './ui/charts/chart-theme'
+import { setAddress, viewFromAddress } from './ui/addresses'
 import type { StartupBehavior } from './settings/startup-behavior.js'
 import type { EnrichedTrade } from '@types-gl/trade'
 
@@ -164,7 +165,10 @@ function preparePage(this: StartupContext): void {
     this.updateFileNameDisplay();
     this.checkBrowserCompatibility();
 
-    this.showView('dashboard');
+    // Opened with the address of a page, for example after a reload: that page.
+    const firstView = viewFromAddress(location.hash) ?? 'dashboard';
+    setAddress(firstView, { replace: true });
+    this.showView(firstView);
     this.watchOtherTabs();
     // Another tab may have saved while this one was starting.
     this.followOtherTab();

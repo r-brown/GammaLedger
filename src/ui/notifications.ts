@@ -191,11 +191,7 @@ export function updateFileNameDisplay(this: NotificationsContext): void {
     if (!nameEl) return
 
     nameEl.textContent = this.currentFileName
-    if (this.currentFileName === 'Unsaved Database') {
-        nameEl.classList.add('is-unsaved')
-    } else {
-        nameEl.classList.remove('is-unsaved')
-    }
+    nameEl.title = this.currentFileName ?? ''
 
     this.updateSampleDataBanner()
 }

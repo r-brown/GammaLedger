@@ -30,6 +30,7 @@ interface PriceCellContext {
     updateItmHighlight(row: HTMLElement | null, trade: TradeLike, currentPrice: number | null): void
     updateCreditPlaybookView(): void
     updateDashboard(): void
+    refreshPositionResults?(): void
     // Positions
     enrichTradeData(trade: TradeLike): EnrichedTrade
     isClosedStatus(status: unknown): boolean
@@ -162,6 +163,7 @@ export function renderQuoteValue(this: PriceCellContext, cell: HTMLElement | nul
         : false;
 
     updateLiveTradeSnapshotFromQuote.call(this, trade, quote);
+    this.refreshPositionResults?.();
 
     cell.innerHTML = '';
     cell.dataset.quoteState = stale ? 'stale' : 'fresh';

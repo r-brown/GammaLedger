@@ -10,24 +10,27 @@ import { summarizeTradeReturns } from './trade-returns.js'
 import { buildTickerPLRows, type TickerPLInput } from './ticker-pl.js'
 import type { calculateAssignmentStats } from './assignment-stats'
 
-/** What these functions use from the app. */
-interface StatsContext extends ReuseContext {
-    trades: EnrichedTrade[]
+/** What valuing one position uses from the app. */
+export interface ValuationContext {
     schwab?: {
         tradeQuoteCache: Map<string, { marketValue: number | null }>
     }
     getSchwabTradeQuoteKey(trade: EnrichedTrade): string
+    summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
+    hasNetOpenOptionLegs(trade: EnrichedTrade): boolean
+}
+
+/** What these functions use from the app. */
+interface StatsContext extends ReuseContext, ValuationContext {
+    trades: EnrichedTrade[]
     // Status helpers
     isClosedStatus(status: string | null | undefined): boolean
     isActiveStatus(status: string | null | undefined): boolean
     isFullyRealizedTrade(trade: EnrichedTrade): boolean
     calculateRealizedPL(trade: EnrichedTrade | null | undefined): DollarAmount
-    summarizeLegRealization(trade: EnrichedTrade | null | undefined): LegRealizationSummary
     // Trade-shape predicates
     isWheelOrPmccTrade(trade: EnrichedTrade): boolean
     hasAssignedInventory(trade: EnrichedTrade): boolean
-    // Open-leg helpers
-    hasNetOpenOptionLegs(trade: EnrichedTrade): boolean
     // P&L helpers — implemented in pnl.ts, also present on this
     getCapitalAtRisk(trade: EnrichedTrade | null | undefined): DollarAmount
     // Self-references (class methods delegate to these module functions)
@@ -226,7 +229,7 @@ function findAnomalies(context: StatsContext, realizations: Map<EnrichedTrade, L
 }
 
 /** Market value of a trade's open options from Schwab, or null without a quote. */
-function optionMarketValue(context: StatsContext, trade: EnrichedTrade): number | null {
+function optionMarketValue(context: ValuationContext, trade: EnrichedTrade): number | null {
     const value = context.schwab?.tradeQuoteCache.get(context.getSchwabTradeQuoteKey(trade))?.marketValue
     return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -237,7 +240,7 @@ function optionMarketValue(context: StatsContext, trade: EnrichedTrade): number 
  * the cash of those options, so without a quote a short option counts at full credit. A PMCC's
  * long calls are carried at cost in trade.pl until the quote, which covers them, replaces it.
  */
-function unrealizedPLOf(context: StatsContext, trade: EnrichedTrade, realization: LegRealizationSummary): number {
+function unrealizedPLOf(context: ValuationContext, trade: EnrichedTrade, realization: LegRealizationSummary): number {
     const base = trade.pl - realization.realizedTotal
     const marketValue = optionMarketValue(context, trade)
     return marketValue === null ? base : base - (Number(trade.longCallCarryingValue) || 0) + marketValue
@@ -247,11 +250,21 @@ function unrealizedPLOf(context: StatsContext, trade: EnrichedTrade, realization
  * True when a position is valued with real prices (live quote or user snapshot). Any other is
  * valued at raw cash flow, where open short options count at full credit, and the UI must say so.
  */
-function isMarkedTrade(context: StatsContext, trade: EnrichedTrade, realization: LegRealizationSummary): boolean {
+function isMarkedTrade(context: ValuationContext, trade: EnrichedTrade, realization: LegRealizationSummary): boolean {
     const source = trade.marketPriceSource
     const holdsShares = realization.openLots.some(lot => lot.type === 'STOCK')
     const sharesMarked = !holdsShares || (Boolean(source) && source !== 'fallback-strike')
     return sharesMarked && (!context.hasNetOpenOptionLegs(trade) || optionMarketValue(context, trade) !== null)
+}
+
+/** One open position valued the way the portfolio totals value it. */
+export function valueOpenPosition(context: ValuationContext, trade: EnrichedTrade): { unrealizedPL: number; realizedPL: number; isMarked: boolean } {
+    const realization = context.summarizeLegRealization(trade)
+    return {
+        unrealizedPL: unrealizedPLOf(context, trade, realization),
+        realizedPL: realization.realizedTotal,
+        isMarked: isMarkedTrade(context, trade, realization)
+    }
 }
 
 function describeQuoteCoverage(positions: Array<{ trade: EnrichedTrade; isMarked: boolean }>): Stats['unrealizedQuoteCoverage'] {

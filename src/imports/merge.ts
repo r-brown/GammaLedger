@@ -1,6 +1,7 @@
 // src/imports/merge.js — Wave 7: Trade merge logic.
 // Uses the .call(this, …) delegation pattern.
 
+import { showSectionOf } from './log'
 import { parseCalendarDate } from '@utils/dates';
 
 import type { EnrichedTrade, ImportLogEntry, ImportSummary, NormalizedLeg, ToastVariant } from '@types-gl'
@@ -168,6 +169,7 @@ export function refreshImportMergeList(this: ImportMergeContext) {
         this.updateImportMergeButtonState();
         return;
     }
+    showSectionOf(container, totalMergeOpportunities > 0);
 
     if (!reviewTrades.length) {
         container.innerHTML = '<p class="import-merge__empty">No trades pending review.</p>';

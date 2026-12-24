@@ -13,6 +13,12 @@ interface ImportLogContext {
     formatNumber: typeof formatNumber
 }
 
+/** A part of the import page is only there when it has something to say. */
+export function showSectionOf(element: HTMLElement, isShown: boolean): void {
+    const section = element.closest('section');
+    if (section) section.hidden = !isShown;
+}
+
 export function appendImportLog(this: ImportLogContext, entry: Partial<ImportLogEntry> = {}) {
     const timestamp = entry.timestamp instanceof Date ? entry.timestamp : new Date();
     const type = entry.type || 'info';
@@ -31,7 +37,9 @@ export function renderImportLog(this: ImportLogContext) {
         return;
     }
 
-    if (!Array.isArray(this.importLog) || this.importLog.length === 0) {
+    const isEmpty = !Array.isArray(this.importLog) || this.importLog.length === 0;
+    showSectionOf(container, !isEmpty);
+    if (isEmpty) {
         container.innerHTML = '<p>No imports recorded yet.</p>';
         return;
     }
@@ -54,6 +62,7 @@ export function renderImportSummary(this: ImportLogContext) {
         return;
     }
 
+    showSectionOf(container, Boolean(this.importSummary));
     if (!this.importSummary) {
         container.innerHTML = '<p class="import-summary__empty">Import a broker file to see how many trades and legs were created.</p>';
         return;

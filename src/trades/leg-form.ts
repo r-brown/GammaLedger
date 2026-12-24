@@ -2,6 +2,7 @@
 // Uses the .call(this, …) delegation pattern.
 
 import { LegFormInputSchema, formatZodIssues } from '@core/schema'
+import { legRowMarkup } from './leg-markup'
 import type { ToastVariant } from '@types-gl/common'
 import { todayISO } from '@utils/dates'
 
@@ -47,6 +48,7 @@ interface LegFormContext {
     getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<{ price?: unknown }>
     getDefaultFeeForQuantity(qty: number): number | null
     showNotification(msg: string, type: ToastVariant): void
+    refreshTradeForm?(): void
 }
 
 export function getLegsContainer(this: LegFormContext): HTMLElement | null {
@@ -167,9 +169,9 @@ export function syncLegTypeFieldVisibility(
     const premiumLabel = row.querySelector('[data-leg-label="premium"]') as HTMLElement | null;
     if (premiumLabel) {
         if (isCash) {
-            premiumLabel.textContent = 'Settlement Amount (per point)';
+            premiumLabel.textContent = 'Amount / point';
         } else {
-            premiumLabel.textContent = isStock ? 'Price per share' : 'Premium (per share)';
+            premiumLabel.textContent = isStock ? 'Price / share' : 'Premium / share';
         }
     }
 }
@@ -387,84 +389,7 @@ export function addLegFormRow(
     }
     const eid = escapeHtml(legId);
 
-    row.innerHTML = `
-        <div class="trade-leg__header">
-            <span class="trade-leg__title" data-leg-label></span>
-            <div class="trade-leg__actions">
-                <button type="button" class="btn btn--sm btn--accent trade-leg__close" title="Create a closing leg with pre-filled data">Close Leg</button>
-                <button type="button" class="btn btn--sm btn--secondary trade-leg__remove">Remove Leg</button>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-orderType">Action</label>
-                <select id="leg-${eid}-orderType" class="form-control" name="leg-${eid}-orderType" data-leg-field="orderType">
-                    <option value="BTO">BTO (Buy to Open)</option>
-                    <option value="STO">STO (Sell to Open)</option>
-                    <option value="BTC">BTC (Buy to Close)</option>
-                    <option value="STC">STC (Sell to Close)</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-type">Instrument</label>
-                <select id="leg-${eid}-type" class="form-control" name="leg-${eid}-type" data-leg-field="type">
-                    <option value="CALL">Call</option>
-                    <option value="PUT">Put</option>
-                    <option value="STOCK">Stock</option>
-                    <option value="CASH">Cash Settlement</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-quantity">Quantity</label>
-                <input id="leg-${eid}-quantity" type="number" class="form-control" name="leg-${eid}-quantity" data-leg-field="quantity" min="0" step="1">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-executionDate">Entry Date</label>
-                <input id="leg-${eid}-executionDate" type="date" class="form-control" name="leg-${eid}-executionDate" data-leg-field="executionDate">
-            </div>
-            <div class="form-group" data-leg-group="expiration-group">
-                <label class="form-label" for="leg-${eid}-expirationDate">Expiration Date</label>
-                <input id="leg-${eid}-expirationDate" type="date" class="form-control" name="leg-${eid}-expirationDate" data-leg-field="expirationDate">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group" data-leg-group="strike-group">
-                <label class="form-label" for="leg-${eid}-strike">Strike</label>
-                <input id="leg-${eid}-strike" type="number" class="form-control" name="leg-${eid}-strike" data-leg-field="strike" step="0.01">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-premium" data-leg-label="premium">Premium (per share)</label>
-                <input id="leg-${eid}-premium" type="number" class="form-control" name="leg-${eid}-premium" data-leg-field="premium" step="0.000001" min="0">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-fees">Fees</label>
-                <input id="leg-${eid}-fees" type="number" class="form-control" name="leg-${eid}-fees" data-leg-field="fees" step="0.0000001">
-            </div>
-            <div class="form-group is-hidden" data-leg-group="multiplier">
-                <label class="form-label" for="leg-${eid}-multiplier">Multiplier</label>
-                <input id="leg-${eid}-multiplier" type="number" class="form-control" name="leg-${eid}-multiplier" data-leg-field="multiplier" step="1" min="1">
-                <span class="form-help-text">Used to scale option premiums (100 for standard contracts, 1 for stock).</span>
-            </div>
-        </div>
-        <div class="form-row trade-leg__multiplier-row">
-            <div class="form-group">
-                <button type="button" class="btn btn--sm btn--secondary trade-leg__multiplier-toggle">Override multiplier</button>
-                <span class="form-help-text">Hidden by default - standard contracts use 100, stock legs use 1.</span>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label class="form-label" for="leg-${eid}-underlyingPrice">Entry Underlying Price</label>
-                <input id="leg-${eid}-underlyingPrice" type="number" class="form-control" name="leg-${eid}-underlyingPrice" data-leg-field="underlyingPrice" step="0.0000001" min="0">
-            </div>
-        </div>
-    `;
+    row.innerHTML = legRowMarkup(eid);
 
     const orderTypeSelect = row.querySelector('[data-leg-field="orderType"]') as HTMLSelectElement | null;
     const normalizedOrderType = this.normalizeLegOrderType(
@@ -800,6 +725,7 @@ export function updateLegRowNumbers(this: LegFormContext): void {
             removeButton.disabled = container.children.length === 1;
         }
     });
+    this.refreshTradeForm?.();
 }
 
 export function collectLegsFromForm(this: LegFormContext): Record<string, unknown>[] | null {

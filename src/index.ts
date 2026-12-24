@@ -30,6 +30,7 @@ import { parseCsvRow } from './utils/import-csv.js';
 import { AIInsightsAgent } from './ai/insights-agent.js';
 import { gatherCoachContext } from './ai/coach-context.js';
 import { createOpenRouterProvider } from './integrations/llm/openrouter.js';
+import type { AttentionItem } from './ui/attention.js'
 import type { LLMProvider } from './integrations/llm/types.js';
 import type { AIStatusVariant, FinnhubState, JevState, OpenRouterState, QuoteEntry } from './types/integrations.js';
 import * as legsModule from './trades/legs.js';
@@ -86,6 +87,7 @@ import type { AICoachConsentState } from './ui/modals/ai-coach-consent.js';
 import type { SchwabState, StockMetrics } from '@types-gl/integrations';
 import * as filtersModule from './ui/filters.js';
 import * as dashboardChartsModule from './ui/charts/dashboard-charts.js';
+import * as winRateModule from './ui/charts/win-rate.js';
 import * as cumulativePLModule from './ui/charts/cumulative-pl.js';
 import type { Granularity } from '@calculations/time-buckets.js';
 import * as headlineStripModule from './ui/dashboard/headline-strip.js';
@@ -130,6 +132,7 @@ import * as assignedPositionsModule from './ui/tables/assigned-positions.js';
 import * as creditPlaybookModule from './ui/credit-playbook/index.js';
 import * as viewsModule from './ui/views.js';
 import * as announcementModule from './ui/announcement.js';
+import * as tradeFiguresModule from './ui/trade-figures.js';
 import * as strategyTemplatesModule from './trades/strategy-templates.js';
 import * as filterChipsModule from './ui/filter-chips.js';
 import * as shortcutsModule from './ui/shortcuts.js';
@@ -162,6 +165,9 @@ class GammaLedger {
     declare settingsSection: string | null
     declare currentEditingId: string | null
     declare currentEditingTrade: Record<string, unknown> | null
+    declare blankTradeForm: string | null
+    declare attentionByTrade: Map<string, AttentionItem>
+    declare positionResultsTimer?: ReturnType<typeof setTimeout>
     declare importControlsInitialized: boolean
     declare importLog: ImportLogEntry[]
     declare importSummary: ImportSummary | null
@@ -278,6 +284,8 @@ class GammaLedger {
         this.settingsSection = null;
         this.currentEditingId = null;
         this.currentEditingTrade = null;
+        this.blankTradeForm = null;
+        this.attentionByTrade = new Map();
         this.importControlsInitialized = false;
         this.importLog = [];
         this.importSummary = null;
@@ -678,6 +686,7 @@ class GammaLedger {
      */
     createClosingLegFromRow(sourceRow: HTMLElement) { return legFormModule.createClosingLegFromRow.call(this, sourceRow); }
 
+    refreshTradeForm() { return tradeFiguresModule.refreshTradeForm.call(this); }
     updateLegRowNumbers() { return legFormModule.updateLegRowNumbers.call(this); }
 
     collectLegsFromForm() { return legFormModule.collectLegsFromForm.call(this); }
@@ -933,6 +942,7 @@ class GammaLedger {
 
     updateWatchlistEntry(ticker: unknown, patch: Parameters<typeof watchlistModule.updateWatchlistEntry>[1]) { return watchlistModule.updateWatchlistEntry.call(this, ticker, patch); }
 
+    discardTradeDraft() { return viewsModule.discardTradeDraft.call(this); }
     resetAddTradeForm() { return viewsModule.resetAddTradeForm.call(this); }
 
     parseDecimal(value: unknown, defaultValue: number, options?: Parameters<typeof fmt.parseDecimal>[2]): number
@@ -960,6 +970,8 @@ class GammaLedger {
 
     calculateTickerPerformance(trades: Parameters<typeof statsModule.calculateTickerPerformance>[0] = []) { return statsModule.calculateTickerPerformance.call(this, trades); }
 
+    positionResultOf(trade: Record<string, unknown>) { return activePositionsModule.positionResultOf.call(this, trade); }
+    refreshPositionResults() { return activePositionsModule.refreshPositionResults.call(this); }
     updateActivePositionsTable(openTrades?: Record<string, unknown>[]) { return activePositionsModule.updateActivePositionsTable.call(this, openTrades); }
 
     updateRecentTradesTable(closedTrades?: Parameters<typeof recentTradesModule.updateRecentTradesTable>[0], activeCount?: number) { return recentTradesModule.updateRecentTradesTable.call(this, closedTrades, activeCount); }
@@ -1382,7 +1394,7 @@ class GammaLedger {
 
     updateStrategyPerformanceChart() { return dashboardChartsModule.updateStrategyPerformanceChart.call(this); }
 
-    updateWinRateByStrategyChart() { return dashboardChartsModule.updateWinRateByStrategyChart.call(this); }
+    updateWinRateByStrategyChart() { return winRateModule.updateWinRateByStrategyChart.call(this); }
 
     updateTradesList() { return tradesTableModule.updateTradesList.call(this); }
 
