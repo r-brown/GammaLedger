@@ -544,6 +544,44 @@
                             </div>
                         </section>
                         <section class="form-section">
+                            <h2>Status and notes</h2>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label" for="tradeStatus">Trade Status</label>
+                                    <select id="tradeStatus" name="tradeStatus" class="form-control">
+                                        <option value="">Auto (based on legs)</option>
+                                        <option value="Open">Open</option>
+                                        <option value="Closed">Closed</option>
+                                        <option value="Rolling">Rolled</option>
+                                        <option value="Expired">Expired</option>
+                                        <option value="Assigned">Assigned</option>
+                                    </select>
+                                    <p class="form-help-text">Auto follows the legs. Pick a status only to override it.</p>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="exitReason">Exit Reason (if closed)</label>
+                                    <select id="exitReason" name="exitReason" class="form-control">
+                                        <option value="">Select reason</option>
+                                        <option value="Profit target reached">Profit target reached</option>
+                                        <option value="Early profit take">Early profit take</option>
+                                        <option value="Stop loss triggered">Stop loss triggered</option>
+                                        <option value="Expired">Expired</option>
+                                        <option value="Assignment">Assignment</option>
+                                        <option value="Cash Settlement">Cash Settlement</option>
+                                        <option value="Rolling position">Rolling position</option>
+                                        <option value="Time decay">Time decay</option>
+                                        <option value="Market change">Market change</option>
+                                        <option value="Volatility crush">Volatility crush</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="notes">Notes</label>
+                                    <textarea id="notes" name="notes" class="form-control" rows="3"
+                                        placeholder="Capture market context, execution details, and risk management plans."></textarea>
+                            </div>
+                        </section>
+                        <section class="form-section">
                             <h2>Legs</h2>
                             <p class="form-help-text">One leg per execution, rolls included. The dates of the trade come from its legs.</p>
                             <div id="trade-legs-container" class="trade-legs-container"></div>
@@ -583,44 +621,6 @@
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-                        </section>
-                        <section class="form-section">
-                            <h2>Status and notes</h2>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label" for="tradeStatus">Trade Status</label>
-                                    <select id="tradeStatus" name="tradeStatus" class="form-control">
-                                        <option value="">Auto (based on legs)</option>
-                                        <option value="Open">Open</option>
-                                        <option value="Closed">Closed</option>
-                                        <option value="Rolling">Rolled</option>
-                                        <option value="Expired">Expired</option>
-                                        <option value="Assigned">Assigned</option>
-                                    </select>
-                                    <p class="form-help-text">Auto follows the legs. Pick a status only to override it.</p>
-                                </div>
-                                <div class="form-group">
-                                    <label class="form-label" for="exitReason">Exit Reason (if closed)</label>
-                                    <select id="exitReason" name="exitReason" class="form-control">
-                                        <option value="">Select reason</option>
-                                        <option value="Profit target reached">Profit target reached</option>
-                                        <option value="Early profit take">Early profit take</option>
-                                        <option value="Stop loss triggered">Stop loss triggered</option>
-                                        <option value="Expired">Expired</option>
-                                        <option value="Assignment">Assignment</option>
-                                        <option value="Cash Settlement">Cash Settlement</option>
-                                        <option value="Rolling position">Rolling position</option>
-                                        <option value="Time decay">Time decay</option>
-                                        <option value="Market change">Market change</option>
-                                        <option value="Volatility crush">Volatility crush</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="notes">Notes</label>
-                                    <textarea id="notes" name="notes" class="form-control" rows="3"
-                                        placeholder="Capture market context, execution details, and risk management plans."></textarea>
                             </div>
                         </section>
                     </div>

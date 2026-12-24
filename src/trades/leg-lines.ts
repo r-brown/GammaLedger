@@ -161,16 +161,24 @@ export function arrangeLegLines(this: LegLinesContext): void {
     if (focused instanceof HTMLElement && focused !== document.activeElement && container.contains(focused)) focused.focus({ preventScroll: true })
 }
 
-/** Opens or closes the entry row of a leg. Opening one closes the others that are filled in. */
+/** Opens or closes the entry row of a leg. Any number of them can be open. */
 export function setLegRowOpen(row: HTMLElement, open: boolean): void {
     const editor = row.querySelector<HTMLElement>('.trade-leg__editor')
     if (!editor) return
     editor.hidden = !open
     row.querySelector('.trade-leg__line')?.setAttribute('aria-expanded', String(open))
-    if (!open) return
-    rowsIn(row.parentElement)
-        .filter(other => other !== row && !missingInLeg(readLegRow(other)).length)
-        .forEach(other => setLegRowOpen(other, false))
+}
+
+/** Closes the entry row and sorts the legs. The line stays where it was on the screen. */
+function finishLeg(context: LegLinesContext, row: HTMLElement, line: HTMLElement): void {
+    const before = line.getBoundingClientRect().top
+    setLegRowOpen(row, false)
+    line.focus({ preventScroll: true })
+    context.arrangeLegLines()
+    const moved = line.getBoundingClientRect().top - before
+    if (moved) window.scrollBy(0, moved)
+    // On a phone, Done can be further down than the screen is high.
+    line.scrollIntoView({ block: 'nearest' })
 }
 
 function copyLeg(context: LegLinesContext, row: HTMLElement): void {
@@ -186,16 +194,10 @@ export function wireLegLine(this: LegLinesContext, row: HTMLElement): void {
     const line = row.querySelector<HTMLButtonElement>('.trade-leg__line')
     const orderType = fieldOf(row, 'orderType')
     line?.addEventListener('click', () => {
-        setLegRowOpen(row, line.getAttribute('aria-expanded') !== 'true')
-        this.arrangeLegLines()
-        row.scrollIntoView({ block: 'nearest' })
+        if (line.getAttribute('aria-expanded') === 'true') finishLeg(this, row, line)
+        else setLegRowOpen(row, true)
     })
-    row.querySelector('.trade-leg__done')?.addEventListener('click', () => {
-        setLegRowOpen(row, false)
-        line?.focus({ preventScroll: true })
-        this.arrangeLegLines()
-        row.scrollIntoView({ block: 'nearest' })
-    })
+    row.querySelector('.trade-leg__done')?.addEventListener('click', () => line && finishLeg(this, row, line))
     row.querySelector('.trade-leg__copy')?.addEventListener('click', () => copyLeg(this, row))
     row.querySelectorAll<HTMLElement>('[data-order-part]').forEach(button => button.addEventListener('click', () => {
         if (!orderType) return

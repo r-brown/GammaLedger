@@ -89,16 +89,16 @@ describe('what happened on a day', () => {
 })
 
 describe('editing', () => {
-    it('opens one line, and closes it again with Done', () => {
+    it('opens several lines at a time, and closes each with Done', () => {
         app.renderLegForms(rolled())
         line(rows()[0]).click()
         line(rows()[4]).focus()
         line(rows()[4]).click()
-        expect(rows().map(isOpen)).toEqual([false, false, false, false, true])
+        expect(rows().map(isOpen)).toEqual([true, false, false, false, true])
         expect(line(rows()[4]).getAttribute('aria-expanded')).toBe('true')
         expect(document.activeElement).toBe(line(rows()[4]))
         press(rows()[4], 'Done')
-        expect(rows().some(isOpen)).toBe(false)
+        expect(rows().map(isOpen)).toEqual([true, false, false, false, false])
         expect(document.activeElement).toBe(line(rows()[4]))
     })
 
