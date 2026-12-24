@@ -19,7 +19,7 @@ GammaLedger is a privacy-first, local-first options trading journal and analytic
 All three of these hold together, and future work should not collapse them into one:
 - **Local-first privacy**: no backend, no account, no subscription. Trade data stays in the browser and in user-owned JSON files.
 - **Lifecycle-correct accounting**: leg-level realized P&L, automatic roll detection and grouping, and a Wheel/PMCC state machine (open, rolled, assigned, closed) with true break-evens across a whole chain.
-- **AI Coach grounded in the user's own trades** (Google Gemini, or Claude, GPT, Gemini and other models through OpenRouter; plus an MCP server), gated behind explicit consent.
+- **AI Coach grounded in the user's own trades** (Claude, GPT, Gemini and other models through OpenRouter; plus an MCP server), gated behind explicit consent.
 - Open source (AGPLv3), free for non-commercial use; a commercial license exists for proprietary use.
 
 ## Operating Context

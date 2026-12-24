@@ -2,7 +2,7 @@
 - q: "What is GammaLedger?"
   a: "GammaLedger is a free, open-source options trading journal and analytics dashboard that runs in your browser. It keeps each trade together from the first leg to the last, including rolls, adjustments and assignments, so realized P&L, break-even and win rate reflect the whole trade."
 - q: "Is my trading data private?"
-  a: "Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server and no account. Trade data leaves your device only through optional services you turn on: the AI Coach (Gemini or OpenRouter) and market quotes (Finnhub or Schwab)."
+  a: "Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server and no account. Trade data leaves your device only through optional services you turn on: the AI Coach (OpenRouter) and market quotes (Finnhub or Schwab)."
 - q: "Is GammaLedger free?"
   a: "Yes. It is free and open source under the AGPLv3 license, with no paid tier or subscription. A commercial license is available for proprietary use."
 - q: "Which brokers can I import from?"

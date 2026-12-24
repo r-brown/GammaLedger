@@ -34,7 +34,7 @@ The app opens with sample data, so you can click around before importing anythin
 - **The numbers follow the whole trade.** Rolls, adjustments and assignments stay attached to the trade they belong to. Realized P&L is counted leg by leg, so a premium you haven't closed yet doesn't show up as profit early.
 - **Any strategy, not just one style.** Single legs, verticals, calendars, diagonals, butterflies, condors, ratio spreads, straddles, collars, wheels. More than 60 strategy types, plus custom multi-leg trades.
 - **It tells you what needs a look.** Contracts about to expire, short strikes in the money, earnings landing before expiration, wide bid/ask spreads, shares with nothing written against them.
-- **An AI Coach that has read your journal.** Ask about your own positions, not options in general. Bring your own Gemini or OpenRouter key; nothing is sent until you agree.
+- **An AI Coach that has read your journal.** Ask about your own positions, not options in general. Bring your own OpenRouter key; nothing is sent until you agree.
 - **Free and open source.** AGPLv3. No paywalled tier.
 
 ---
@@ -90,7 +90,7 @@ Keep a list of tickers you're watching. Rate them, write a thesis, set a watch p
 - **Quick reviews:** Portfolio health, Risk check, Strategy ideas and a Watchlist scan that ranks your whole list in a table.
 - **Answers you can check.** Numbers in the canned reviews are matched against your real data ("Numbers checked: 14/14"). Replies can include tables and charts.
 - **AI verdict:** each position gets a calibrated Favorable / Neutral / Unfavorable call next to its scores.
-- **Your choice of model.** Google Gemini, or hundreds of models (Claude, GPT, Gemini and more) through one OpenRouter key. Replies stream in, and each one shows its token count and cost. Keys stay in your browser: they are encrypted, but anyone who can use or copy your browser profile can read them, so set a spending limit at the provider. An option to avoid providers that train on your data is on by default.
+- **Your choice of model.** Hundreds of models (Claude, GPT, Gemini and more) through one OpenRouter key. Replies stream in, and each one shows its token count and cost. Keys stay in your browser: they are encrypted, but anyone who can use or copy your browser profile can read them, so set a spending limit for the key at OpenRouter. An option to avoid providers that train on your data is on by default.
 - **MCP server.** Prefer your own AI client? The [GammaLedger MCP server](mcp/README.md) gives Claude Desktop and other MCP clients read-only, local access to your saved database.
 
 ### 📥 Import, export and storage
@@ -135,7 +135,7 @@ Chrome and Edge give you the smoothest experience, since they can save straight 
 ## ❓ FAQ
 
 **Is my data really private?**
-Yes. Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server. The only outbound requests are the ones you switch on: AI Coach calls to Gemini or OpenRouter, and quote lookups to Finnhub or Schwab.
+Yes. Trades are stored in your browser's local storage and in the JSON file you save. There is no GammaLedger server. The only outbound requests are the ones you switch on: AI calls to OpenRouter, and quote lookups to Finnhub or Schwab.
 
 **How do I back up or move to another computer?**
 Save the database to a `.json` file and keep a copy in your cloud drive or on a USB stick. On another machine, load that file. There's no automatic sync, on purpose.

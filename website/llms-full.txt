@@ -29,7 +29,7 @@ GammaLedger is an options trading journal for traders whose positions rarely sta
 - Dashboard: active positions with days to expiration and attention flags, estimated Greeks and daily theta (Black-Scholes), collateral at risk, concentration by ticker, performance trend, win rate, strategy and ticker P&L, fees, time in trade, Monte Carlo projection.
 - Credit Playbook: accounting view of credit positions.
 - Watchlist with fundamentals, signals, news and earnings (needs a Finnhub key).
-- AI Coach (optional, bring your own Gemini or OpenRouter key, explicit consent): position review grounded in your own trades.
+- AI Coach (optional, bring your own OpenRouter key, explicit consent): position review grounded in your own trades.
 - MCP server: read-only, local access to the saved database for Claude Desktop and other MCP clients.
 - Import OFX/QFX, Robinhood CSV, Charles Schwab CSV, any CSV through a column mapper, or a screenshot.
 - Export to JSON and CSV; shareable portfolio snapshot image without account details.

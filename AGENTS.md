@@ -58,7 +58,7 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
 No React/Vue (until the documented Vue3 migration plan) · no undocumented CDN scripts ·
 no `Infinity` as a financial sentinel · no direct `localStorage` · never skip
 `enrichTradeData()` · never read `RUNTIME_TRADE_FIELDS` from raw storage · no `as` casts
-on external JSON (use `isGeminiApiResponse()`/Zod) · no module-level mutable state · new
+on external JSON (use Zod) · no module-level mutable state · new
 `localStorage` keys go in `APP_CONFIG.STORAGE` + `parseStorageSchema()`.
 
 ## Gotchas
@@ -67,7 +67,7 @@ on external JSON (use `isGeminiApiResponse()`/Zod) · no module-level mutable st
   `status === 'Assigned'`, to check for held shares.
 - Realized P&L is leg-level (`calculateRealizedPL`) — an open short call's credit isn't
   realized until the leg terminates, even inside an assigned wheel.
-- Gemini calls require `AI_COACH_CONSENT_STORAGE_KEY` consent.
+- AI goes through OpenRouter only. Every call needs `AI_COACH_CONSENT_STORAGE_KEY` consent.
 - ECharts: update via `renderEChart()`, never new instances for existing roots. AG Grid
   uses `theme: 'legacy'` — don't change.
 - Redraws and reports run inside `reusingResults()` (`@calculations/reuse`): each trade is worked out
