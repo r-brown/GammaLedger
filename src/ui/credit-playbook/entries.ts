@@ -78,7 +78,7 @@ export function mapCreditTradeToEntry(this: PlaybookEntriesContext, trade: Trade
     const capitalAtRisk = this.getCapitalAtRisk(trade);
     const capitalValue = Number.isFinite(capitalAtRisk) && (capitalAtRisk as number) >= 0 ? capitalAtRisk : null;
     const plValue = Number(trade.pl);
-    const roiValue = Number(trade.roi);
+    const roiValue = trade.roi === null ? NaN : Number(trade.roi);
 
     let derivedRoi: number | null = Number.isFinite(roiValue) ? roiValue : null;
     if (derivedRoi === null && Number.isFinite(plValue) && Number.isFinite(capitalValue) && (capitalValue as number) > 0) {

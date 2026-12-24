@@ -114,7 +114,7 @@ Add a free [Finnhub](https://finnhub.io) key for stock quotes, earnings dates, f
 - **Add Trade** by hand, or paste fills from your broker into the trade form.
 - Attach a **screenshot** of your trade history in the AI Coach and let it draft the legs.
 
-**3. Save your database.** Click **Save Database** and choose where the `.json` file lives. That file is your journal and your backup.
+**3. Save your database.** Click **Save** at the top and choose where the `.json` file lives. That file is your journal and your backup.
 
 **4. Optional extras.** In **Settings**, add a Finnhub key for live quotes and earnings, an AI key for the Coach, and your account size if you'd like risk shown as a percentage.
 

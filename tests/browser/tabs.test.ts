@@ -1,6 +1,6 @@
 // The app open in two tabs, and opening a file while changes are not saved: nothing gets lost.
 import type { Page } from '@playwright/test'
-import { cells, databaseText, DATABASE, expect, fillLeg, openApp, ready, show, soldPut, test } from './helpers'
+import { cells, chooseFromFileMenu, databaseText, DATABASE, expect, fillLeg, openApp, ready, show, soldPut, test } from './helpers'
 
 async function addTrade(page: Page, ticker: string) {
     await show(page, 'add-trade')
@@ -50,7 +50,7 @@ test('after a reload, the file and the unsaved changes are remembered', async ({
     await expect(page.locator('#unsaved-indicator')).toBeVisible()
     const asked: string[] = []
     page.on('dialog', dialog => { asked.push(dialog.message()); return dialog.dismiss() })
-    await page.locator('#load-database-btn').click()
+    await chooseFromFileMenu(page, 'Load Database')
     await expect.poll(() => asked.length).toBe(1)
     await show(page, 'trades-list')
     await expect(cells(page, 'ticker')).toHaveCount(2)

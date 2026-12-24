@@ -161,7 +161,6 @@
   --space-32: 32px;
   /* Safe-area bottom clearance to keep content visible above the fixed AI chat button
      = button bottom offset (24px) + toggle height (~44px) + breathing room (20px) */
-  --ai-chat-safe-area: 88px;
 
   /* Border Radius */
   --radius-sm: 6px;

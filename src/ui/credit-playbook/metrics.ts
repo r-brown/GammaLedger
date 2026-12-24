@@ -7,13 +7,22 @@ interface PlaybookMetricsContext {
   formatCurrency(value: unknown, opts?: Record<string, unknown>): string
 }
 
+interface PlaybookMetric {
+  /** Four figures are always shown, the others behind "More figures". */
+  group: 'main' | 'more'
+  label: string
+  value: string
+  sublabel: string
+  valueClass: string | undefined
+}
+
+const FEATURED = 'All-in marked P&L'
+
 export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPairs: LegPair[] = []): void {
     const container = document.getElementById('credit-playbook-metrics');
     if (!container) {
         return;
     }
-
-    container.innerHTML = '';
 
     const totalCount = legPairs.length;
     const activePairs = legPairs.filter((pair) => pair.isOpen || pair.isAssigned);
@@ -61,23 +70,23 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
         ? Math.round(openDTEs.reduce((s, d) => s + d, 0) / openDTEs.length)
         : null;
 
-    const metrics = [
+    const metrics: PlaybookMetric[] = [
         {
-            group: 'overview',
+            group: 'more',
             label: 'Positions',
             value: this.formatNumber(totalCount, { decimals: 0, useGrouping: true }) ?? String(totalCount),
             sublabel: `${openCount} active · ${closedCount} closed`,
             valueClass: undefined
         },
         {
-            group: 'accounting',
+            group: 'main',
             label: 'Net Premium',
             value: this.formatCurrency(totalPremium),
             sublabel: 'Total credit/debit across all legs',
             valueClass: totalPremium >= 0 ? 'pl-positive' : 'pl-negative'
         },
         {
-            group: 'accounting',
+            group: 'main',
             label: 'All-in marked P&L',
             value: unpricedCount > 0 && !hasKnownResult ? '—' : this.formatCurrency(allInMarkedPL),
             sublabel: unpricedCount === 0
@@ -88,7 +97,7 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             valueClass: allInMarkedPL > 0 ? 'pl-positive' : (allInMarkedPL < 0 ? 'pl-negative' : undefined)
         },
         {
-            group: 'accounting',
+            group: 'more',
             label: 'Unrealized option P&L',
             value: markedOptionCount > 0 ? this.formatCurrency(unrealizedOptionPL) : '—',
             sublabel: markedOptionCount > 0
@@ -97,7 +106,7 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             valueClass: unrealizedOptionPL > 0 ? 'pl-positive' : (unrealizedOptionPL < 0 ? 'pl-negative' : undefined)
         },
         {
-            group: 'accounting',
+            group: 'more',
             label: 'Realized option P&L',
             value: hasRealizedOptions ? this.formatCurrency(realizedOptionPL) : '—',
             sublabel: aggregateRealizedTradeCount > 0
@@ -108,21 +117,21 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             valueClass: realizedOptionPL > 0 ? 'pl-positive' : (realizedOptionPL < 0 ? 'pl-negative' : undefined)
         },
         {
-            group: 'accounting',
+            group: 'more',
             label: 'Realized stock P&L',
             value: this.formatCurrency(realizedStockPL),
             sublabel: realizedStockPL !== 0 ? 'Sold or closed assigned shares' : 'No sold stock',
             valueClass: realizedStockPL > 0 ? 'pl-positive' : (realizedStockPL < 0 ? 'pl-negative' : undefined)
         },
         {
-            group: 'accounting',
+            group: 'more',
             label: 'Unrealized stock P&L',
             value: this.formatCurrency(unrealizedStockPL),
             sublabel: unrealizedStockPL !== 0 ? 'Held assigned shares; not sold' : 'No held stock mark',
             valueClass: unrealizedStockPL > 0 ? 'pl-positive' : (unrealizedStockPL < 0 ? 'pl-negative' : undefined)
         },
         {
-            group: 'overview',
+            group: 'main',
             label: 'Win Rate',
             value: Number.isFinite(winRate)
                 ? `${(this.formatNumber(winRate as number, { decimals: 1, useGrouping: false }) ?? (winRate as number).toFixed(1))}%`
@@ -131,7 +140,7 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             valueClass: undefined
         },
         {
-            group: 'overview',
+            group: 'main',
             label: 'Active Risk',
             value: this.formatCurrency(totalCapital),
             sublabel: openCount > 0
@@ -140,7 +149,7 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             valueClass: undefined
         },
         {
-            group: 'overview',
+            group: 'more',
             label: 'Avg DTE',
             value: Number.isFinite(avgDTE) ? String(avgDTE) : '—',
             sublabel: openDTEs.length > 0 ? `${openDTEs.length} open with expiration` : 'No active expirations',
@@ -148,61 +157,41 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
         }
     ];
 
-    const metricGroups = [
-        { key: 'accounting', label: 'P&L accounting' },
-        { key: 'overview', label: 'Position overview' }
-    ];
-
-    metricGroups.forEach((group, groupIndex) => {
-        const section = document.createElement('section');
-        section.className = 'credit-playbook-metric-group';
-        const headingId = 'credit-playbook-metric-group-' + groupIndex;
-        section.setAttribute('aria-labelledby', headingId);
-
-        const heading = document.createElement('h2');
-        heading.className = 'credit-playbook-metric-group__title';
-        heading.id = headingId;
-        heading.textContent = group.label;
-        section.appendChild(heading);
-
+    const isMoreOpen = container.querySelector('details')?.open ?? false;
+    const gridOf = (group: string): HTMLElement => {
         const grid = document.createElement('div');
         grid.className = 'credit-playbook-metric-grid';
+        // The result comes first, then the figures in the order above.
+        const cards = metrics.filter(metric => metric.group === group)
+            .sort((a, b) => Number(b.label === FEATURED) - Number(a.label === FEATURED));
+        grid.append(...cards.map(buildCard));
+        return grid;
+    };
 
-        metrics.filter((metric) => metric.group === group.key).forEach((metric) => {
-            const card = document.createElement('div');
-            card.className = metric.label === 'All-in marked P&L'
-                ? 'card credit-playbook-metric--featured'
-                : 'card';
+    const more = document.createElement('details');
+    more.className = 'credit-playbook-more';
+    more.open = isMoreOpen;
+    const summary = document.createElement('summary');
+    summary.textContent = 'More figures';
+    more.append(summary, gridOf('more'));
+    container.replaceChildren(gridOf('main'), more);
+}
 
-            const body = document.createElement('div');
-            body.className = 'card__body';
-
-            const valueEl = document.createElement('div');
-            valueEl.className = 'card-value';
-            if (metric.valueClass) {
-                valueEl.classList.add(metric.valueClass);
-            }
-            valueEl.textContent = metric.value;
-
-            const labelEl = document.createElement('small');
-            labelEl.className = 'card-subtitle';
-            labelEl.textContent = metric.label;
-
-            body.appendChild(valueEl);
-            body.appendChild(labelEl);
-
-            if (metric.sublabel) {
-                const sublabelEl = document.createElement('span');
-                sublabelEl.className = 'credit-playbook-detail-meta';
-                sublabelEl.textContent = metric.sublabel;
-                body.appendChild(sublabelEl);
-            }
-
-            card.appendChild(body);
-            grid.appendChild(card);
-        });
-
-        section.appendChild(grid);
-        container.appendChild(section);
-    });
+function buildCard(metric: PlaybookMetric): HTMLElement {
+    const card = document.createElement('div');
+    card.className = metric.label === FEATURED ? 'card credit-playbook-metric--featured' : 'card';
+    const body = document.createElement('div');
+    body.className = 'card__body';
+    const value = document.createElement('div');
+    value.className = `card-value ${metric.valueClass ?? ''}`.trim();
+    value.textContent = metric.value;
+    const label = document.createElement('small');
+    label.className = 'card-subtitle';
+    label.textContent = metric.label;
+    const sublabel = document.createElement('span');
+    sublabel.className = 'credit-playbook-detail-meta';
+    sublabel.textContent = metric.sublabel;
+    body.append(value, label, sublabel);
+    card.append(body);
+    return card;
 }

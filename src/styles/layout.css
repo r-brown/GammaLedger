@@ -408,59 +408,10 @@
 .main-content {
   flex: 1;
   min-width: 0;
-  overflow-x: hidden;
+  overflow-x: clip; /* not hidden: the header sticks to the top of the window */
   margin-left: 250px;
   display: flex;
   flex-direction: column;
   transition: margin-left var(--duration-normal) var(--ease-standard);
 }
 
-.app-header {
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-  padding: var(--space-20) var(--space-24);
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-20);
-}
-
-.header-left h1 {
-  margin: 0;
-  font-size: var(--font-size-3xl);
-}
-
-.header-left {
-  flex: 1;
-  color: var(--color-secondary);
-}
-
-.share-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.share-action__label {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-}
-
-.market-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  margin-top: var(--space-6);
-  font-size: var(--font-size-sm);
-}
-
-.market-status__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--color-text-secondary);
-}
-
-.market-status__label { color: var(--color-text-secondary); font-weight: var(--font-weight-medium); }
-.market-status__countdown { color: var(--color-text-secondary); }

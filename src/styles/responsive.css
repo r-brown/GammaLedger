@@ -2,29 +2,6 @@
 
 /* Responsive Design */
 @media (max-width: 1200px) {
-  .app-header {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-12);
-    text-align: center;
-  }
-
-  .header-left {
-    width: 100%;
-  }
-
-  .header-right {
-    width: 100%;
-    align-items: center;
-  }
-
-  .file-management {
-    justify-content: center;
-  }
-
-  .file-info {
-    justify-content: center;
-  }
 
   .strategy-analysis-row {
     grid-template-columns: 1fr;
@@ -46,10 +23,6 @@
 
   .main-content {
     margin-left: 200px;
-  }
-
-  .form-row {
-    grid-template-columns: 1fr;
   }
 
   .overview-cards-row {
@@ -109,10 +82,6 @@
     margin-left: 0;
   }
 
-  .app-header {
-    padding: var(--space-16);
-  }
-
   .trades-header {
     flex-direction: column;
     align-items: stretch;
@@ -150,7 +119,7 @@
   }
 
   .view {
-    padding: var(--space-16) var(--space-16) var(--ai-chat-safe-area);
+    padding: var(--space-16);
   }
 
   .overview-cards-row {
@@ -159,16 +128,6 @@
 
   .risk-cards {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .file-management {
-    flex-wrap: wrap;
-    gap: var(--space-4);
-  }
-
-  .file-management .btn {
-    font-size: var(--font-size-sm);
-    padding: var(--space-6) var(--space-12);
   }
 
   .dashboard-tables {
@@ -211,10 +170,6 @@
   .overview-cards-row,
   .risk-cards {
     grid-template-columns: 1fr;
-  }
-
-  .form-actions {
-    flex-direction: column;
   }
 
   .table-container {

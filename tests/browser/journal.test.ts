@@ -18,9 +18,12 @@ test('a trade can be added, closed later, and is still there after a reload', as
     await openApp(page, databaseText([]))
     await show(page, 'add-trade')
     await page.locator('#ticker').fill('xyz')
-    await page.locator('#strategy').selectOption('Cash-Secured Put')
+    await page.getByRole('combobox', { name: 'Strategy' }).fill('secured')
+    await page.keyboard.press('Enter')
     const legs = page.locator('.trade-leg')
     await fillLeg(legs.first(), { orderType: 'STO', type: 'PUT', quantity: '2', executionDate: '2026-11-02', expirationDate: '2027-02-19', strike: '50', premium: '2', fees: '1.30' })
+    // 400 - 1.30 = 398.70; two contracts at 50 are 10,000; 50 - 398.70 / 200 = 48.01.
+    await expect(page.locator('#trade-figures')).toHaveText(/Net credit \$398\.70\s*Max risk \$9,601\.30\s*Break-even \$48\.01/)
     await page.getByRole('button', { name: 'Save Trade' }).click()
 
     await show(page, 'trades-list')
@@ -49,7 +52,16 @@ test('a trade can be deleted', async ({ page }) => {
     page.on('dialog', dialog => dialog.accept())
     await show(page, 'trades-list')
     await expect(cells(page, 'ticker')).toHaveCount(2)
-    await page.locator('.ag-row', { hasText: 'ABC' }).getByRole('button', { name: 'Delete' }).click()
+    // The result comes right after the strategy, without scrolling sideways.
+    const columns = await page.locator('#trades-table .ag-header-cell:visible').evaluateAll(all => all
+        .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map(cell => cell.getAttribute('col-id')))
+    expect(columns.slice(columns.indexOf('strategy'), columns.indexOf('strategy') + 4)).toEqual(['strategy', 'pl', 'roi', 'status'])
+    const more = page.getByRole('button', { name: 'More for ABC' })
+    await more.click()
+    await page.keyboard.press('Escape')
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await page.getByRole('button', { name: 'Delete trade' }).click()
     await expect(cells(page, 'ticker')).toHaveText(['XYZ'])
     await page.reload()
     await ready(page)

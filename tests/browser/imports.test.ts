@@ -48,14 +48,14 @@ for (const { broker, input, file, content, expected } of [
         await show(page, 'import')
         await choose(page, input, file, content)
         await expect(page.locator('#import-log')).toContainText(file)
-        expect(await trades(page)).toEqual(expected)
+        await expect(async () => expect(await trades(page)).toEqual(expected)).toPass({ timeout: 5000 })
 
         await page.reload()
         await ready(page)
         await show(page, 'import')
         await choose(page, input, file, content)
         await expect(page.locator('#import-log')).toContainText(file)
-        expect(await trades(page)).toEqual(expected)
+        await expect(async () => expect(await trades(page)).toEqual(expected)).toPass({ timeout: 5000 })
     })
 }
 

@@ -31,7 +31,7 @@ test('HTML in a database is shown as text everywhere', async ({ page }) => {
             }
         }
     }
-    await expect(page.locator('#winRateChart')).toContainText('Plan<b class="injected">x</b> (1)')
+    await expect(page.locator('#winRateChart')).toContainText('Plan<b class="injected">x</b>: 1 of 1 trade won')
 
     for (const view of ['trades-list', 'credit-playbook', 'watchlist', 'import', 'settings', 'add-trade']) {
         await show(page, view)

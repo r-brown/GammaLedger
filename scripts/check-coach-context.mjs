@@ -9,14 +9,14 @@ const test = (name, fn) => tests.push({ name, fn })
 
 // ── Source fixes ─────────────────────────────────────────────────────────────
 
-test('calculateBasisROI is undefined-safe: non-positive or invalid basis gives 0', async () => {
+test('calculateBasisROI is undefined-safe: non-positive or invalid basis gives no ROI', async () => {
     const { calculateBasisROI } = await load('/src/calculations/pnl.ts')
-    assert.equal(calculateBasisROI(2467.19, -164.19), 0)   // the CMCSA "free wheel": was -1502.64
-    assert.equal(calculateBasisROI(100, 0), 0)
+    assert.equal(calculateBasisROI(2467.19, -164.19), null)   // the CMCSA "free wheel": was -1502.64
+    assert.equal(calculateBasisROI(100, 0), null)
     assert.equal(calculateBasisROI(100, 1000), 10)
     assert.equal(calculateBasisROI(-50, 1000), -5)
-    assert.equal(calculateBasisROI(Number.NaN, 1000), 0)
-    assert.equal(calculateBasisROI(100, Number.NaN), 0)
+    assert.equal(calculateBasisROI(Number.NaN, 1000), null)
+    assert.equal(calculateBasisROI(100, Number.NaN), null)
 })
 
 const mcpHost = (overrides = {}) => {

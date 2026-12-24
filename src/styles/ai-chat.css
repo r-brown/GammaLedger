@@ -12,35 +12,6 @@
   gap: var(--space-12);
 }
 
-.ai-chat__toggle {
-  background-color: var(--color-brand-purple);
-  color: var(--color-brand-purple-text);
-  border: none;
-  border-radius: var(--radius-full);
-  padding: var(--space-12) var(--space-16);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.17);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  transition: transform var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
-}
-
-.ai-chat__toggle:hover {
-  background-color: var(--color-brand-purple-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.21);
-}
-
-.ai-chat__toggle:focus-visible {
-  outline: none;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.17),
-    0 0 0 3px rgba(var(--color-brand-purple-rgb), 0.3);
-}
-
 .ai-chat__panel {
   width: 550px;
   max-width: calc(100vw - var(--space-32));

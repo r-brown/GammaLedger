@@ -49,13 +49,13 @@ interface EnrichContext {
     getActiveStrikeForDisplay(summary: LegSummary): number | null
     formatCurrency(value: number): string
     calculatePL(trade: Record<string, unknown> | null | undefined): number
-    calculateROI(trade: Record<string, unknown>): number
+    calculateROI(trade: Record<string, unknown>): number | null
     calculateMaxRisk(trade: Record<string, unknown> | null | undefined): number
     calculateDaysHeld(trade: Record<string, unknown> | null | undefined): number
     calculateDTE(expirationDate: string | null | undefined, trade: Record<string, unknown>): number | null
-    calculateWeeklyROI(trade: Record<string, unknown> | null | undefined): number
-    calculateMonthlyROI(trade: Record<string, unknown> | null | undefined): number
-    calculateAnnualizedROI(trade: Record<string, unknown> | null | undefined): number
+    calculateWeeklyROI(trade: Record<string, unknown> | null | undefined): number | null
+    calculateMonthlyROI(trade: Record<string, unknown> | null | undefined): number | null
+    calculateAnnualizedROI(trade: Record<string, unknown> | null | undefined): number | null
     // Optional external helpers
     getCachedQuote?: (ticker: string) => { value?: { price?: number } } | null
     schwab?: { quoteCache?: Map<string, { price?: number }> }

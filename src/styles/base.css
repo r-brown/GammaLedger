@@ -1,5 +1,12 @@
 /* Plain elements, buttons, form fields, cards and utility classes. */
 
+/* Browser parts such as date icons, menus and scrollbars follow the theme. */
+:root { color-scheme: light; }
+:root[data-color-scheme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) { color-scheme: dark; }
+}
+
 /* Base styles */
 html {
   font-size: var(--font-size-base);
@@ -224,22 +231,6 @@ select.form-control {
   cursor: pointer;
   position: relative;
   z-index: 1;
-}
-
-/* Dark mode handling for selects */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-color-scheme="light"]) select.form-control {
-    color-scheme: dark;
-  }
-}
-
-/* Also handle data-color-scheme */
-[data-color-scheme="dark"] select.form-control {
-  color-scheme: dark;
-}
-
-[data-color-scheme="light"] select.form-control {
-  color-scheme: light;
 }
 
 .form-control:focus {

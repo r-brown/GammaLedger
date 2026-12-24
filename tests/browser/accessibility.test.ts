@@ -97,9 +97,16 @@ test('buttons and fields use the font of the app', async ({ page }) => {
     expect(fonts).toEqual([])
 })
 
-test('an empty journal says how to begin, not that filters hide something', async ({ page }) => {
-    await openApp(page, databaseText([]))
-    await show(page, 'trades-list')
-    await expect(page.locator('.trades-list-view')).toContainText('No trades yet')
-    await expect(page.locator('.trades-list-view')).not.toContainText('match the current filters')
-})
+for (const view of ['dashboard', 'trades-list', 'credit-playbook']) {
+    test(`an empty journal offers ways to begin instead of zeros (${view})`, async ({ page }) => {
+        await openApp(page, databaseText([]))
+        await page.locator(`.nav-item[data-view="${view}"]`).click()
+        const start = page.getByRole('region', { name: 'No trades yet' })
+        await expect(start.getByRole('button')).toHaveText(['Import broker file', 'Add a trade', 'Load database file'])
+        await expect(page.locator(`.${view}-view`)).toBeHidden()
+        expect(await problems(page, view)).toEqual([])
+        await start.getByRole('button', { name: 'Add a trade' }).click()
+        await expect(page.locator('.add-trade-view')).toBeVisible()
+        await expect(start).toBeHidden()
+    })
+}

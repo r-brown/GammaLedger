@@ -2,11 +2,13 @@
 // Uses the .call(this, …) delegation pattern.
 
 import { reusingResults, type ReuseContext } from '@calculations/reuse'
+import { updateEmptyJournal } from './dashboard/empty-journal'
 import type { Stats } from '@types-gl/stats'
 import type { EnrichedTrade } from '@types-gl/trade'
 
 interface DashboardContext extends ReuseContext {
   currentView: string
+  trades: EnrichedTrade[]
   latestStats: Stats | null
   assignedPositionsStatusFilter: string
   aiAgent: { updateContext(ctx: Record<string, unknown>): void } | null
@@ -41,6 +43,7 @@ function drawDashboard(this: DashboardContext): void {
     const { openTradesList, closedTradesList } = stats
 
     this.latestStats = stats
+    updateEmptyJournal.call(this)
 
     if (this.aiAgent) {
         this.aiAgent.updateContext({ stats, openTrades: openTradesList })

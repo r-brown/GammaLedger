@@ -2,6 +2,7 @@
 // leg templates for ⭐ strategies and the type-ahead option filter.
 // Uses the .call(this, …) delegation pattern.
 
+import { setupStrategyCombobox } from '../ui/strategy-combobox'
 import type { LegFormRowOptions } from './leg-form.js'
 
 interface StrategyTemplatesContext {
@@ -71,8 +72,7 @@ function legsFormIsPristine(this: StrategyTemplatesContext): boolean {
 }
 
 /**
- * Wires the strategy `change` → template scaffolding and the type-ahead
- * filter input. Call once from setupEventListeners.
+ * Wires the strategy `change` → template scaffolding and the field with search. Call once from setupEventListeners.
  */
 export function setupStrategyPicker(this: StrategyTemplatesContext): void {
     const select = document.getElementById('strategy') as HTMLSelectElement | null
@@ -85,20 +85,5 @@ export function setupStrategyPicker(this: StrategyTemplatesContext): void {
         if (!legsFormIsPristine.call(this)) return
         this.renderLegForms(template, { autoFee: true })
     })
-
-    const search = document.getElementById('strategy-search') as HTMLInputElement | null
-    if (!search) return
-    search.addEventListener('input', () => {
-        const term = search.value.trim().toLowerCase()
-        const groups = Array.from(select.querySelectorAll('optgroup'))
-        groups.forEach(group => {
-            let visible = 0
-            Array.from(group.querySelectorAll('option')).forEach(option => {
-                const match = !term || option.textContent!.toLowerCase().includes(term)
-                option.hidden = !match
-                if (match) visible += 1
-            })
-            group.hidden = visible === 0
-        })
-    })
+    setupStrategyCombobox()
 }

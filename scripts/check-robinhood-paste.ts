@@ -124,7 +124,7 @@ assert.deepEqual(assignment.legs[0], {
 })
 
 const addTradeMarkup = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-assert.match(addTradeMarkup, /id="leg-paste-toggle"[^>]*>📋 Paste fills…<\/button>/)
+assert.match(addTradeMarkup, /id="leg-paste-toggle"[^>]*>Paste fills…<\/button>/)
 assert.equal(addTradeMarkup.match(/id="leg-paste-toggle"/g)?.length, 1)
 assert.equal(addTradeMarkup.match(/id="robinhood-paste-toggle"/g)?.length ?? 0, 0)
 

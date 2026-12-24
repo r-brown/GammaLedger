@@ -224,7 +224,7 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
    * Return on investment in percent (15 = 15%).
    * 0 when data is insufficient.
    */
-  roi: number
+  roi: number | null
 
   /**
    * Maximum risk in dollars, or Infinity (unlimited-risk strategies).
@@ -282,13 +282,13 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
   dte: number | null
 
   /** ROI annualized to a 7-day basis. */
-  weeklyROI: number
+  weeklyROI: number | null
 
   /** ROI annualized to a 30-day basis. */
-  monthlyROI: number
+  monthlyROI: number | null
 
   /** ROI annualized to a 365-day basis. */
-  annualizedROI: number
+  annualizedROI: number | null
 
   // ---- Wheel / PMCC runtime fields (stripped on save) ----
 
