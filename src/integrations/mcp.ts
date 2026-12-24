@@ -5,6 +5,7 @@ import { reusingResults, type ReuseContext } from '@calculations/reuse'
 import type { AssignmentRecord, Stats } from '@types-gl/stats'
 import type { EnrichedTrade } from '@types-gl/trade'
 import { toFiniteNumber } from '@utils/formatting'
+import { todayISO } from '@utils/dates'
 
 type Compact = Record<string, unknown>
 interface StrategyTotals {
@@ -203,7 +204,7 @@ function computeMCPContext(this: MCPContextBuilderContext) {
 
         return {
             generatedAt: new Date().toISOString(),
-            asOfDate: this.currentDate.toISOString().slice(0, 10),
+            asOfDate: todayISO(this.currentDate),
 
             portfolio: {
                 counts: {

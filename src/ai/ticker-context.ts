@@ -22,6 +22,7 @@ import {
 } from '../calculations/market-facts.js'
 import { positionLabel, shortLegDistancePct } from './coach-context.js'
 import { toFiniteNumber } from '@utils/formatting'
+import { todayISO } from '@utils/dates'
 
 type AnyRecord = Record<string, unknown>
 
@@ -161,7 +162,7 @@ export function trendLabel(w13Pct: number | null, w52Pct: number | null): Ticker
 }
 
 export function buildTickerContext(input: TickerContextInput): TickerContext {
-    const asOf = input.now.toISOString().slice(0, 10)
+    const asOf = todayISO(input.now)
     const resolved = resolveTickerPrice(input.prices)
     const price = resolved?.value ?? null
     const m = input.metrics
@@ -344,6 +345,6 @@ export function gatherTickerContext(
         tradeClosed: trade ? this.isClosedStatus(trade.status) : false,
         tradeQuote: quoteKey ? this.schwab?.tradeQuoteCache?.get(quoteKey) ?? null : null,
         watchlistEntry: scope.watchlistEntry ?? null,
-        aiRead: latestAIRead(this, key, now.toISOString().slice(0, 10))
+        aiRead: latestAIRead(this, key, todayISO(now))
     })
 }

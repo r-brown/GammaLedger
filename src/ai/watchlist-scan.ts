@@ -33,6 +33,7 @@ import {
 } from './market-research.js'
 import { gradeWatchlist, isJevAvailable, scanGradeCacheKey, type GradeHost, type ScanGrade } from './watchlist-grade.js'
 import { mergeScanTable, type MergeInput, type ScanRowFacts } from './scan-table.js'
+import { todayISO } from '@utils/dates'
 
 const WATCHLIST_SCAN_LABEL = 'Watchlist scan'
 /** Cap on entries sent; the lowest-ranked ones are dropped and counted as omitted. */
@@ -375,7 +376,7 @@ export interface WatchlistScanHost extends Omit<TickerHost, 'metricsCache' | 'si
     }): Promise<void>
 }
 
-const asOfOf = (host: TickerHost) => (host.currentDate instanceof Date ? host.currentDate : new Date()).toISOString().slice(0, 10)
+const asOfOf = (host: TickerHost) => todayISO(host.currentDate instanceof Date ? host.currentDate : new Date())
 
 function gatherWatchlistScanFacts(this: WatchlistScanHost): WatchlistScanFacts {
     const asOf = asOfOf(this)

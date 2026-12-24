@@ -15,6 +15,7 @@ import type {
     InsiderTransaction
 } from '@types-gl/integrations'
 import { fetchFinnhubJson, isRecord, QUOTE_SCOPE } from './requests'
+import { todayISO } from '@utils/dates'
 
 interface CompanyDataContext {
     finnhub: FinnhubState
@@ -30,7 +31,7 @@ export async function fetchEarningsCalendar(
     const apiKey = this.finnhub?.apiKey;
     if (!apiKey || !tickers.length) return;
 
-    const from = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+    const from = todayISO(new Date()); // "YYYY-MM-DD"
     const url = new URL('https://finnhub.io/api/v1/calendar/earnings');
     url.searchParams.set('from', from);
     url.searchParams.set('to', toDate);
@@ -90,7 +91,7 @@ export async function fetchEarningsDate(
     const symbol = ticker.trim().toUpperCase();
     if (!apiKey) throw new Error('Finnhub API key missing');
 
-    const from = new Date().toISOString().slice(0, 10);
+    const from = todayISO(new Date());
     const url = new URL('https://finnhub.io/api/v1/calendar/earnings');
     url.searchParams.set('from', from);
     url.searchParams.set('to', toDate);
@@ -318,8 +319,8 @@ export async function fetchSignalsData(
 
     const sym = ticker.toUpperCase();
     const token = String(apiKey);
-    const todayISO = new Date().toISOString().slice(0, 10);
-    const from30d = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const today = todayISO(new Date());
+    const from30d = todayISO(new Date(Date.now() - 30 * 86_400_000));
 
     // Recommendation
     const recUrl = new URL('https://finnhub.io/api/v1/stock/recommendation')
@@ -330,7 +331,7 @@ export async function fetchSignalsData(
     const newsUrl = new URL('https://finnhub.io/api/v1/company-news')
     newsUrl.searchParams.set('symbol', sym)
     newsUrl.searchParams.set('from', from30d)
-    newsUrl.searchParams.set('to', todayISO)
+    newsUrl.searchParams.set('to', today)
     newsUrl.searchParams.set('token', token)
 
     // Insider transactions

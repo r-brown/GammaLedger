@@ -10,6 +10,7 @@ import type { Stats } from '@types-gl/stats'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { CachedQuoteEntry } from '@types-gl/integrations'
 import { matchAssignedPuts, matchCalledAwayCalls } from '@trades/assignment'
+import { todayISO } from '@utils/dates'
 
 type TradeRecord = Record<string, unknown>
 
@@ -30,13 +31,6 @@ export interface PortfolioGreeksSummary {
   pricedTrades: number
   unpricedTrades: number
   unpricedTickers: string[]
-}
-
-export function todayISO(date: Date): string {
-    const y = date.getFullYear()
-    const m = String(date.getMonth() + 1).padStart(2, '0')
-    const d = String(date.getDate()).padStart(2, '0')
-    return `${y}-${m}-${d}`
 }
 
 function daysUntil(iso: string, from: Date): number {
