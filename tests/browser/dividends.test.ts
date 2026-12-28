@@ -38,8 +38,17 @@ test('pasted dividends count in the P&L and survive a reload', async ({ page }) 
     await page.getByRole('gridcell', { name: 'Wheel', exact: true }).click()
     const card = page.locator('.pdp-dividends')
     await expect(card).toContainText('Net received+$20.00')
+    // On a phone every column of its table is in view.
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 800 })
+    await expect.poll(() => card.locator('.pdp-dividends__table-wrap').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0)
+    await page.setViewportSize(size)
     await card.getByRole('button', { name: 'Edit dividends' }).click()
     await expect(rows.nth(1).locator('[data-dividend-field="date"]')).toBeFocused()
+    // On a narrower window the note keeps room for its text.
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await expect.poll(() => rows.first().locator('[data-dividend-field="note"]').evaluate(node => (node as HTMLElement).offsetWidth)).toBeGreaterThanOrEqual(140)
+    await page.setViewportSize(size)
 
     await show(page, 'dashboard')
     // 200 + 24 - 4.

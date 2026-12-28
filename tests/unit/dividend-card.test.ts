@@ -47,6 +47,9 @@ describe('the Dividends card', () => {
         const [, last] = root.querySelectorAll<HTMLElement>('.pdp-dividends__bar')
         expect([...last.querySelectorAll<HTMLElement>('span')].map(part => part.style.height)).toEqual(['15%', '85%'])
     })
+    it('names the two parts of a bar', () => {
+        expect([...card({ dividends }).querySelectorAll('.pdp-dividends__legend span')].map(part => part.textContent)).toEqual(['Net', 'Tax withheld'])
+    })
     it('draws no chart for one payment, or when money was taken out as gross', () => {
         expect(card({ dividends: [dividends[0]] }).querySelector('[role="img"]')).toBeNull()
         const short = [shares('STO', 40, '2026-03-20')]

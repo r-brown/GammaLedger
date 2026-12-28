@@ -76,7 +76,8 @@ function chart(payments: Payment[]): HTMLElement[] {
     node('div', 'pdp-kv-label', day))))
   root.setAttribute('role', 'img')
   root.setAttribute('aria-label', `Net dividend per payment: ${shown.map(({ day, net }) => `${day} ${signed(net)}`).join(', ')}`)
-  return [root]
+  const key = (className: string, label: string) => node('span', `pdp-dividends__key ${className}`, label)
+  return [root, node('div', 'pdp-dividends__legend pdp-kv-label', key('pdp-dividends__key--paid', 'Net'), key('pdp-dividends__key--tax', 'Tax withheld'))]
 }
 
 function table(payments: Payment[]): HTMLElement {
