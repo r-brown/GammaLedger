@@ -248,7 +248,8 @@ describe('shown', () => {
 
     it('on the ticker card, only when there are any', () => {
         const card = (item: object) => text(root => renderPosition(root, context as never, 'TST', item as never, 41))
-        expect(card(held())).toMatch(/Dividends\$20\.402 payments, last/)
+        // One payment: the two entries are its gross and its tax.
+        expect(card(held())).toMatch(/Dividends\$20\.401 payment, last/)
         // 100 on the shares + 20.40.
         expect(card(held())).toContain("Result at today's price$120.40")
         expect(card(held({}))).not.toContain('Dividends')

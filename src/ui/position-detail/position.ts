@@ -5,6 +5,7 @@ import { daysBetweenIso } from '../../calculations/market-facts.js'
 import type { PayoffPosition } from '../../calculations/payoff.js'
 import type { PositionDetailPanelContext } from './context'
 import { el, fmtPct, txt } from './dom'
+import { dividendPayments } from '@trades/dividend-rows'
 import { dividendsOf, sumDividends } from '@trades/dividends'
 import { todayISO } from '@utils/dates'
 
@@ -82,12 +83,14 @@ function dividendTile(context: PositionDetailPanelContext, trade: Record<string,
   const dividends = dividendsOf(trade)
   if (!dividends.length) return []
   const total = sumDividends(dividends)
+  // A payment and the tax on it are two entries.
+  const count = dividendPayments(dividends, trade.legs).length
   const last = dividends.at(-1)!.date
   return [{
     label: 'Dividends',
     lines: [
       { text: context.formatCurrency(total), tone: toneOf(total) },
-      { text: `${dividends.length} payment${dividends.length === 1 ? '' : 's'}${last ? `, last ${context.formatDate(last)}` : ''}`, small: true }
+      { text: `${count} payment${count === 1 ? '' : 's'}${last ? `, last ${context.formatDate(last)}` : ''}`, small: true }
     ]
   }]
 }

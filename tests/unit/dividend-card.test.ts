@@ -47,6 +47,12 @@ describe('the Dividends card', () => {
         const [, last] = root.querySelectorAll<HTMLElement>('.pdp-dividends__bar')
         expect([...last.querySelectorAll<HTMLElement>('span')].map(part => part.style.height)).toEqual(['15%', '85%'])
     })
+    it('drops the cents under a bar from a thousand up, and nowhere else', () => {
+        const root = card({ dividends: [{ date: '2026-09-10', amount: 880 }, { date: '2026-12-10', amount: 1122 }] })
+        expect([...root.querySelectorAll('.pdp-dividends__net')].map(label => label.textContent)).toEqual(['+$880.00', '+$1,122'])
+        expect(root.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('+$1,122.00')
+        expect(bodyRows(root)[0]).toContain('+$1,122.00')
+    })
     it('names the two parts of a bar', () => {
         expect([...card({ dividends }).querySelectorAll('.pdp-dividends__legend span')].map(part => part.textContent)).toEqual(['Net', 'Tax withheld'])
     })

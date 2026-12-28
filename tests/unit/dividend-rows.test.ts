@@ -56,6 +56,14 @@ describe('a form row', () => {
     it('keeps the shown note on the tax when the gross is cleared', () => {
         expect(entriesOfRow({ ...rowOf(payment), gross: '' }, payment)).toEqual([e('2026-06-01', -3.6, 'Q2')])
     })
+    it('keeps the shown note when the tax that carries it is cleared', () => {
+        const noted = { date: '2026-06-01', gross: e('2026-06-01', 24), tax: e('2026-06-01', -3, 'NRA') }
+        expect(entriesOfRow({ ...rowOf(noted), tax: '' }, noted)).toEqual([e('2026-06-01', 24, 'NRA')])
+    })
+    it('keeps the note when a lone amount moves from tax to gross', () => {
+        const lone = { date: '2026-06-01', tax: e('2026-06-01', -24, 'Paid on short') }
+        expect(entriesOfRow({ ...rowOf(lone), gross: '-24', tax: '' }, lone)).toEqual([e('2026-06-01', -24, 'Paid on short')])
+    })
     it('takes a typed tax as a minus, with or without one', () => {
         for (const tax of ['3.9', '-3.9']) expect(entriesOfRow({ date: '2026-12-01', gross: '', tax, note: '' })).toEqual([e('2026-12-01', -3.9)])
     })

@@ -238,6 +238,14 @@
   .pdp-dividends__table th, .pdp-dividends__table td { padding-inline: 2px; white-space: normal; }
   .pdp-dividends__table td:not(:first-child) { white-space: nowrap; }
 }
+/* Columns too narrow for an amount leave it to the table. A phone also shows the last eight bars only. */
+@container (max-width: 640px) {
+  .pdp-dividends__chart:has(> :nth-child(9)) .pdp-dividends__net { display: none; }
+}
+@container (max-width: 480px) {
+  .pdp-dividends__chart:has(> :nth-child(5)) .pdp-dividends__net { display: none; }
+  .pdp-dividends__column:nth-last-child(n+9) { display: none; }
+}
 .pdp-dividends__legend { display: flex; justify-content: center; gap: var(--space-16); margin-bottom: var(--space-12); }
 .pdp-dividends__key::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: var(--space-4); border-radius: 2px; }
 .pdp-dividends__key--paid::before { background: var(--color-ticker-pl-profit); }

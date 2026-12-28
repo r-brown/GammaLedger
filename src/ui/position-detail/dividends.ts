@@ -16,6 +16,8 @@ type Tone = 'pos' | 'neg' | ''
 interface Payment { date: string; day: string; gross: number | null; tax: number | null; net: number; rate: number | null; total: number }
 
 const signed = (amount: number) => formatCurrency(amount, { signed: true })
+/** Under a bar there is no room for cents after four digits. The table has them. */
+const barText = (amount: number) => formatCurrency(amount, { signed: true, decimals: Math.abs(amount) < 1000 ? 2 : 0 })
 const toneOf = (amount: number): Tone => amount > 0 ? 'pos' : amount < 0 ? 'neg' : ''
 
 function node(tag: string, className: string, ...content: (Node | string)[]): HTMLElement {
@@ -71,7 +73,7 @@ function chart(payments: Payment[]): HTMLElement[] {
     return span
   }
   const root = node('div', 'pdp-dividends__chart', ...shown.map(({ day, tax, net }) => node('div', 'pdp-dividends__column',
-    node('div', 'pdp-dividends__net', signed(net)),
+    node('div', 'pdp-dividends__net', barText(net)),
     node('div', 'pdp-dividends__bar', part('pdp-dividends__tax', -(tax ?? 0)), part('pdp-dividends__paid', net)),
     node('div', 'pdp-kv-label', day))))
   root.setAttribute('role', 'img')

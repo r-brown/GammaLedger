@@ -74,8 +74,9 @@ export function entriesOfRow(row: DividendRow, original?: DividendPayment): Divi
     const note = row.note.trim()
     const gross = Number(row.gross) || 0
     const tax = -Math.abs(Number(row.tax) || 0)
-    // Each entry keeps its own note until the shown one changes, or its entry goes away.
-    const keepsNotes = original && note === noteOf(original) && !(original.gross && !gross)
+    // Each entry keeps its own note until the shown one changes, or the entry it came from goes away.
+    const amountWithNote = original?.gross?.note ? gross : tax
+    const keepsNotes = original && note === noteOf(original) && (!note || amountWithNote !== 0)
     const [grossNote, taxNote] = keepsNotes ? [original.gross?.note, original.tax?.note] : gross ? [note, ''] : ['', note]
     return dividendsOf({ dividends: [{ date, amount: gross, note: grossNote }, { date, amount: tax, note: taxNote }] })
 }

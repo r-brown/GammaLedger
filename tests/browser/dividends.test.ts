@@ -63,3 +63,24 @@ test('pasted dividends count in the P&L and survive a reload', async ({ page }) 
     await expect(rows.first().locator('[data-dividend-field="gross"]')).toHaveValue('24')
     await expect(rows.first().locator('[data-dividend-field="tax"]')).toHaveValue('4')
 })
+
+// Three years of quarterly payments in the thousands.
+const quarterly = Array.from({ length: 12 }, (_, index) => `${2024 + Math.floor(index / 4)}-${String(index % 4 * 3 + 1).padStart(2, '0')}-02`)
+const large = { ...stock, legs: [{ ...stock.legs[0], quantity: 5000, executionDate: '2023-11-02' }],
+    dividends: quarterly.flatMap(date => [{ date, amount: 1320 }, { date, amount: -198 }]) }
+
+test('the dividend chart stays readable with many large payments', async ({ page }) => {
+    await openApp(page, databaseText([large]))
+    await show(page, 'trades-list')
+    await page.getByRole('gridcell', { name: 'Wheel', exact: true }).click()
+    const card = page.locator('.pdp-dividends')
+    await expect(card.locator('.pdp-dividends__bar')).toHaveCount(12)
+    for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        // A wide card keeps the amounts; a phone leaves them to the table.
+        await expect(card.locator('.pdp-dividends__net').last()).toBeVisible({ visible: width > 390 })
+        // No amount or date under a bar is wider than its column.
+        await expect.poll(() => card.locator('.pdp-dividends__column > div:not(.pdp-dividends__bar)')
+            .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent)), { message: `${width}px` }).toEqual([])
+    }
+})
