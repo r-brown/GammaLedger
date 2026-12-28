@@ -46,14 +46,14 @@ const OTHER_FIGURES = [
     MONTH_AND_YEAR,
     // "0.24 per Share"
     new RegExp(String.raw`${CURRENCY}${NUMBER} *${CURRENCY}(?:\bper\b|\/) *share`, 'gi'),
-    // "Amount per share $0.24", also with the rate in the next cell or line
-    new RegExp(String.raw`per\s+share\s*:?\s*${CURRENCY}${NUMBER}`, 'gi'),
     // "Balance: $5,230.11"
     new RegExp(String.raw`\bbalance\b[ :#.]*(?:as of *\|? *)?${CURRENCY}${NUMBER}`, 'gi'),
     // "Account 1234-5678", "Acct ...1234". Four digits or more, and not written like money.
-    new RegExp(String.raw`${ACCOUNT}(?!-?\$|-?\d*\.\d)(?=(?:[\w*…-]*?\d){4})[\w*…-]+`, 'gi'),
+    new RegExp(String.raw`${ACCOUNT}(?!-?\$|[\w*…-]*\.\d)(?=(?:[\w*…-]*?\d){4})[\w*…-]+`, 'gi'),
     /\d+(?:\.\d+)? ?%/g
 ]
+/** "Amount per share $0.24", also with the rate in the next cell or line. The payment may stand there instead. */
+const RATE_BELOW = new RegExp(String.raw`per share\s*:?\s*${CURRENCY}${NUMBER}`, 'gi')
 /** A balance or an account number may stand in the next cell or line, and so may the payment. */
 const AFTER_LABEL = new RegExp(String.raw`(?:\bbalance\b|${ACCOUNT})[\s:#.|]*[-−(]?${CURRENCY}[-−]?\d`, 'i')
 /** Without cents or a dollar sign, a number this long may be a reference. */
@@ -92,7 +92,8 @@ function paymentDate(text: string): { date: string; isGuess: boolean } {
 
 /** The cells of a table row one after the other, or the text itself. Commas inside numbers are gone afterwards. */
 function toPlainText(line: string): string {
-    const text = withIsoDates(line)
+    // Texts from PDFs and web pages have other spaces.
+    const text = withIsoDates(line.replace(/[^\S\t]/g, ' '))
     // A comma right beside a date separates two cells; one before three digits may belong to a number.
     const isCsv = /^\s*"/.test(text) || /\d{4}-\d{2}-\d{2},\S|\S,\d{4}-\d{2}-\d{2}/.test(text)
         || (text.match(/,(?!\s)(?!(?<=\d,)\d{3}(?!\d))/g) ?? []).length >= 2
@@ -105,15 +106,14 @@ function toPlainText(line: string): string {
 }
 
 /** `isUnsure` when the text has names, and none of them is clearly a ticker. */
-function findTicker(plain: string, wanted: string): { symbol: string; isUnsure: boolean } {
-    const text = plain.replaceAll(TAKEN_OUT, ' ')
+function findTicker(text: string, wanted: string): { symbol: string; isUnsure: boolean } {
     const spellings = wanted.split(/[./ -]/).map(part => part.replace(/\W/g, '')).join('[./ -]')
     if (wanted && new RegExp(`(?<![A-Za-z0-9./])${spellings}(?![A-Za-z0-9/]|\\.\\w)`).test(text)) return { symbol: wanted, isUnsure: false }
     const names = text.split(/[^A-Za-z0-9./]+/).filter(word => /[A-Za-z]/.test(word) && !PLAIN_WORDS.has(word.toUpperCase()))
     const symbol = [
         text.match(/\b([A-Z./]{1,8})\s?\([A-Z]{2}[A-Z0-9]{9}\d\)/)?.[1],
         text.match(/\(([A-Z./]{1,8})\)/)?.[1],
-        ...text.split(/[\t\n]/).map(cell => cell.trim()),
+        ...text.replaceAll(TAKEN_OUT, ' ').split(/[\t\n]/).map(cell => cell.trim()),
         text.match(/\b(?:from|for)\s+([A-Z./]{1,8})(?![\w./])/)?.[1],
         // One word alone is a ticker, several are the name of a company.
         names.length === 1 ? names[0] : ''
@@ -123,7 +123,7 @@ function findTicker(plain: string, wanted: string): { symbol: string; isUnsure: 
 
 interface FoundAmount { amount: number; isMoney: boolean; isGuess: boolean; isSignUnclear: boolean }
 
-const isTax = (text: string): boolean => /\btax\b(?![- ]*(?:exempt|free|managed|advantaged))|withh|\bNRA\b/i.test(text)
+const isTax = (text: string): boolean => /\btax\b(?![- ]*(?:exempt|free|managed|advantaged))|withh|(?<!non[- ]?)\bNRA\b(?![- ]*(?:tax[- ]*)?exempt)/i.test(text)
 const isTaxDue = (text: string): boolean => isTax(text) && !/\brefund|\brevers/i.test(text)
 
 /**
@@ -131,11 +131,20 @@ const isTaxDue = (text: string): boolean => isTax(text) && !/\brefund|\brevers/i
  * what is set aside or not understood could have been the payment.
  */
 function findAmount(plain: string): FoundAmount | null {
+    const text = OTHER_FIGURES.reduce((left, figure) => left.replace(figure, TAKEN_OUT), plain)
+    const rate = Math.max(0, ...[...text.matchAll(RATE_BELOW)].map(([, digits]) => Number(digits)))
+    const found = amountBesideRates(plain)
+    if (!found || Math.abs(found.amount) >= rate) return found
+    // Less than the rate: part of one share, or "$0.24 | per share | $24.00", where the label belongs to the number before it.
+    return { ...found, amount: /\d\s*(?:amount\s+)?per share/i.test(text) ? rate : found.amount, isGuess: true }
+}
+
+function amountBesideRates(plain: string): FoundAmount | null {
     const text = plain.replace(TIME, TAKEN_OUT)
     const atRate = SHARES_AT_RATE.exec(text)
     const product = atRate ? Math.round(Number(atRate[1]) * Number(atRate[2]) * 100) / 100 : 0
     let rest = atRate ? text.replace(atRate[0], TAKEN_OUT) : text
-    for (const figure of OTHER_FIGURES) rest = rest.replace(figure, TAKEN_OUT)
+    for (const figure of [...OTHER_FIGURES, RATE_BELOW]) rest = rest.replace(figure, TAKEN_OUT)
     const shareCounts = [...rest.matchAll(SHARE_COUNT)].map(([, before, after]) => Number(before ?? after))
     rest = rest.replace(SHARE_COUNT, TAKEN_OUT)
     const isUnexplained = AFTER_LABEL.test(rest) || /(?<![A-Za-z\d])\d/.test(rest.replace(AMOUNT, TAKEN_OUT))
@@ -156,7 +165,7 @@ function findAmount(plain: string): FoundAmount | null {
     if (found.length === 1) {
         const [{ value, isMoney, isSignUnclear }] = found
         // Less than a cent per share is the rate, not the payment.
-        const isDoubtful = shareCounts.some(count => Math.abs(value) < count * 0.01) || !isMoney && Math.abs(value) >= LONG_NUMBER
+        const isDoubtful = shareCounts.some(count => Math.abs(value) < count * 0.01) || !isMoney && Number.isInteger(value) && Math.abs(value) >= LONG_NUMBER
         return { amount: value, isMoney, isGuess: isUnexplained || isDoubtful, isSignUnclear }
     }
     // Shares, rate and total; else the first that is written like money: a balance comes later.
@@ -174,7 +183,7 @@ const hasAmount = (text: string): boolean => findAmount(withoutDates(text)) !== 
 
 /** The first currency other than the dollar, not counting a rate per share. */
 function foreignCurrency(text: string, ticker: string): string {
-    const rest = OTHER_FIGURES.reduce((left, figure) => left.replace(figure, TAKEN_OUT), text)
+    const rest = [...OTHER_FIGURES, RATE_BELOW].reduce((left, figure) => left.replace(figure, TAKEN_OUT), text)
     return [...rest.matchAll(FOREIGN_MONEY)].map(([currency]) => currency).find(currency => currency !== ticker) ?? ''
 }
 
@@ -221,10 +230,11 @@ function splitPayments(lines: string[]): Block[] | null {
     if (!groups.length) return []
 
     const isDateFirst = groups[0].first === 0
-    // Where one side is written like money, a bare number on the other is none: "2 payments".
-    const [above, below] = [lines.slice(0, groups[0].first), lines.slice(groups.at(-1)!.last + 1)]
-        .map(side => side.map(line => findAmount(withoutDates(line))).filter(amount => amount !== null))
-    const isPayment = [...above, ...below].some(({ isMoney }) => isMoney) ? ({ isMoney }: FoundAmount) => isMoney : () => true
+    // Where the payments are written like money, a bare number at one end is none: "2 payments".
+    const [first, last] = [groups[0].first, groups.at(-1)!.last]
+    const [above, between, below] = [lines.slice(0, first), lines.slice(first, last + 1), lines.slice(last + 1)]
+        .map(part => part.map(line => findAmount(withoutDates(line))).filter(amount => amount !== null))
+    const isPayment = between.every(({ isMoney }) => isMoney) && [...above, ...below].some(({ isMoney }) => isMoney) ? ({ isMoney }: FoundAmount) => isMoney : () => true
     const [isAmountAbove, isAmountBelow] = [above.some(isPayment), below.some(isPayment)]
     const symbols = new Set(lines.map(line => findTicker(withoutDates(line), '').symbol).filter(Boolean))
     const endsWithOther = !hasDate(lines.at(-1)!) && !hasAmount(lines.at(-1)!)

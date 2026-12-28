@@ -202,6 +202,9 @@ describe('figures that are no payment', () => {
         ['a share class before the amount', '2026-12-01\tXYZ\tORDINARY SHARES\t24.00\t5230.11', 24],
         ['a balance cell before the amount', 'XYZ\t2026-12-01\tBalance\t5230.11\t$24.00', 24],
         ['two share counts', 'XYZ 2026-12-01 ORDINARY SHARES 24 Shares 100', 100],
+        ['a rate, its label and the amount on three lines', 'XYZ\nDec 1, 2026\n$0.24\nper share\n$24.00', 24],
+        ['a rate, a longer label and the amount in three cells', 'XYZ\t2026-12-01\t$0.24\tAmount per share\t$24.00', 24],
+        ['part of one share', 'XYZ\nDec 1, 2026\nAmount per share\n$0.24\nTotal\n$0.12', 0.12],
         ['two numbers around shares', 'XYZ 2026-12-01 $24.00 Shares 100', 24],
         ['a unit without a space', 'XYZ 2026-12-01 24.00USD 5230.11', 5230.11],
         ['a long number alone', 'XYZ 2026-12-01 Ref 987654', 987654],
@@ -215,6 +218,7 @@ describe('figures that are no payment', () => {
         ['a masked account number', 'XYZ 2026-12-01 $24.00 Account ending in ...1234'],
         ['a rate in the next cell', 'XYZ\t2026-12-01\t$24.00\tper share $0.24'],
         ['a time', 'XYZ 2026-12-01 $24.00 at 10:30'],
+        ['non-breaking spaces', 'XYZ 1\u00a0Dec\u00a02026 100\u00a0shares 0.24\u00a0per share $24.00'],
         ['a month after the amount', 'XYZ\t2026-12-01\t$24.00\tDecember 2026'],
         ['a month after the amount in the line', 'XYZ 2026-12-01 $24.00 December 2026'],
         ['a tax rate', 'XYZ 2026-12-01 15% bracket $24.00']
@@ -222,6 +226,23 @@ describe('figures that are no payment', () => {
 
     it('does not book the header of an account', () => {
         for (const line of ['Account 1234-5678 12/01/2026', 'Account no. Z12-345678 12/01/2026']) expect(check(line).amounts).toEqual([])
+    })
+    it('does not take cents for the amount of "account USD1024.50"', () => {
+        for (const currency of ['USD', 'EUR']) expect(check(`XYZ\nDec 1, 2026\nDeposited to account ${currency}1024.50`).amounts).toEqual([])
+    })
+    it('does not mistake a total for a payment', () => {
+        for (const text of ['XYZ\n24\nDec 1, 2026\nXYZ\n22\nNov 1, 2026\nTotal $46.00', 'Total $46.00\nXYZ\nDec 1, 2026\n24\nXYZ\nNov 1, 2026\n22']) {
+            expect(check(text)).toEqual({ amounts: [], warnings: expect.stringContaining('empty line') })
+        }
+    })
+    it('does not take the first word of a company after a date for a ticker', () => {
+        expect(check('Dividend for 2026-12-01 APPLE INC 24.00', 'AAPL')).toEqual({ amounts: [24], warnings: expect.stringContaining('named no ticker') })
+        expect(read('Dividend for 2026-12-01 APPLE INC 24.00').needsTicker).toBe(true)
+    })
+    it('accepts a large amount with one decimal', () => expect(check('2026-12-01,XYZ,Dividend,1024.5')).toEqual({ amounts: [1024.5], warnings: '' }))
+    it.each(['Non-NRA', 'NRA exempt', 'NRA tax exempt'])('does not call a payment a tax: %s', label => {
+        expect(check(`XYZ 2026-12-01 ${label} dividend $24.00`)).toEqual({ amounts: [24], warnings: '' })
+        expect(check(`XYZ 2026-12-01 ${label} dividend - $24.00`).amounts).toEqual([24])
     })
     it('asks to check an NRA tax without a minus', () => {
         expect(check('XYZ 12/01/2026 NRA Adj $3.60')).toEqual({ amounts: [3.6], warnings: expect.stringContaining('tax') })
