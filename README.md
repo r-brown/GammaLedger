@@ -7,6 +7,7 @@
 [![Version](https://img.shields.io/github/v/release/r-brown/gammaledger)](https://github.com/r-brown/GammaLedger/releases)
 [![Last Commit](https://img.shields.io/github/last-commit/r-brown/gammaledger)](https://github.com/r-brown/GammaLedger/commits/main/)
 [![Stars](https://img.shields.io/github/stars/r-brown/gammaledger)](#-star-history)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/9tqEQQvZD)
 
 **The options trading journal that keeps the whole story of every trade.**
 
@@ -159,6 +160,7 @@ No. GammaLedger is free under AGPLv3. If you need to embed it in a proprietary p
 
 Tried it? I'd like to hear what worked and what didn't. Every issue gets read.
 
+- [Join the Discord server](https://discord.gg/9tqEQQvZD) to ask questions and talk about options trading
 - [Report a bug](https://github.com/r-brown/GammaLedger/issues/new?labels=bug&template=bug_report.md&title=%5BBug%5D+)
 - [Request a feature](https://github.com/r-brown/GammaLedger/issues/new?labels=enhancement&template=feature_request.md&title=%5BFeature%5D+)
 - [Share general feedback](https://github.com/r-brown/GammaLedger/issues/new?labels=feedback&title=%5BFeedback%5D+)
@@ -194,6 +196,7 @@ Tried it? I'd like to hear what worked and what didn't. Every issue gets read.
 
 [![Website](https://img.shields.io/badge/Website-gammaledger.com-8b5cf6?style=for-the-badge&logo=google-chrome&&logoColor=white)](https://gammaledger.com)
 
+[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/9tqEQQvZD)
 [![Reddit](https://img.shields.io/badge/Reddit-FF4500?style=for-the-badge&logo=reddit&logoColor=white)](https://www.reddit.com/r/GammaLedger/)
 [![X](https://img.shields.io/badge/X.com-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/GammaLedger)
 

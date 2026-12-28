@@ -77,13 +77,13 @@ image: /assets/img/gammaledger-stage-01.jpg
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li>Read our <a href="https://gammaledger.com/blog/understanding-wheel-strategy/">Understanding the Wheel Strategy</a> guide</li>
-<li>Join our <a href="https://discord.gg/GammaLedger">Discord Community</a></li>
+<li>Join our <a href="{{ site.discord_url }}">Discord Community</a></li>
 <li>Check out the <a href="https://github.com/r-brown/GammaLedger">GitHub Repository</a></li>
 </ul>
 <h2 id="need-help">Need Help?</h2>
 <ul>
 <li>📖 <a href="https://github.com/r-brown/GammaLedger/wiki">Documentation</a></li>
-<li>💬 <a href="https://discord.gg/GammaLedger">Discord Community</a></li>
+<li>💬 <a href="{{ site.discord_url }}">Discord Community</a></li>
 <li>🐛 <a href="https://github.com/r-brown/GammaLedger/issues">Report Issues</a></li>
 <li>🐦 <a href="https://x.com/GammaLedger">Twitter Updates</a></li>
 </ul>

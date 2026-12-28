@@ -19,6 +19,7 @@ interface AnnouncementContext {
 // no accounts. List the newest announcement first.
 const REPO_URL = 'https://github.com/r-brown/GammaLedger'
 const SPONSOR_URL = 'https://github.com/sponsors/r-brown'
+const DISCORD_URL = 'https://discord.gg/9tqEQQvZD'
 const GAME_URL = 'https://gammaledger.com/keep-the-economy-afloat/'
 
 interface Announcement {
@@ -29,6 +30,12 @@ interface Announcement {
 }
 
 const ANNOUNCEMENTS: readonly Announcement[] = [
+    {
+        id: 'discord-server',
+        enabled: true,
+        messages: ['💬 GammaLedger now has a Discord server. Ask questions, share feedback and talk options with other traders.'],
+        links: [{ label: '💬 Join Discord', href: DISCORD_URL }]
+    },
     {
         id: 'keep-the-economy-afloat',
         enabled: true,
