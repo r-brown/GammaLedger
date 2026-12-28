@@ -731,3 +731,11 @@ body {
 .faq-item { padding: 1.5rem 0; border-top: 1px solid rgba(148, 163, 184, 0.2); }
 .faq-item h3 { font-size: 1.125rem; margin: 0 0 0.5rem; }
 .faq-item p { margin: 0; line-height: 1.65; color: var(--text-secondary, #cbd5e1); }
+
+/* Seven links between the logo and the button: closer together on a tablet, so that none wraps. */
+@media (min-width: 768px) and (max-width: 1023px) {
+    .nav-content { gap: 0.75rem; }
+    .nav-links { gap: clamp(0.5rem, 5vw - 1.9rem, 1.25rem); }
+    .nav-links a { font-size: 0.875rem; white-space: nowrap; }
+    .nav-content .btn { padding-inline: 1rem; white-space: nowrap; }
+}

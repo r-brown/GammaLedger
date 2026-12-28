@@ -16,6 +16,7 @@ Key facts:
 - [Product details and FAQ](https://gammaledger.com/llms-full.txt): features, import formats, privacy, limits
 - [Source code](https://github.com/r-brown/GammaLedger)
 - [Documentation](https://github.com/r-brown/GammaLedger/wiki)
+- [Discord community](https://discord.gg/9tqEQQvZD)
 - [Offline download](https://github.com/r-brown/GammaLedger/releases)
 - [MCP server](https://github.com/r-brown/GammaLedger/blob/main/mcp/README.md): read-only local access for AI assistants (PyPI: gammaledger-mcp)
 
