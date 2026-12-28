@@ -1,7 +1,7 @@
 {
   "name": "GammaLedger",
-  "version": "2.14.0",
-  "commit": "dde240c3ddaef6ced1572e82b049309b4b9824ad",
+  "version": "2.15.0",
+  "commit": "5170cded2ecfca46a551e16ba7aee712a161a947",
   "ref": "main",
-  "builtAt": "2026-12-24T13:23:41Z"
+  "builtAt": "2026-12-28T19:52:42Z"
 }
