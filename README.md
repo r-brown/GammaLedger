@@ -3,11 +3,11 @@
 # <img src="https://raw.githubusercontent.com/r-brown/GammaLedger/refs/heads/main/assets/images/gammaledger-logo.png" style="width: 28px;"> GammaLedger
 
 [![Website](https://img.shields.io/badge/%F0%9F%8C%90%20GammaLedger-Website-8b5cf6.svg)](https://gammaledger.com)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/9tqEQQvZD)
 [![License](https://img.shields.io/badge/license-AGPLv3-blue.svg)](https://github.com/r-brown/GammaLedger/blob/main/LICENSE)
 [![Version](https://img.shields.io/github/v/release/r-brown/gammaledger)](https://github.com/r-brown/GammaLedger/releases)
 [![Last Commit](https://img.shields.io/github/last-commit/r-brown/gammaledger)](https://github.com/r-brown/GammaLedger/commits/main/)
 [![Stars](https://img.shields.io/github/stars/r-brown/gammaledger)](#-star-history)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/9tqEQQvZD)
 
 **The options trading journal that keeps the whole story of every trade.**
 
