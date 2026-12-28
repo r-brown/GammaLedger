@@ -33,6 +33,14 @@ test('pasted dividends count in the P&L and survive a reload', async ({ page }) 
     await expect(rows.nth(1).locator('[data-dividend-field="date"]')).toBeFocused()
     await page.getByRole('button', { name: 'Save Trade' }).click()
 
+    // The card of the opened position, and its way back to the blank dividend row.
+    await show(page, 'trades-list')
+    await page.getByRole('gridcell', { name: 'Wheel', exact: true }).click()
+    const card = page.locator('.pdp-dividends')
+    await expect(card).toContainText('Net received+$20.00')
+    await card.getByRole('button', { name: 'Edit dividends' }).click()
+    await expect(rows.nth(1).locator('[data-dividend-field="date"]')).toBeFocused()
+
     await show(page, 'dashboard')
     // 200 + 24 - 4.
     await expect(headline(page, 'Realized')).toHaveText('+$220')

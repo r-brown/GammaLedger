@@ -131,13 +131,9 @@ function appendDividends(footer: HTMLElement, trade: BreakdownTrade, netCash: nu
   const dividends = dividendsOf(trade)
   if (!dividends.length) return
   const total = sumDividends(dividends)
-  const payments = dividends.map(({ date, amount, note }) =>
-    `${date ? formatters.formatDate(date) : '—'} ${formatters.formatCurrency(amount)}${note ? ` (${note})` : ''}`)
   const list = el('div', 'pdp-tb-footer-line')
   list.appendChild(txt(`Dividends: ${formatters.formatCurrency(total)} · Net cash with dividends: ${formatters.formatCurrency(round2(netCash + total))}`))
-  const detail = el('div', 'pdp-tb-footer-line pdp-tb-footer-line--muted')
-  detail.appendChild(txt(payments.join(' · ')))
-  footer.append(list, detail)
+  footer.append(list)
 }
 
 export function renderTradeBreakdownColumn(

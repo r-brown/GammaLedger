@@ -169,7 +169,9 @@ export function refreshDividendRows(): void {
 export function focusDividendEntry(): void {
     ensureBlankRow()
     refreshDividendRows()
-    const date = fieldOf(dividendRows().at(-1)!, 'date')
+    const row = dividendRows().at(-1)
+    if (!row) return
+    const date = fieldOf(row, 'date')
     date.focus({ preventScroll: true })
     date.scrollIntoView?.({ block: 'center' })
 }

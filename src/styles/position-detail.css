@@ -212,6 +212,34 @@
 .pdp-position-value.pdp-kv-value--neg { color: var(--color-error); }
 .pdp-position-note.pdp-kv-value--warn { color: var(--color-warning, #f59e0b); }
 
+/* Dividends card */
+.pdp-dividends { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--space-24); white-space: normal; font-variant-numeric: tabular-nums; }
+.pdp-dividends__main { flex: 1.6 1 460px; min-width: 0; }
+.pdp-dividends__cost { flex: 1 1 260px; min-width: 0; }
+.pdp-dividends__figures { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-32); margin-bottom: var(--space-12); }
+.pdp-dividends__value { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.pdp-dividends__value.pdp-kv-value--pos { color: var(--color-gain); }
+.pdp-dividends__value.pdp-kv-value--neg { color: var(--color-loss); }
+.pdp-dividends__chart { display: flex; justify-content: space-around; gap: var(--space-4); margin-bottom: var(--space-12); text-align: center; line-height: var(--line-height-tight); }
+.pdp-dividends__column { flex: 1; min-width: 0; max-width: 90px; }
+.pdp-dividends__net { font-size: 10px; font-weight: var(--font-weight-semibold); }
+.pdp-dividends__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(40px, 100%); height: 90px; margin: var(--space-4) auto; border-bottom: 1px solid var(--color-border); }
+.pdp-dividends__paid { background: var(--color-ticker-pl-profit); }
+/* Striped, so that tax is not told apart by colour alone. */
+.pdp-dividends__tax { background: repeating-linear-gradient(45deg, var(--color-ticker-pl-loss) 0 3px, transparent 3px 6px); }
+.pdp-dividends__table-wrap { max-height: 260px; overflow: auto; margin-bottom: var(--space-12); }
+.pdp-dividends__table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.pdp-dividends__table th, .pdp-dividends__table td { padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--color-border); text-align: right; white-space: nowrap; }
+.pdp-dividends__table th { color: var(--color-text-secondary); font-size: 10px; font-weight: var(--font-weight-semibold); }
+.pdp-dividends__table tr > :first-child { padding-left: 0; text-align: left; }
+.pdp-dividends__step { margin-bottom: var(--space-12); font-size: var(--font-size-sm); }
+.pdp-dividends__step-text { display: flex; justify-content: space-between; gap: var(--space-8); }
+.pdp-dividends__step-bar { min-width: 2px; height: 10px; margin-top: var(--space-4); border-radius: var(--radius-sm); background: var(--color-bridge-total-bg); }
+.pdp-dividends__step--paid .pdp-dividends__step-bar { background: var(--color-bridge-unrealized-bg); }
+.pdp-dividends__step--premium .pdp-dividends__step-bar { background: var(--color-chart-cumulative); }
+.pdp-dividends__step--dividends .pdp-dividends__step-bar { background: var(--color-ticker-pl-profit); }
+.pdp-dividends__step--effective { padding-top: var(--space-8); border-top: 1px solid var(--color-border); font-weight: var(--font-weight-semibold); }
+
 .pdp-fund-col { flex: 1.2; display: flex; flex-direction: column; min-width: 280px; }
 .pdp-signals-col { flex: 1; display: flex; flex-direction: column; min-width: 220px; }
 .pdp-news-col { flex: 1; display: flex; flex-direction: column; min-width: 200px; max-width: 100%; }

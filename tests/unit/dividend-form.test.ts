@@ -256,7 +256,8 @@ describe('shown', () => {
     it('below the legs of the trade', () => {
         const breakdown = text(root => renderTradeBreakdownColumn(root, held(), context as never))
         expect(breakdown).toContain('Dividends: $20.40')
-        expect(breakdown).toContain('(Withholding tax)')
+        // Each payment is listed in the Dividends card instead.
+        expect(breakdown).not.toContain('(Withholding tax)')
     })
     it('on the dashboard, in a sum that adds up', () => {
         document.body.innerHTML = '<div id="grouped-metrics"></div><div id="headline-strip"></div>'
