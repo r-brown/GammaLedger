@@ -108,7 +108,8 @@ def register(mcp: MCPServer) -> None:
     @mcp.tool()
     def gammaledger_pl_breakdown() -> PLBreakdown:
         """Return time-windowed realised P&L: total, realized, unrealized,
-        plus YTD, MTD, last 7d / 30d / 90d / 1y."""
+        plus YTD, MTD, last 7d / 30d / 90d / 1y. Each period counts what was
+        realised in it, dividends and finished contracts of open trades included."""
         with tool_errors():
             context = ctx()
             pl = as_dict(context.get("portfolio")).get("pl")

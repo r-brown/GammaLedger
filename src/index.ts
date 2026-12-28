@@ -1274,6 +1274,8 @@ class GammaLedger {
 
     getClosedTradesInRange(range = this.cumulativePLRange) { return profitRangesModule.getClosedTradesInRange.call(this, range); }
 
+    getRealizedPLInRange(range: string) { return profitRangesModule.getRealizedPLInRange.call(this, range); }
+
     getCumulativePLRangeWindow(range: string) { return profitRangesModule.getCumulativePLRangeWindow.call(this, range); }
 
     updateShareCardRangeLabel(range = this.cumulativePLRange) { return shareCardModule.updateShareCardRangeLabel.call(this, range); }

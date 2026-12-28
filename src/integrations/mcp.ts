@@ -25,7 +25,7 @@ interface MCPContextBuilderContext extends ReuseContext {
   currentDate: Date
   calculateAdvancedStats(): Stats
   calculateRealizedPL(trade: EnrichedTrade): number
-  getClosedTradesInRange(range: string): EnrichedTrade[]
+  getRealizedPLInRange(range: string): number
   isClosedStatus(status: unknown): boolean
   hasAssignedInventory(trade: EnrichedTrade): boolean
   isActiveStatus(status: unknown): boolean
@@ -60,11 +60,10 @@ function computeMCPContext(this: MCPContextBuilderContext) {
             Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '')
         );
 
-        // Time-windowed realized P&L using existing getClosedTradesInRange logic
-        const sumPL = (trades: EnrichedTrade[]) => trades.reduce((s, t) => s + realizedOf(t), 0);
+        // Realized P&L by period, each amount on the day it was realized
         const plByRange: Record<string, number | null> = {};
         ['7D', 'MTD', '1M', '3M', 'YTD', '1Y'].forEach((range: string) => {
-            plByRange[range] = r2(sumPL(this.getClosedTradesInRange(range)));
+            plByRange[range] = r2(this.getRealizedPLInRange(range));
         });
 
         // Current win/loss streak from most-recent closed trades backwards

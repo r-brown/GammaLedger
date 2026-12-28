@@ -10,7 +10,6 @@
 // so the only honest answer for any window is the current mark.
 
 import { normalizeTickerKey } from '@calculations/stats.js'
-import { dividendsOf } from '@trades/dividends'
 import type { TickerPLRow } from '@types-gl/stats'
 
 interface TradeLike { ticker?: unknown }
@@ -18,7 +17,7 @@ interface TradeLike { ticker?: unknown }
 interface RangeScopeContext {
   trades: TradeLike[]
   cumulativePLRange: string
-  summarizeLegRealization(trade: TradeLike | null | undefined): { realizedByDate: Map<string, number> }
+  summarizeLegRealization(trade: TradeLike | null | undefined): { realizedByDate: Map<string, number>; dividendsByDate: Map<string, number> }
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
 }
 
@@ -60,10 +59,11 @@ export function scopeRealizedToRange(
 
     for (const trade of this.trades) {
         const ticker = normalizeTickerKey(trade.ticker)
-        for (const [date, amount] of this.summarizeLegRealization(trade).realizedByDate) {
+        const { realizedByDate, dividendsByDate } = this.summarizeLegRealization(trade)
+        for (const [date, amount] of realizedByDate) {
             if (inWindow(date)) add(inRangeByTicker, ticker, amount)
         }
-        for (const { date, amount } of dividendsOf(trade)) {
+        for (const [date, amount] of dividendsByDate) {
             if (inWindow(date)) add(dividendsByTicker, ticker, amount)
         }
     }

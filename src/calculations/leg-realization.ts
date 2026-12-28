@@ -25,6 +25,8 @@ export interface LegRealizationSummary {
     /** 'YYYY-MM-DD' → everything realized that day: options, shares and dividends. Roll up to
      *  week/month via rollUpBuckets (@calculations/time-buckets). */
     realizedByDate: Map<string, number>
+    /** The dividends inside realizedByDate, on the same days. */
+    dividendsByDate: Map<string, number>
     /** Contracts and shares still held, with the cash booked on them. */
     openLots: OpenLot[]
     /** True when at least one option contract is still open. */
@@ -94,6 +96,7 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
         hasRealizedOptions: false,
         expiredContracts: 0,
         realizedByDate: new Map<string, number>(),
+        dividendsByDate: new Map<string, number>(),
         openLots: [],
         hasOpenGroups: false,
         openCashFlow: 0,
@@ -158,9 +161,9 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
     })
 
     const lastFill = [...options, ...shares].reduce((last, fill) => (fill.date > last ? fill.date : last), '')
-    const book = (date: string, amount: number) => {
+    const book = (date: string, amount: number, byDate = result.realizedByDate) => {
         const on = date || closedOn || lastFill
-        if (on) result.realizedByDate.set(on, (result.realizedByDate.get(on) ?? 0) + amount)
+        if (on) byDate.set(on, (byDate.get(on) ?? 0) + amount)
     }
     const orphans = new Set<string>()
     let optionTotal = 0
@@ -182,7 +185,10 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
     }
 
     const dividends = dividendsOf(trade)
-    for (const { date, amount } of dividends) book(date, amount)
+    for (const { date, amount } of dividends) {
+        book(date, amount)
+        book(date, amount, result.dividendsByDate)
+    }
 
     let openTotal = 0
     for (const lot of open) {
