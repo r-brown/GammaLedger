@@ -7,6 +7,7 @@ import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { LegSummary } from '@types-gl/leg-summary'
 import type { LegRealizationSummary } from './leg-realization.js'
+import { dividendTotalOf } from '@trades/dividends'
 import { calendarDaysHeld, calendarDaysUntil } from '../utils/dates.js'
 
 /**
@@ -30,7 +31,7 @@ interface PnlContext extends ReuseContext {
     readonly currentDate: Date
 }
 
-/** Realized P&L derived from leg cash flows. */
+/** P&L of the whole trade: the cash of its legs and its dividends. */
 export function calculatePL(this: PnlContext, trade: EnrichedTrade | null | undefined): DollarAmount {
     if (!trade) {
         return 0;
@@ -42,12 +43,13 @@ export function calculatePL(this: PnlContext, trade: EnrichedTrade | null | unde
         return 0;
     }
 
-    return parseFloat(cashFlowValue.toFixed(2));
+    return parseFloat((cashFlowValue + dividendTotalOf(trade)).toFixed(2));
 }
 
 /**
  * Realized P&L to date: trade.pl for a finished trade, otherwise everything its closed,
- * assigned and expired contracts and its sold shares have realized (see leg-realization.ts).
+ * assigned and expired contracts, its sold shares and its dividends have realized (see
+ * leg-realization.ts).
  * Open contracts and shares still held contribute nothing.
  *
  * This is the value behind the realized total, win rate and the monthly P&L chart.

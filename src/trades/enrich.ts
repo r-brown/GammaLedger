@@ -6,6 +6,7 @@ import type { LegSummary } from '@types-gl/leg-summary'
 import type { LegLifecycleResult } from '@types-gl/lifecycle'
 import { toRiskValue } from './risk'
 import { priceAssignmentShares } from './assignment'
+import { dividendsOf, sumDividends } from './dividends'
 import { calculateBasisROI } from '@calculations/pnl'
 import { isPastExpiryCutoff } from '@utils/dates'
 import type { EnrichedTrade } from '@types-gl/trade'
@@ -299,6 +300,13 @@ function addReturns(context: EnrichContext, draft: Draft): void {
     draft.annualizedROI = context.calculateAnnualizedROI(draft);
 }
 
+function addDividends(draft: Draft): void {
+    const dividends = dividendsOf(draft);
+    if (dividends.length) draft.dividends = dividends;
+    else delete draft.dividends;
+    draft.dividendTotal = sumDividends(dividends);
+}
+
 /** The order matters: each step uses fields the steps before it have set. */
 export function enrichTradeData(
     this: EnrichContext,
@@ -309,6 +317,7 @@ export function enrichTradeData(
     draft.strategy = this.getStrategyDisplayName(String(draft.strategy || '').trim());
     draft.underlyingType = this.normalizeUnderlyingType(trade.underlyingType, { fallback: 'Stock' });
 
+    addDividends(draft);
     const summary = this.summarizeLegs(priceShareLegs(this, draft));
     dropContradictedExpiry(this, draft, summary);
     addLegTotals(this, draft, summary);

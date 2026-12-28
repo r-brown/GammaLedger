@@ -31,6 +31,8 @@ interface ViewsContext {
   syncQuoteScopesToActiveView(): void
   updateFinnhubStatus(message: string, variant: AIStatusVariant, delay: number): void
   collectLegsFromForm(): TradeRecord[] | null
+  collectDividendsFromForm(): TradeRecord[] | null
+  renderDividendRows(dividends?: unknown): void
   showNotification(message: string, type: ToastVariant): void
   normalizeUnderlyingType(value: unknown, opts: { fallback: string }): string
   normalizeTradeStatusInput(value: unknown): string | null
@@ -226,6 +228,7 @@ export function resetAddTradeForm(this: ViewsContext): void {
     this.currentEditingId = null;
     this.currentEditingTrade = null;
     this.renderLegForms(templateLegs ?? [], { autoFee: true });
+    this.renderDividendRows();
 
     this.setTodayDate();
     this.updateTickerPreview('');
@@ -245,6 +248,10 @@ export function handleTradeSubmit(this: ViewsContext): void {
     }
     if (legs.length === 0) {
         this.showNotification('Add at least one leg before saving the trade.', 'error');
+        return;
+    }
+    const dividends = this.collectDividendsFromForm();
+    if (dividends === null) {
         return;
     }
 
@@ -274,6 +281,7 @@ export function handleTradeSubmit(this: ViewsContext): void {
         exitReason: formValues.exitReason,
         notes: formValues.notes,
         legs,
+        dividends,
         underlyingType
     };
 

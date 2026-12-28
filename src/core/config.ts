@@ -195,6 +195,7 @@ export const RUNTIME_TRADE_FIELDS: ReadonlySet<string> = new Set([
     'totalDebit',
     'totalCredit',
     'cashFlow',
+    'dividendTotal',
     'capitalAtRisk',
     'fees',
     'primaryLeg',

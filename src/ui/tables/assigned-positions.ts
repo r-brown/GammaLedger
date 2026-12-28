@@ -470,6 +470,7 @@ function buildAssignedColumnDefs(
             colId: 'effectiveCostBasis',
             field: 'effectiveCostBasis',
             headerName: 'Eff. Cost Basis',
+            headerTooltip: 'What the position cost, less its option premium and its dividends.',
             width: 140,
             valueFormatter: params => this.formatCurrency(params.value),
             filter: 'agNumberColumnFilter'

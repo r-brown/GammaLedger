@@ -325,6 +325,8 @@ export function buildMCPTrade(trade: EnrichedTrade | null | undefined, { isOpen 
         maxRiskLabel: trade.maxRiskLabel,
 
         cashFlow: r2(trade.cashFlow),
+        // Part of pl, not of cashFlow.
+        dividends: trade.dividendTotal ? r2(trade.dividendTotal) : null,
         fees: r2(trade.totalFees),
         daysHeld: trade.daysHeld,
     };

@@ -6,6 +6,7 @@ import type { EnrichedTrade } from '@types-gl/trade'
 import type { LegSummary } from '@types-gl/leg-summary'
 import type { NormalizedLeg } from '@types-gl/leg'
 import { matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
+import { dividendsOf, sumDividends } from '@trades/dividends'
 import { matchLots, type LotEnding, type LotFill, type OpenLot } from './lots.js'
 
 export interface LegRealizationSummary {
@@ -13,13 +14,15 @@ export interface LegRealizationSummary {
     realizedCashFlow: number
     /** Realized P&L of sold shares. */
     realizedStock: number
-    /** realizedCashFlow + realizedStock. */
+    /** Dividends, realized in full on their payment date. */
+    realizedDividends: number
+    /** realizedCashFlow + realizedStock + realizedDividends. */
     realizedTotal: number
     /** True when any option contract has been closed, assigned, settled or has expired. */
     hasRealizedOptions: boolean
     /** Contracts that expired without a closing leg, counted as worthless. */
     expiredContracts: number
-    /** 'YYYY-MM-DD' → everything realized that day, options and shares. Roll up to
+    /** 'YYYY-MM-DD' → everything realized that day: options, shares and dividends. Roll up to
      *  week/month via rollUpBuckets (@calculations/time-buckets). */
     realizedByDate: Map<string, number>
     /** Contracts and shares still held, with the cash booked on them. */
@@ -86,6 +89,7 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
     const result: LegRealizationSummary = {
         realizedCashFlow: 0,
         realizedStock: 0,
+        realizedDividends: 0,
         realizedTotal: 0,
         hasRealizedOptions: false,
         expiredContracts: 0,
@@ -177,6 +181,9 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
         book(date, cash)
     }
 
+    const dividends = dividendsOf(trade)
+    for (const { date, amount } of dividends) book(date, amount)
+
     let openTotal = 0
     for (const lot of open) {
         if (lot.type === 'STOCK') continue
@@ -188,7 +195,8 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
 
     result.realizedCashFlow = cents(optionTotal)
     result.realizedStock = cents(stockTotal)
-    result.realizedTotal = cents(optionTotal + stockTotal)
+    result.realizedDividends = sumDividends(dividends)
+    result.realizedTotal = cents(optionTotal + stockTotal + result.realizedDividends)
     result.openLots = open
     result.openCashFlow = cents(openTotal)
     result.hasOpenGroups = result.openGroupKeys.size > 0

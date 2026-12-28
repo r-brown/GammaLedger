@@ -1,0 +1,38 @@
+// A dividend from the paste box to the dashboard, and back into the form.
+import { cells, databaseText, expect, headline, openApp, ready, show, test } from './helpers'
+
+const stock = { id: 'S', ticker: 'XYZ', strategy: 'Wheel', legs: [
+    { id: 'S-L1', orderType: 'BTO', type: 'STOCK', quantity: 100, multiplier: 1, strike: null, premium: 50, fees: 0, executionDate: '2026-11-02', expirationDate: '' },
+    { id: 'S-L2', orderType: 'STC', type: 'STOCK', quantity: 100, multiplier: 1, strike: null, premium: 52, fees: 0, executionDate: '2026-12-15', expirationDate: '' }
+] }
+
+test('pasted dividends count in the P&L and survive a reload', async ({ page }) => {
+    await openApp(page, databaseText([stock]))
+    // Sold for 200 more than paid.
+    await expect(headline(page, 'Realized')).toHaveText('+$200')
+    await show(page, 'trades-list')
+    await cells(page, 'actions').getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('button', { name: 'Paste dividends…' }).click()
+    await page.getByLabel('Broker dividend details').fill([
+        '"12/1/2026","12/1/2026","12/1/2026","XYZ","Cash Div: R/D 2026-11-14 P/D 2026-12-01 - 100 shares at 0.24","CDIV","","","$24.00"',
+        'Withholding Tax,Data,USD,2026-12-01,XYZ(US0378331005) Cash Dividend USD 0.24 per Share - US Tax,-4',
+        'ABC 2026-12-01 9.00'
+    ].join('\n'))
+    await page.getByRole('button', { name: 'Review dividends' }).click()
+    await expect(page.locator('#dividend-paste-review-rows tr')).toHaveCount(2)
+    await expect(page.locator('#dividend-paste-review-warnings')).toContainText('ABC')
+    await page.locator('#dividend-paste-apply').click()
+    await expect(page.locator('.trade-dividend')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Save Trade' }).click()
+
+    await show(page, 'dashboard')
+    // 200 + 24 - 4.
+    await expect(headline(page, 'Realized')).toHaveText('+$220')
+    await expect(page.locator('.bridge-row', { hasText: 'paid on shares' }).locator('.bridge-val')).toHaveText('+$20')
+    await page.reload()
+    await ready(page)
+    await expect(headline(page, 'Realized')).toHaveText('+$220')
+    await show(page, 'trades-list')
+    await cells(page, 'actions').getByRole('button', { name: 'Edit' }).click()
+    await expect(page.locator('[data-dividend-field="amount"]')).toHaveCount(2)
+})

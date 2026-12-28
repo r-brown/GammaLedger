@@ -3,6 +3,7 @@
 
 import type { NormalizedLeg } from '@types-gl/leg'
 import { calendarDaysHeld, calendarDaysUntil } from '@utils/dates'
+import { dividendTotalOf } from '@trades/dividends'
 import type { CreditPlaybookEntry, LegPair } from '@types-gl/credit-playbook'
 
 type TradeRecord = Record<string, unknown>
@@ -99,7 +100,7 @@ function reconcileClosedTradePL(trade: TradeRecord, pairs: LegPair[], hasHeldSto
     const premium = pairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.premium) ?? 0), 0);
     // An option settled in cash: that money is option profit, not stock profit.
     const settlement = optionCash === null ? 0 : Number((optionCash - premium).toFixed(2));
-    const stockAdjustment = Number((tradePL - premium - settlement).toFixed(2));
+    const stockAdjustment = Number((tradePL - dividendTotalOf(trade) - premium - settlement).toFixed(2));
     if (settlement === 0 && Math.abs(stockAdjustment) < 0.005) {
         return;
     }
@@ -226,7 +227,8 @@ function buildCreditStrategyAggregate(
     const realizedStockPL = normalizedChildPairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.realizedStockPL) ?? 0), 0);
     const unrealizedStockPL = normalizedChildPairs.reduce((sum, pair) => sum + (getFiniteNumber(pair.unrealizedStockPL) ?? 0), 0);
     const stockPL = realizedStockPL + unrealizedStockPL;
-    const allInPL = realizedOptionPL + stockPL;
+    const dividendPL = dividendTotalOf(trade);
+    const allInPL = realizedOptionPL + stockPL + dividendPL;
 
     return {
         tradeId: trade.id as string,
@@ -247,6 +249,7 @@ function buildCreditStrategyAggregate(
         stockPL,
         realizedStockPL,
         unrealizedStockPL,
+        dividendPL,
         allInPL,
         pl: allInPL,
         entryDate,
@@ -337,7 +340,8 @@ export function extractCreditPlaybookLegPairs(
             realizedPair.realizedOptionPL = realizedOptionPL;
             realizedPair.optionPL = realizedOptionPL;
             realizedPair.hasRealizedOptionActivity = realization.hasRealizedOptions;
-            realizedPair.allInPL = (getFiniteNumber(realizedPair.allInPL) ?? 0) + realizedOptionPL;
+            realizedPair.allInPL = (getFiniteNumber(realizedPair.allInPL) ?? 0) + realizedOptionPL + dividendTotalOf(trade);
+            realizedPair.dividendPL = dividendTotalOf(trade);
             realizedPair.pl = realizedPair.allInPL;
         }
 

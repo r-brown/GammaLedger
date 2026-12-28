@@ -302,6 +302,11 @@ function computeStats(this: StatsContext): Stats {
     // calls it "Wheel premium", so other realized amounts and gains on sold shares stay out.
     const wheelAssignedPremium = sum(groups.coveredAssigned, trade => realizations.get(trade)!.realizedCashFlow)
 
+    const dividendsOfTrade = (trade: EnrichedTrade): number => realizations.get(trade)!.realizedDividends
+    const closedDividendIncome = sum(closed, dividendsOfTrade)
+    const openDividendIncome = sum(open, dividendsOfTrade)
+        + sum(awaitingCoverage, trade => isCounted.has(trade) ? 0 : dividendsOfTrade(trade))
+
     const positions = [...open, ...awaitingCoverage].map(trade => ({
         trade,
         unrealizedPL: unrealizedPLOf(this, trade, realizations.get(trade)!),
@@ -316,6 +321,7 @@ function computeStats(this: StatsContext): Stats {
         ...closed.map(trade => ({
             ticker: normalizeTickerKey(trade.ticker),
             closedPL: realizedPLOf(trade),
+            dividends: dividendsOfTrade(trade),
             openRealizedPL: 0,
             unrealizedPL: 0,
             capitalAtRisk: 0,                 // closed: capital no longer committed
@@ -332,6 +338,7 @@ function computeStats(this: StatsContext): Stats {
             return {
                 ticker: normalizeTickerKey(trade.ticker),
                 closedPL: 0,
+                dividends: isOpen || !isCounted.has(trade) ? dividendsOfTrade(trade) : 0,
                 openRealizedPL: isOpen ? realizedPLOf(trade) : openRealizedPLOf(trade),
                 unrealizedPL,
                 capitalAtRisk: capital,
@@ -374,6 +381,8 @@ function computeStats(this: StatsContext): Stats {
         totalPL: closedTradesPL,
         closedTradesPL,
         wheelAssignedPremium,
+        dividendIncome: closedDividendIncome + openDividendIncome,
+        closedDividendIncome,
         openTradeRealizedPL: openRealizedPL - wheelAssignedPremium,
         realizedPL: closedTradesPL + openRealizedPL,
         unrealizedPL: sum(positions, ({ unrealizedPL }) => unrealizedPL),

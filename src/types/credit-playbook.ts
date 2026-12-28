@@ -30,6 +30,8 @@ export interface LegPair {
   stockPL?: number
   realizedStockPL?: number
   unrealizedStockPL?: number
+  /** Dividends of the whole trade, on one of its rows. */
+  dividendPL?: number
   /** Null for an open position without a price. */
   allInPL?: number | null
   pl?: number | null

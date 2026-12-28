@@ -10,6 +10,7 @@
 // so the only honest answer for any window is the current mark.
 
 import { normalizeTickerKey } from '@calculations/stats.js'
+import { dividendsOf } from '@trades/dividends'
 import type { TickerPLRow } from '@types-gl/stats'
 
 interface TradeLike { ticker?: unknown }
@@ -52,14 +53,18 @@ export function scopeRealizedToRange(
     const inWindow = (date: string) => Boolean(date) && date >= startKey && date <= endKey
 
     const inRangeByTicker = new Map<string, number>()
-    const add = (ticker: string, amount: number) => {
-        inRangeByTicker.set(ticker, (inRangeByTicker.get(ticker) ?? 0) + amount)
+    const dividendsByTicker = new Map<string, number>()
+    const add = (map: Map<string, number>, ticker: string, amount: number) => {
+        map.set(ticker, (map.get(ticker) ?? 0) + amount)
     }
 
     for (const trade of this.trades) {
         const ticker = normalizeTickerKey(trade.ticker)
         for (const [date, amount] of this.summarizeLegRealization(trade).realizedByDate) {
-            if (inWindow(date)) add(ticker, amount)
+            if (inWindow(date)) add(inRangeByTicker, ticker, amount)
+        }
+        for (const { date, amount } of dividendsOf(trade)) {
+            if (inWindow(date)) add(dividendsByTicker, ticker, amount)
         }
     }
 
@@ -70,6 +75,7 @@ export function scopeRealizedToRange(
             return {
                 ...row,
                 realizedPL,
+                dividends: dividendsByTicker.get(row.ticker) ?? 0,
                 closedPL: realizedPL,
                 openRealizedPL: 0,
                 totalPL,

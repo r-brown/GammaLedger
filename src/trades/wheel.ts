@@ -25,7 +25,7 @@ export function hasAssignedInventory(
 
 /**
  * Cost of what a trade still holds, first in, first out: its shares and, for a PMCC, its long
- * calls. The effective basis is that cost less all option premium of the trade, so
+ * calls. The effective basis is that cost less all option premium and dividends of the trade, so
  * market value − effective basis + realized share gains is the P&L of the whole trade.
  *
  * `shares` counts a PMCC's long calls as 100 shares each for coverage and per-share figures.
@@ -37,7 +37,7 @@ export function computeWheelEffectiveCostBasis(
     this: WheelContext,
     trade: Record<string, unknown> = {}
 ): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number } {
-    const { openLots, realizedCashFlow, openCashFlow } = this.summarizeLegRealization(trade);
+    const { openLots, realizedCashFlow, realizedDividends, openCashFlow } = this.summarizeLegRealization(trade);
     let heldShares = 0;
     let shareCost = 0;
     let longCalls = 0;
@@ -57,6 +57,6 @@ export function computeWheelEffectiveCostBasis(
         heldShares: Math.round(heldShares),
         longCallCost: isPmcc ? longCallCost : 0,
         assignmentCostBasis: shareCost + (isPmcc ? longCallCost : 0),
-        effectiveCostBasis: shareCost - realizedCashFlow - openCashFlow
+        effectiveCostBasis: shareCost - realizedCashFlow - realizedDividends - openCashFlow
     };
 }

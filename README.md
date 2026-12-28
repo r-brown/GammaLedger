@@ -59,6 +59,7 @@ Your whole journal is one readable JSON file. Export trades to CSV, point the [M
 
 ### 📝 Trade journal
 - **More than 60 strategy types** in a searchable picker, from single calls and puts to iron condors, jade lizards, ratio backspreads, calendars and double diagonals. Favorites and recently used strategies sit at the top and pre-fill the legs for you.
+- **Dividends** on a trade, typed in or pasted from a broker statement. They count in its P&L and lower the effective cost basis.
 - **Multi-leg entry** in one form, or **paste the fill** from your broker. Robinhood and IBKR confirmations and OCC option symbols are recognized and turned into legs.
 - **Screenshot import:** attach a picture of your broker's trade history and the AI Coach drafts the legs for you to review.
 - Notes on every trade, chip filters by ticker, strategy, status and date, and a **⌘K command palette** plus keyboard shortcuts for getting around.

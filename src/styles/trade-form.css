@@ -104,7 +104,8 @@
   margin-top: var(--space-12);
 }
 
-.trade-legs-container { container-type: inline-size; margin-top: var(--space-16); }
+.trade-legs-container, .trade-dividends-container { container-type: inline-size; margin-top: var(--space-16); }
+.trade-dividends-container:empty { display: none; }
 
 /* Legs as lines, grouped by trading day */
 .trade-legs-day {
@@ -197,6 +198,19 @@
   .trade-leg__date { display: none; }
   .trade-leg__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trade-leg__editor .form-control, .leg-toggle { height: 44px; }
+}
+
+/* Dividends: one row per payment */
+.trade-dividend {
+  display: grid;
+  grid-template-columns: 160px 130px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-12);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+@container (max-width: 600px) {
+  .trade-dividend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Highlight animation for newly created closing leg */

@@ -18,6 +18,15 @@ import type { LifecycleMeta } from './lifecycle'
 // RUNTIME_TRADE_FIELDS are stripped before writing; this is the remainder.
 // ---------------------------------------------------------------------------
 
+/** One dividend payment of a trade. */
+export type Dividend = {
+  /** Payment date; empty when a file does not say. */
+  date: ISODate | ''
+  /** Cash in dollars. Negative for withheld tax and for dividends paid on shares sold short. */
+  amount: DollarAmount
+  note?: string
+}
+
 /**
  * Minimal trade record as stored in localStorage.
  * Enriched fields (see EnrichedTrade) are recomputed from legs on every load.
@@ -65,6 +74,9 @@ export type Trade = {
   /** Last known price of the underlying, and when it was fetched. Used until a live quote arrives. */
   marketPriceSnapshot?: number
   marketPriceSnapshotAt?: string
+
+  /** Dividends of the shares. Absent when there are none. */
+  dividends?: Dividend[]
 
   /** Why the trade was closed, as the user or an import wrote it. */
   exitReason?: string
@@ -119,6 +131,9 @@ export type EnrichedTrade = Omit<Trade, 'legs'> & {
    * The in-memory shape is NormalizedLeg[], not PersistedLeg[].
    */
   legs: NormalizedLeg[]
+
+  /** Sum of `dividends`. It is part of `pl`, not of `cashFlow`. STRIPPED ON SAVE. */
+  dividendTotal: DollarAmount
 
   // ---- Leg counts / cashflow aggregates (from LegSummary) ----
 
