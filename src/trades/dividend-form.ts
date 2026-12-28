@@ -1,11 +1,16 @@
-// The "Dividends" section of the trade form: one row per payment, typed or pasted.
-// Uses the .call(this, …) delegation pattern.
+// The "Dividends" section of the trade form: saving what the table holds, and pasting payments
+// into it. Uses the .call(this, …) delegation pattern.
 
 import type { ToastVariant } from '@types-gl/common'
 import type { Dividend } from '@types-gl/trade'
 import { todayISO } from '@utils/dates'
 import { parsePastedDividends, type DividendPasteResult } from './dividend-paste'
+import {
+    dividendRows, enteredDividends, entriesOf, fieldOf, focusDividendEntry, isBlank, renderTable, valuesOf, wireDividendTable
+} from './dividend-table'
 import { dividendsOf } from './dividends'
+
+export { enteredDividends }
 
 interface DividendFormContext {
     readonly currentDate: Date
@@ -15,77 +20,21 @@ interface DividendFormContext {
     formatCurrency(value: unknown): string
 }
 
-const FIELDS = ['date', 'amount', 'note'] as const
-type Field = typeof FIELDS[number]
-
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
-const container = () => byId('trade-dividends-container')
-const rowsOf = () => Array.from(container()?.querySelectorAll<HTMLElement>('.trade-dividend') ?? [])
-const fieldOf = (row: HTMLElement, field: Field) => row.querySelector<HTMLInputElement>(`[data-dividend-field="${field}"]`)!
-const valuesOf = (row: HTMLElement) => ({
-    date: fieldOf(row, 'date').value, amount: fieldOf(row, 'amount').value.trim(), note: fieldOf(row, 'note').value.trim()
-})
-const isBlank = ({ date, amount, note }: ReturnType<typeof valuesOf>) => !date && !amount && !note
-
-/** The rows that are filled in so far, for the figures below the form. */
-export const enteredDividends = (): Dividend[] => dividendsOf({ dividends: rowsOf().map(valuesOf) })
-
-function buildField(field: Field, label: string, value: string): HTMLElement {
-    const group = document.createElement('div')
-    group.className = 'form-group'
-    const caption = document.createElement('label')
-    caption.className = 'form-label'
-    caption.textContent = label
-    const input = document.createElement('input')
-    input.className = 'form-control'
-    input.type = { date: 'date', amount: 'number', note: 'text' }[field]
-    if (field === 'amount') input.step = '0.01'
-    if (field === 'note') input.placeholder = 'Optional'
-    input.dataset.dividendField = field
-    input.value = value
-    input.id = `dividend-${field}-${Math.random().toString(36).slice(2)}`
-    caption.htmlFor = input.id
-    group.append(caption, input)
-    return group
-}
-
-function addRow(app: DividendFormContext, entry: Partial<Dividend> = {}): HTMLElement {
-    const row = document.createElement('div')
-    row.className = 'trade-dividend'
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'btn btn--sm btn--secondary trade-dividend__remove'
-    remove.textContent = 'Remove'
-    remove.setAttribute('aria-label', 'Remove dividend')
-    remove.addEventListener('click', () => {
-        row.remove()
-        app.refreshTradeForm()
-        byId('add-dividend-button')?.focus()
-    })
-    row.append(
-        buildField('date', 'Payment date', entry.date ?? ''),
-        buildField('amount', 'Amount ($)', entry.amount === undefined ? '' : String(entry.amount)),
-        buildField('note', 'Note', entry.note ?? ''),
-        remove
-    )
-    container()?.append(row)
-    return row
-}
 
 export function renderDividendRows(this: DividendFormContext, dividends: unknown = []): void {
-    container()?.replaceChildren()
-    for (const entry of dividendsOf({ dividends })) addRow(this, entry)
+    renderTable(dividendsOf({ dividends }))
 }
 
 /** The dividends to save. Null, with a message and the field in focus, when a row is not complete. */
 export function collectDividendsFromForm(this: DividendFormContext): Dividend[] | null {
     const today = todayISO(this.currentDate)
-    for (const [index, row] of rowsOf().entries()) {
+    for (const [index, row] of dividendRows().entries()) {
         const values = valuesOf(row)
         if (isBlank(values)) continue
-        const problem: [Field, string] | null = !values.date ? ['date', 'needs a payment date']
+        const problem: ['date' | 'gross', string] | null = !values.date ? ['date', 'needs a payment date']
             : values.date > today ? ['date', 'has a payment date in the future']
-                : !Number(values.amount) ? ['amount', 'needs an amount']
+                : !entriesOf(row).length ? ['gross', 'needs an amount']
                     : null
         if (!problem) continue
         this.showNotification(`Dividend ${index + 1} ${problem[1]}.`, 'error')
@@ -96,6 +45,13 @@ export function collectDividendsFromForm(this: DividendFormContext): Dividend[] 
 }
 
 const formTicker = () => byId<HTMLInputElement>('ticker')?.value.trim().toUpperCase() ?? ''
+
+/** Groups the new entries with those of the finished rows. Unfinished rows stay as typed. */
+function addToTable(added: Dividend[]): void {
+    const rows = dividendRows().filter(row => !isBlank(valuesOf(row)))
+    const finished = rows.filter(row => valuesOf(row).date && entriesOf(row).length)
+    renderTable([...finished.flatMap(entriesOf), ...added], rows.filter(row => !finished.includes(row)))
+}
 
 /** Adds the reviewed payments to the form, except those it already has. */
 function applyPasted(app: DividendFormContext, { dividends, warnings, needsTicker }: DividendPasteResult): boolean {
@@ -120,8 +76,7 @@ function applyPasted(app: DividendFormContext, { dividends, warnings, needsTicke
     const keyOf = ({ date, amount }: Dividend) => `${date}|${amount.toFixed(2)}`
     const known = new Set(enteredDividends().map(keyOf))
     const added = dividends.filter(entry => !known.has(keyOf(entry)))
-    if (added.length) rowsOf().filter(row => isBlank(valuesOf(row))).forEach(row => row.remove())
-    for (const entry of added) addRow(app, entry)
+    if (added.length) addToTable(added)
     app.refreshTradeForm()
 
     const duplicates = dividends.length - added.length
@@ -170,8 +125,9 @@ export function initializeDividendControls(this: DividendFormContext): void {
     }
     const on = (id: string, action: () => void) => byId(id)?.addEventListener('click', action)
 
+    wireDividendTable(() => this.refreshTradeForm())
     on('add-dividend-button', () => {
-        fieldOf(addRow(this), 'date').focus()
+        focusDividendEntry()
         this.refreshTradeForm()
     })
     on('dividend-paste-toggle', () => {
