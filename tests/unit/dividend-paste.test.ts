@@ -188,3 +188,50 @@ describe('nothing is booked wrongly without a warning', () => {
         expect(read('2026-12-01 XYZ Tax-Exempt Bond ETF dividend $24.00', 'XYZ')).toEqual({ dividends: [{ ticker: 'XYZ', date: '2026-12-01', amount: 24 }], warnings: [], needsTicker: false })
     })
 })
+
+describe('figures that are no payment', () => {
+    const check = (text: string, ticker = 'XYZ') => {
+        const { dividends, warnings } = read(text, ticker)
+        return { amounts: dividends.map(entry => entry.amount), warnings: warnings.join() }
+    }
+    it.each([
+        ['an account cell before the amount', '2026-12-01\tXYZ\tDividend\tCash Account\t24.00\t5230.11', 24],
+        ['an account line before the amount', 'XYZ\nDec 1, 2026\nDeposited to Account\n$24.00', 24],
+        ['an amount right after the word account', 'XYZ 2026-12-01 to account $24.00', 24],
+        ['shares below the amount', 'XYZ\nDec 1, 2026\n$24.00\nShares\n100', 24],
+        ['a share class before the amount', '2026-12-01\tXYZ\tORDINARY SHARES\t24.00\t5230.11', 24],
+        ['a balance cell before the amount', 'XYZ\t2026-12-01\tBalance\t5230.11\t$24.00', 24],
+        ['two share counts', 'XYZ 2026-12-01 ORDINARY SHARES 24 Shares 100', 100],
+        ['two numbers around shares', 'XYZ 2026-12-01 $24.00 Shares 100', 24],
+        ['a unit without a space', 'XYZ 2026-12-01 24.00USD 5230.11', 5230.11],
+        ['a long number alone', 'XYZ 2026-12-01 Ref 987654', 987654],
+        ['shares above the date and a rate below', '100 shares XYZ\nDec 1, 2026\n0.24', 0.24]
+    ])('asks to check %s', (_name, text, amount) => {
+        expect(check(text)).toEqual({ amounts: [amount], warnings: expect.stringContaining('Check') })
+    })
+    it.each([
+        ['an account number', 'Account 1234-5678\nXYZ\nDec 1, 2026\n$24.00'],
+        ['an account number in the line', '12/01/2026 XYZ Dividend Account 1234-5678 $24.00'],
+        ['a masked account number', 'XYZ 2026-12-01 $24.00 Account ending in ...1234'],
+        ['a rate in the next cell', 'XYZ\t2026-12-01\t$24.00\tper share $0.24'],
+        ['a time', 'XYZ 2026-12-01 $24.00 at 10:30'],
+        ['a month after the amount', 'XYZ\t2026-12-01\t$24.00\tDecember 2026'],
+        ['a month after the amount in the line', 'XYZ 2026-12-01 $24.00 December 2026'],
+        ['a tax rate', 'XYZ 2026-12-01 15% bracket $24.00']
+    ])('leaves out %s', (_name, text) => expect(check(text)).toEqual({ amounts: [24], warnings: '' }))
+
+    it('does not book the header of an account', () => {
+        for (const line of ['Account 1234-5678 12/01/2026', 'Account no. Z12-345678 12/01/2026']) expect(check(line).amounts).toEqual([])
+    })
+    it('asks to check an NRA tax without a minus', () => {
+        expect(check('XYZ 12/01/2026 NRA Adj $3.60')).toEqual({ amounts: [3.6], warnings: expect.stringContaining('tax') })
+    })
+    it('finds a ticker beside the date', () => {
+        const line = 'Dec 1, 2026 ABC\tAlphabet Dividend\t$9.00'
+        expect(check(line)).toEqual({ amounts: [], warnings: expect.stringContaining('ABC') })
+        expect(found(line)).toEqual([['ABC', '2026-12-01', 9]])
+    })
+    it.each(['December 2026', '2 payments', 'Q4 2026'])('reads a list below the heading %s', heading => {
+        expect(check(`${heading}\nXYZ\nDec 1, 2026\n$24.00\nXYZ\nDec 15, 2026\n$22.00`).amounts).toEqual([24, 22])
+    })
+})
