@@ -169,7 +169,7 @@ Every trade P&L is labelled with where it came from (`plSource`):
 | Label | Meaning |
 |---|---|
 | **`app`** | Calculated by GammaLedger itself and stored in the file. This covers open positions, Wheel/PMCC positions and your 10 most recent closed trades. |
-| **`derived`** | The app did not store a figure for this older closed trade, so GammaLedger MCP adds up the trade's own legs using the same rules as the app: *money received − money paid − fees*. This covers **Closed and Expired** trades. |
+| **`derived`** | The app did not store a figure for this older closed trade, so GammaLedger MCP adds up the trade's own legs and dividends using the same rules as the app: *money received − money paid − fees + dividends*. This covers **Closed and Expired** trades. |
 | *(blank)* | No figure is available — for example an open trade the app did not include, or a closed trade imported without any legs. The assistant is told "unknown" rather than given a guess. |
 
 Return on investment (ROI) is only shown for `app` figures — it depends on GammaLedger's per-strategy risk calculation. (`derived` trades get an ROI only if you set a *max risk* on the trade yourself.)

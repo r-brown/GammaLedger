@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from gammaledger_mcp import __version__
 from gammaledger_mcp.server import create_server
@@ -248,6 +251,19 @@ async def test_search_covers_the_whole_history_with_pl_source(configure, connect
     assert data["matched"] == 4
     assert data["matchedWithPL"] == 3
     assert data["matchedTotalPL"] == pytest.approx(198.7 - 23.9 + 1499.35)
+
+
+async def test_search_shows_dividends_next_to_pl(configure, connect, no_context_db):
+    db = json.loads(Path(no_context_db).read_text())
+    trade = next(t for t in db["trades"] if t["ticker"] == "QQQ")
+    trade["dividends"] = [{"date": "2026-01-05", "amount": 24.0}]
+    Path(no_context_db).write_text(json.dumps(db))
+    configure(no_context_db)
+    async with connect() as s:
+        data = payload(
+            await call(s, "gammaledger_search_trades", ticker="QQQ", fields="pl,cashFlow,dividends")
+        )
+    assert data["trades"][0] == {"pl": 262.7, "cashFlow": 238.7, "dividends": 24.0}
 
 
 async def test_search_works_without_mcp_context(configure, connect, no_context_db):

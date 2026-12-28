@@ -44,7 +44,7 @@ describe('typed in', () => {
         click('add-dividend-button')
         expect(collect()).toEqual([{ date: '2026-12-10', amount: 24.5, note: 'Special' }])
     })
-    it.each([['', '24', 'payment date'], ['2027-01-04', '24', 'future'], ['2026-12-10', '0', 'amount']])('refuses %s with %s', (date, amount, reason) => {
+    it.each([['', '24', 'payment date'], ['2027-01-04', '24', 'future'], ['2026-12-10', '0', 'amount'], ['2026-12-10', '', 'amount']])('refuses %s with %s', (date, amount, reason) => {
         click('add-dividend-button')
         type(0, 'date', date); type(0, 'amount', amount)
         expect(collect()).toBeNull()
@@ -83,6 +83,24 @@ describe('pasted', () => {
         click('dividend-paste-apply')
         expect(notices.join()).toContain('Enter the ticker')
         expect(enteredDividends()).toEqual([])
+        $<HTMLInputElement>('ticker').value = 'XYZ'
+        click('dividend-paste-apply')
+        expect(enteredDividends().map(entry => entry.amount)).toEqual([24])
+        expect(notices.at(-1)).toContain('Skipped dividends of ABC')
+    })
+    it('adds nothing when the ticker was changed to another one after the review', () => {
+        paste('XYZ 2026-12-10 24.00')
+        $<HTMLInputElement>('ticker').value = 'ABC'
+        click('dividend-paste-apply')
+        expect(enteredDividends()).toEqual([])
+        expect(notices.at(-1)).toMatch(/^error.*XYZ/)
+    })
+    it('keeps a row that is only half filled in', () => {
+        click('add-dividend-button')
+        type(0, 'date', '2026-12-09')
+        paste('XYZ 2026-12-10 24.00')
+        click('dividend-paste-apply')
+        expect(document.querySelectorAll('.trade-dividend')).toHaveLength(2)
     })
     it('says when it finds nothing', () => {
         paste('hello')

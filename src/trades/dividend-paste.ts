@@ -15,149 +15,267 @@ export interface DividendPasteResult {
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const MONTH = `(?<month>${MONTHS.join('|')})[a-z]*\\.?`
 const DATE_SHAPES = [
-    String.raw`\b(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})\b`,
+    String.raw`\b(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?|\b)`,
     String.raw`\b(?<m>\d{1,2})\/(?<d>\d{1,2})\/(?<y>\d{4}|\d{2})\b`,
-    String.raw`\b(?<y>20\d{2})(?<m>\d{2})(?<d>\d{2})\b`,
+    String.raw`\b(?<y>20\d{2})(?<m>\d{2})(?<d>\d{2})(?:;\d{6})?\b`,
     String.raw`\b${MONTH}\s+(?<d>\d{1,2}),?\s+(?<y>\d{4})\b`,
     String.raw`\b(?<d>\d{1,2})[\s-]${MONTH}[\s-](?<y>\d{4})\b`
 ].map(shape => new RegExp(shape, 'gi'))
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g
+
+const CURRENCIES = 'EUR GBP JPY CAD CHF AUD NZD HKD SGD SEK NOK DKK PLN CZK HUF CNY INR KRW TWD MXN BRL ZAR ILS'.split(' ')
+const CURRENCY = String.raw`(?:(?:USD|${CURRENCIES.join('|')})\s*|[$€£¥]\s*)?`
+const FOREIGN_MONEY = new RegExp(String.raw`[€£¥]|\b(?:CA?|AU?|HK|NZ|S)\$|\b(?:${CURRENCIES.join('|')})\b`, 'g')
 
 const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`
 /** "100 shares at 0.24", "100 x $0.24" */
 const SHARES_AT_RATE = new RegExp(String.raw`${NUMBER}\s*(?:shares?|sh\.?)?\s*(?:\bat\b|@|x|×)\s*(?:\$|USD\s*)?${NUMBER}`, 'i')
-/** Figures that are no payment: "0.24 per Share", "Amount per share $0.24", "100 shares", a time of day. */
+const SHARE_COUNT = new RegExp(String.raw`${NUMBER}\s*shares?\b|\bshares?\s*:?\s+${NUMBER}(?!\S)`, 'gi')
+/** Figures that are no payment: "0.24 per Share", "Amount per share $0.24", a time of day. */
 const OTHER_FIGURES = [
-    new RegExp(String.raw`(?:\$|USD\s*)?${NUMBER}\s*(?:USD\s*)?(?:\bper\b|\/)\s*share`, 'gi'),
-    new RegExp(String.raw`per\s+share\s*:?\s*\$?${NUMBER}`, 'gi'),
-    new RegExp(String.raw`${NUMBER}\s*shares?\b`, 'gi'),
-    new RegExp(String.raw`\bshares?\s*:?\s+${NUMBER}(?!\S)`, 'gi'),
+    new RegExp(String.raw`${CURRENCY}${NUMBER}\s*${CURRENCY}(?:\bper\b|\/)\s*share`, 'gi'),
+    new RegExp(String.raw`per\s+share\s*:?\s*${CURRENCY}${NUMBER}`, 'gi'),
     /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\b/gi
 ]
-const AMOUNT = new RegExp(String.raw`(?<![\w.:/-])(\(?)([-−+]?)(\$?)([-−+]?)${NUMBER}(\)?)(?![\w%:/]|[.,]\d)`, 'g')
+/** Stands where a figure was taken out, so that a dash before it is not read as the minus of the next one. */
+const TAKEN_OUT = ' | '
+const AMOUNT = new RegExp(String.raw`(?<![\w.:/−-])(\(?)([-−+]?)((?:\$ ?)?)([-−+]?)${NUMBER}([-−]?)(\)?)(?![\w%:/]|[.,]\d)`, 'g')
 
-/** Capital letters in broker texts that are no ticker. */
-const NOT_A_TICKER = new Set(('USD EUR GBP CAD CHF US DIV CDIV MDIV CASH DATA TAX NRA ADR FEE QTY TOTAL PAID ON PER SHARE SHARES FROM FOR THE ' +
-    'DRIP INC CORP COM CO ETF LTD PLC DATE SYMBOL AMOUNT CREDIT NET GROSS BUY SELL QUAL AT AS OF').split(' '))
-const isTicker = (text: string): boolean => /^[A-Z]{1,5}(?:[./][A-Z]{1,2})?$/.test(text) && !NOT_A_TICKER.has(text)
+/** Words of broker texts that name no company, and so no ticker. */
+const PLAIN_WORDS = new Set((`${CURRENCIES.join(' ')} USD US DIV CDIV MDIV CASH DATA TAX NRA ADR FEE QTY TOTAL PAID ON PER SHARE SHARES FROM FOR THE ` +
+    'DRIP DATE SYMBOL AMOUNT CREDIT DEBIT NET GROSS BUY SELL QUAL AT AS OF ACH IRA ROTH DIVIDEND DIVIDENDS ORDINARY QUALIFIED SPECIAL PAYMENT RECEIVED ' +
+    'WITHHOLDING WITHHELD FOREIGN REINVEST REINVESTED REINVESTMENT IN LIEU R/D P/D EX RECORD PAY PAYABLE ACCOUNT BALANCE').split(' '))
+const COMPANY_FORMS = new Set('INC CORP COM CO ETF LTD PLC'.split(' '))
+const isTicker = (text: string): boolean => /^[A-Z]{1,5}(?:[./][A-Z]{1,2})?$/.test(text) && !PLAIN_WORDS.has(text) && !COMPANY_FORMS.has(text)
 
-interface FoundDate { index: number; end: number; iso: string }
-
-function findDates(text: string): FoundDate[] {
-    return DATE_SHAPES.flatMap(shape => [...text.matchAll(shape)].map(match => {
-        const { y, m, d, month } = match.groups!
-        const year = Number(y) < 100 ? 2000 + Number(y) : Number(y)
-        const monthIndex = month ? MONTHS.indexOf(month.toLowerCase()) : Number(m) - 1
-        const day = new Date(Date.UTC(year, monthIndex, Number(d)))
-        const exists = day.getUTCMonth() === monthIndex && day.getUTCDate() === Number(d)
-        return { index: match.index, end: match.index + match[0].length, iso: exists ? day.toISOString().slice(0, 10) : '' }
-    })).sort((a, b) => a.index - b.index)
+function toIsoDate({ y, m, d, month }: Record<string, string>): string {
+    const year = Number(y) < 100 ? 2000 + Number(y) : Number(y)
+    const monthIndex = month ? MONTHS.indexOf(month.toLowerCase()) : Number(m) - 1
+    const day = new Date(Date.UTC(year, monthIndex, Number(d)))
+    return day.getUTCMonth() === monthIndex && day.getUTCDate() === Number(d) ? day.toISOString().slice(0, 10) : ''
 }
 
-/** The day the money came: the one marked as payment date, else the first one. */
-function paymentDate(text: string, dates: FoundDate[]): string {
-    const marked = dates.find(({ index }) => /(?:P\/D|\bpa(?:id|y(?:able|ment)?)(?:\s+date|\s+on)?)\s*:?\s*$/i.test(text.slice(0, index)))
-    return (marked ?? dates.find(({ iso }) => iso))?.iso ?? ''
+/** Every date as YYYY-MM-DD. A date that does not exist is taken out. */
+const withIsoDates = (line: string): string => DATE_SHAPES.reduce((text, shape) =>
+    text.replace(shape, (...match) => toIsoDate(match.at(-1) as Record<string, string>) || ' '), line)
+
+/** The day the money came. Of several dates without a label the latest is taken: an ex-date comes before it. */
+function paymentDate(text: string): { date: string; isGuess: boolean } {
+    const dates = [...text.matchAll(ISO_DATE)].map(({ 0: date, index }) => ({ date, before: text.slice(0, index) }))
+    const marked = dates.find(({ before }) => /(?:P\/D|\bpa(?:id|y(?:able|ment)?)(?:\s+date|\s+on)?)\s*:?\s*$/i.test(before))
+    if (marked) return { date: marked.date, isGuess: false }
+    const others = dates.filter(({ before }) => !/(?:R\/D|\bas of|\bex(?:-|\s)?(?:date|dividend)?|\brecord(?:\s+date)?)\s*:?\s*$/i.test(before))
+    const candidates = [...new Set((others.length ? others : dates).map(({ date }) => date))].sort()
+    return { date: candidates.at(-1) ?? '', isGuess: candidates.length > 1 }
 }
 
 /** The cells of a table row one after the other, or the text itself. Commas inside numbers are gone afterwards. */
 function toPlainText(line: string): string {
-    const isCsv = /^\s*"/.test(line) || (line.match(/,(?!\s)/g) ?? []).length >= 2
-    const cells = line.includes('\t') || !isCsv ? line.split('\t') : parseCsvRow(line)
+    const text = withIsoDates(line)
+    // A comma right beside a date separates two cells; one before three digits may belong to a number.
+    const isCsv = /^\s*"/.test(text) || /\d{4}-\d{2}-\d{2},\S|\S,\d{4}-\d{2}-\d{2}/.test(text)
+        || (text.match(/,(?!\s)(?!(?<=\d,)\d{3}(?!\d))/g) ?? []).length >= 2
+    const cells = text.includes('\t') || !isCsv ? text.split('\t')
+        : parseCsvRow(text.replace(/(\$\d{1,3}),(?=\d{3}(?!\d))|(?<![\d.])(\d{1,3}),(?=0\d\d(?!\d))/g, '$1$2'))
     return cells.map(cell => cell.trim()
         .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
         .replace(/(\d),(?=\d{1,2}(?!\d))/g, '$1.')).join('\t')
 }
 
-function findTicker(text: string, wanted: string): string {
-    const words = text.split(/[^A-Za-z0-9./]+/)
-    if (wanted && words.includes(wanted)) return wanted
-    const candidates = [
-        text.match(/\b([A-Z.]{1,7})\s?\([A-Z]{2}[A-Z0-9]{9}\d\)/)?.[1],
-        text.match(/\(([A-Z.]{1,7})\)/)?.[1],
-        ...text.split('\t').map(cell => cell.trim()),
-        text.match(/\b(?:from|for)\s+([A-Z.]{1,7})\b/)?.[1],
-        ...words
-    ]
-    return candidates.find((candidate): candidate is string => Boolean(candidate) && isTicker(candidate!)) ?? ''
+/** `isUnsure` when the text has names, and none of them is clearly a ticker. */
+function findTicker(text: string, wanted: string): { symbol: string; isUnsure: boolean } {
+    const spellings = wanted.split(/[./ -]/).map(part => part.replace(/\W/g, '')).join('[./ -]')
+    if (wanted && new RegExp(`(?<![A-Za-z0-9./])${spellings}(?![A-Za-z0-9/]|\\.\\w)`).test(text)) return { symbol: wanted, isUnsure: false }
+    const names = text.split(/[^A-Za-z0-9./]+/).filter(word => /[A-Za-z]/.test(word) && !PLAIN_WORDS.has(word.toUpperCase()))
+    const symbol = [
+        text.match(/\b([A-Z./]{1,8})\s?\([A-Z]{2}[A-Z0-9]{9}\d\)/)?.[1],
+        text.match(/\(([A-Z./]{1,8})\)/)?.[1],
+        ...text.split(/[\t\n]/).map(cell => cell.trim()),
+        text.match(/\b(?:from|for)\s+([A-Z./]{1,8})(?![\w./])/)?.[1],
+        // One word alone is a ticker, several are the name of a company.
+        names.length === 1 ? names[0] : ''
+    ].find((candidate): candidate is string => Boolean(candidate) && isTicker(candidate!)) ?? ''
+    return { symbol, isUnsure: !symbol && names.length > 0 }
 }
 
-interface FoundAmount { amount: number; isGuess: boolean }
+interface FoundAmount { amount: number; isGuess: boolean; isSignUnclear: boolean }
 
+/** `text` has no dates any more. */
 function findAmount(text: string): FoundAmount | null {
+    const sure = (amount: number) => ({ amount, isGuess: false, isSignUnclear: false })
     const atRate = SHARES_AT_RATE.exec(text)
     const product = atRate ? Math.round(Number(atRate[1]) * Number(atRate[2]) * 100) / 100 : 0
-    let rest = atRate ? text.replace(atRate[0], ' ') : text
-    for (const figure of OTHER_FIGURES) rest = rest.replace(figure, ' ')
-    const found = [...rest.matchAll(AMOUNT)].map(([, open, before, dollar, after, digits, close]) => ({
-        value: Number(digits) * (/[-−]/.test(before + after) || (open && close) ? -1 : 1),
-        isMoney: Boolean(dollar) || /\.\d\d$/.test(digits)
-    })).filter(({ value }) => value !== 0)
-    if (!found.length) return product ? { amount: product, isGuess: false } : null
-    if (found.length === 1) return { amount: found[0].value, isGuess: false }
-    // Shares, rate and total in three columns; else the first that is written like money: a balance comes later.
-    const total = found.find(({ value }, index) => index >= 2 && Math.abs(found[index - 2].value * found[index - 1].value - Math.abs(value)) < 0.01)
-    if (total) return { amount: total.value, isGuess: false }
-    return { amount: (found.find(({ isMoney }) => isMoney) ?? found.at(-1)!).value, isGuess: true }
+    let rest = atRate ? text.replace(atRate[0], TAKEN_OUT) : text
+    for (const figure of OTHER_FIGURES) rest = rest.replace(figure, TAKEN_OUT)
+    const shareCounts = [...rest.matchAll(SHARE_COUNT)].map(([, before, after]) => Number(before ?? after))
+    rest = rest.replace(SHARE_COUNT, TAKEN_OUT)
+
+    const isTax = /\btax\b|withh/i.test(text)
+    const found = [...rest.matchAll(AMOUNT)].map(({ 0: whole, 1: open, 2: before, 3: dollar, 4: after, 5: digits, 6: behind, 7: close, index }) => {
+        // "- 24.00" is a minus at the start of a cell; between words it may be a dash.
+        const dash = /(^|[\t\n]|.)[-−] {1,3}$/.exec(rest.slice(0, index))
+        const isMinus = /[-−]/.test(before + after + behind) || Boolean(open && close) || Boolean(dash && (isTax || !dash[1].trim() && dash[1] !== ' '))
+        return {
+            whole, value: Number(digits) * (isMinus ? -1 : 1), isMoney: Boolean(dollar) || /\.\d\d$/.test(digits),
+            isSignUnclear: Boolean(dash) && !isMinus
+        }
+    }).filter(({ value }) => value !== 0)
+    if (!found.length) return product ? sure(product) : null
+    if (found.length === 1) {
+        const [{ value, isSignUnclear }] = found
+        // Less than a cent per share is the rate, not the payment.
+        return { amount: value, isGuess: shareCounts.some(count => Math.abs(value) < count * 0.01), isSignUnclear }
+    }
+    // Shares, rate and total; else the first that is written like money: a balance comes later.
+    const total = found.find(({ value }, index) => index >= 1 && [...shareCounts, found[index - 2]?.value ?? 0]
+        .some(count => Math.abs(count * found[index - 1].value - Math.abs(value)) < 0.01))
+    if (total) return { amount: total.value, isGuess: false, isSignUnclear: total.isSignUnclear }
+    const first = found.find(({ isMoney }) => isMoney) ?? found.at(-1)!
+    return { amount: first.value, isGuess: true, isSignUnclear: first.isSignUnclear }
+}
+
+const withoutDates = (text: string): string => text.replace(ISO_DATE, ' ')
+const hasDate = (text: string): boolean => text.search(ISO_DATE) >= 0
+const hasAmount = (text: string): boolean => findAmount(withoutDates(text)) !== null
+
+/** The first currency other than the dollar, not counting a rate per share. */
+function foreignCurrency(text: string, ticker: string): string {
+    const rest = OTHER_FIGURES.reduce((left, figure) => left.replace(figure, TAKEN_OUT), text)
+    return [...rest.matchAll(FOREIGN_MONEY)].map(([currency]) => currency).find(currency => currency !== ticker) ?? ''
 }
 
 const noteOf = (text: string): string =>
     /\btax\b|withh|\bNRA\b/i.test(text) ? 'Withholding tax' : /in lieu/i.test(text) ? 'Payment in lieu' : /\bspecial\b/i.test(text) ? 'Special dividend' : ''
 
-/** Shares bought with the dividend, orders and interest. */
+/** Shares bought with the dividend, accruals, orders and interest. */
 function isOtherActivity(text: string, amount: number): boolean {
+    if (/\baccrual/i.test(text)) return true
     const isDividend = /\bdiv/i.test(text)
     if (/\breinvest/i.test(text)) return !isDividend || amount < 0
     return !isDividend && /\b(?:buy|sell|bought|sold|bto|sto|btc|stc|put|call|interest)\b/i.test(text)
 }
 
-const countLines = (count: number): string => `${count} line${count === 1 ? '' : 's'}`
+/** One payment. Its amount is looked for in `body` first, which starts at its date. */
+interface Block { text: string; body: string }
 
 /**
- * `ticker` is the one of the trade: payments of other tickers are left out. Everything left out is
- * named in the warnings. Dates after `today` are refused, as that money has not been received.
+ * Splits lines that are complete only together into payments. A payment starts at its date, ends at
+ * it, or has its name above it. Null when a name could belong to the payment before or after it.
+ */
+function splitPayments(lines: string[]): Block[] | null {
+    // Dates without an amount between them belong to one payment.
+    const groups: { first: number; last: number }[] = []
+    let hasAmountSince = true
+    lines.forEach((line, index) => {
+        if (hasDate(line)) {
+            if (hasAmountSince) groups.push({ first: index, last: index })
+            else groups.at(-1)!.last = index
+            hasAmountSince = false
+        } else if (hasAmount(line)) hasAmountSince = true
+    })
+    if (!groups.length) return []
+
+    const isDateFirst = groups[0].first === 0
+    const isDateLast = !isDateFirst && groups.at(-1)!.last === lines.length - 1
+    const symbols = new Set(lines.map(line => findTicker(withoutDates(line), '').symbol).filter(Boolean))
+    if (groups.length > 1 && !isDateFirst && !isDateLast && symbols.size > 1 && !hasAmount(lines.at(-1)!)) return null
+
+    const startOf = (index: number): number => {
+        if (index === 0) return 0
+        if (isDateFirst) return groups[index].first
+        const previous = groups[index - 1].last
+        if (isDateLast) return previous + 1
+        return previous + 1 + lines.slice(previous + 1, groups[index].first).findLastIndex(hasAmount) + 1
+    }
+    return groups.map(({ first }, index) => {
+        const end = index + 1 < groups.length ? startOf(index + 1) : lines.length
+        return { text: lines.slice(startOf(index), end).join('\n'), body: lines.slice(first, end).join('\n') }
+    })
+}
+
+/** The payments of the text: complete lines, and the lines between them put together. */
+function findBlocks(input: string): { blocks: Block[]; incomplete: number; unclear: number } {
+    const blocks: Block[] = []
+    let incomplete = 0
+    let unclear = 0
+    let pending: string[] = []
+    const flush = () => {
+        // Empty lines separate payments only when each part is a whole payment.
+        const parts = pending.join('\n').split(/\n{2,}/).map(part => part.split('\n').filter(Boolean)).filter(part => part.length)
+        const isSeparated = parts.every(part => part.some(hasDate) && part.some(hasAmount))
+        for (const part of isSeparated ? parts : [parts.flat()]) addPayments(part)
+        pending = []
+    }
+    const addPayments = (lines: string[]) => {
+        const payments = splitPayments(lines)
+        if (!payments) unclear += lines.length
+        else if (!payments.length) incomplete += lines.length
+        else for (const payment of payments) {
+            if (hasAmount(payment.text)) blocks.push(payment)
+            else incomplete += payment.text.split('\n').length
+        }
+    }
+    for (const line of input.split(/\r?\n/).map(toPlainText)) {
+        if (hasDate(line) && hasAmount(line)) {
+            flush()
+            blocks.push({ text: line, body: line })
+        } else pending.push(line.trim() ? line : '')
+    }
+    flush()
+    return { blocks, incomplete, unclear }
+}
+
+const countLines = (count: number): string => `${count} line${count === 1 ? '' : 's'}`
+const countPayments = (count: number): string => `${count} payment${count === 1 ? '' : 's'}`
+
+/**
+ * `ticker` is the one of the trade: payments of other tickers are left out. Everything left out or
+ * guessed is named in the warnings. Dates after `today` are refused, as that money has not been received.
  */
 export function parsePastedDividends(input: string, { today, ticker = '' }: { today: string; ticker?: string }): DividendPasteResult {
     const dividends: PastedDividend[] = []
     const otherTickers = new Set<string>()
-    const skipped = { incomplete: 0, other: 0, future: 0, guessed: 0 }
+    const currencies = new Set<string>()
+    const count = { other: 0, foreign: 0, future: 0, amounts: 0, dates: 0, signs: 0, taxes: 0, names: 0 }
+    const { blocks, incomplete, unclear } = findBlocks(input)
 
-    /** False while the text has no date or no amount yet. */
-    const read = (text: string): boolean => {
-        const dates = findDates(text)
-        const date = paymentDate(text, dates)
-        const withoutDates = dates.reduceRight((rest, { index, end }) => `${rest.slice(0, index)} ${rest.slice(end)}`, text)
-        const found = findAmount(withoutDates)
-        if (!date || !found) return false
-        const symbol = findTicker(withoutDates, ticker)
-        if (isOtherActivity(text, found.amount)) skipped.other += 1
+    for (const { text, body } of blocks) {
+        const { date, isGuess: isDateGuess } = paymentDate(text)
+        const plain = withoutDates(text)
+        const inBody = findAmount(withoutDates(body))
+        const found = inBody ?? findAmount(plain)!
+        const { symbol, isUnsure } = findTicker(plain, ticker)
+        const currency = foreignCurrency(plain, symbol)
+        if (isOtherActivity(text, found.amount)) count.other += 1
         else if (ticker && symbol && symbol !== ticker) otherTickers.add(symbol)
-        else if (date > today) skipped.future += 1
+        else if (currency) {
+            count.foreign += 1
+            currencies.add(currency)
+        } else if (date > today) count.future += 1
         else {
-            if (found.isGuess) skipped.guessed += 1
+            if (found.isGuess) count.amounts += 1
+            if (found.isSignUnclear) count.signs += 1
+            if (isDateGuess) count.dates += 1
+            if (ticker && isUnsure) count.names += 1
             const note = noteOf(text)
+            if (note === 'Withholding tax' && found.amount > 0) count.taxes += 1
             dividends.push({ ticker: symbol, date, amount: found.amount, ...(note ? { note } : {}) })
         }
-        return true
     }
 
-    let pending: string[] = []
-    for (const line of input.split(/\r?\n/).filter(text => text.trim()).map(toPlainText)) {
-        if (read(line)) {
-            skipped.incomplete += pending.length
-            pending = []
-            continue
-        }
-        pending.push(line)
-        if (pending.length > 1 && read(pending.join('\n'))) pending = []
-    }
-    skipped.incomplete += pending.length
-
-    const warnings: string[] = []
-    if (otherTickers.size) warnings.push(`Skipped dividends of ${[...otherTickers].join(', ')}: this trade is for ${ticker}.`)
-    if (skipped.other) warnings.push(`Skipped ${countLines(skipped.other)} that are no dividend. Shares bought with a dividend belong in the legs.`)
-    if (skipped.future) warnings.push(`Skipped ${countLines(skipped.future)} with a date in the future.`)
-    if (skipped.guessed) warnings.push(`${countLines(skipped.guessed)} had several amounts. Check the one that was taken.`)
-    if (skipped.incomplete) warnings.push(`Skipped ${countLines(skipped.incomplete)} without a date and an amount.`)
+    const warnings = [
+        otherTickers.size && `Skipped dividends of ${[...otherTickers].join(', ')}: this trade is for ${ticker}.`,
+        count.other && `Skipped ${countLines(count.other)} that are no dividend. Shares bought with a dividend belong in the legs.`,
+        count.foreign && `Skipped ${countPayments(count.foreign)} in another currency (${[...currencies].join(', ')}). Enter the amount in dollars.`,
+        count.future && `Skipped ${countLines(count.future)} with a date in the future.`,
+        count.amounts && `${countPayments(count.amounts)} had several amounts. Check the one that was taken.`,
+        count.dates && `${countPayments(count.dates)} had several dates. The latest was taken; check it.`,
+        count.signs && `${countPayments(count.signs)} had a dash before the amount. Enter a minus if it was one.`,
+        count.taxes && `${countPayments(count.taxes)} of tax had no minus. Enter one unless it is a refund.`,
+        count.names && `${countPayments(count.names)} named no ticker. Check that they belong to ${ticker}.`,
+        unclear && `Skipped ${countLines(unclear)}: it is not clear which payment they belong to. Put an empty line between the payments.`,
+        incomplete && `Skipped ${countLines(incomplete)} without a date and an amount.`
+    ].filter((warning): warning is string => Boolean(warning))
     if (!dividends.length && !warnings.length) warnings.push('Paste at least one line with a date and an amount.')
     return { dividends, warnings }
 }

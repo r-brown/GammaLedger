@@ -60,7 +60,7 @@ but cannot create, modify, or delete trades.
   and `gammaledger_search_trades` join them back in: from `mcpContext` where the
   app embedded them (active positions, Wheel/PMCC positions, the 10 most recent
   closed trades; `plSource: "app"`), otherwise realized P&L is computed from the
-  legs of Closed/Expired trades (`plSource: "derived"`, same arithmetic as the app).
+  legs and dividends of Closed/Expired trades (`plSource: "derived"`, same arithmetic as the app).
 
 ## Freshness — check this first
 

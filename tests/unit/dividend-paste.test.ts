@@ -62,3 +62,99 @@ describe('what is left out, and said so', () => {
         expect(warnings.join()).toContain('several amounts')
     })
 })
+
+describe('amounts', () => {
+    it.each([
+        ['a date and a whole amount', '2026-12-01,24', 24],
+        ['a date and cents', '2026-12-01,24.00', 24],
+        ['a US date and three digits', '12/01/2026,120', 120],
+        ['thousands after a comma', '2026-12-01,$1,024.50', 1024.5],
+        ['a payment and a balance', '12/01/2026 XYZ DIVIDEND $1,024.50 $5,230.11', 1024.5],
+        ['a payment and a balance without dollar signs', 'XYZ 12/01/2026 1,024.50 15,230.11', 1024.5],
+        ['shares, rate and total', 'XYZ 2026-12-01 100 shares 0.24 24.00', 24],
+        ['a minus at the end', 'XYZ 2026-12-01 3.60-', -3.6],
+        ['a minus apart in its own cell', 'XYZ\t2026-12-01\t- 3.60', -3.6],
+        ['a minus before a dollar sign and a space', 'XYZ 2026-12-01 -$ 3.60', -3.6],
+        ['a minus apart after a tax', 'XYZ 2026-12-01 NRA tax - 3.60', -3.6],
+        ['a dash between details and total', 'XYZ Cash Div: P/D 2026-12-01 - 100 shares at 0.24 $24.00', 24],
+        ['a rate in another currency', 'Dividends,Data,USD,2026-12-01,XYZ(US0378331005) Cash Dividend EUR 0.24 per Share,26.1', 26.1]
+    ])('%s', (_name, line, amount) => expect(read(line, 'XYZ').dividends.map(entry => entry.amount)).toEqual([amount]))
+
+    it('asks to check a dash that may be a minus', () => {
+        const { dividends, warnings } = read('XYZ 2026-12-01 - 24.00')
+        expect(dividends[0].amount).toBe(24)
+        expect(warnings.join()).toContain('dash')
+    })
+    it.each(['Dividends,Data,JPY,2026-12-01,XYZ(JP0378331005) Cash Dividend JPY 24 per Share (Ordinary Dividend),2400',
+        'XYZ 2026-12-01 EUR 24.00', 'XYZ 2026-12-01 €24.00', 'XYZ 2026-12-01 C$24.00'])('leaves out another currency: %s', line => {
+        const { dividends, warnings } = read(line, 'XYZ')
+        expect(dividends).toEqual([])
+        expect(warnings.join()).toContain('currency')
+    })
+    it('does not take a ticker for a currency', () => expect(found('NOK 2026-12-01 24.00', 'NOK')).toEqual([['NOK', '2026-12-01', 24]]))
+    it('asks to check a tax without a minus', () => {
+        const { dividends, warnings } = read('Foreign tax withheld XYZ 12/01/2026 3.60', 'XYZ')
+        expect(dividends[0].amount).toBe(3.6)
+        expect(warnings.join()).toContain('tax')
+    })
+    it('asks to check an amount that looks like a rate per share', () => {
+        expect(read('XYZ 2026-12-01 100 shares 0.24', 'XYZ').warnings.join()).toContain('Check')
+        expect(read('XYZ 2026-12-01 100 shares 24.00', 'XYZ').warnings).toEqual([])
+    })
+    it('leaves out accruals', () => {
+        const { dividends, warnings } = read('Change in Dividend Accruals,Data,Stocks,USD,XYZ,2026-11-20,2026-11-21,2026-12-10,100,3.6,0,0.24,24,20.4,Po', 'XYZ')
+        expect(dividends).toEqual([])
+        expect(warnings.join()).toContain('no dividend')
+    })
+})
+
+describe('dates', () => {
+    it.each([
+        ['date and time in one', '2026-12-01T22:00:00+0100,Money Movement,Dividend,,XYZ,Equity,XYZ CORP,24.00,0,,0.00,0.00', 24],
+        ['date and time with a semicolon', 'XYZ,20261201;202000,Dividends,24.00', 24],
+        ['labels', 'XYZ Ex-date 11/14/2026 12/01/2026 $24.00', 24]
+    ])('%s', (_name, line, amount) => expect(found(line, 'XYZ')).toEqual([['XYZ', '2026-12-01', amount]]))
+    it('takes the latest of several without labels, and says so', () => {
+        const { dividends, warnings } = read('XYZ\t11/14/2026\t12/01/2026\t$24.00')
+        expect(dividends[0].date).toBe('2026-12-01')
+        expect(warnings.join()).toContain('several dates')
+    })
+    it('does not book a payment to come on its ex-date', () => {
+        expect(read('XYZ\t12/14/2026\t01/04/2027\t$24.00').dividends).toEqual([])
+    })
+})
+
+describe('tickers', () => {
+    it.each([['APPLE INC', 'AAPL'], ['COCA COLA CO', 'KO']])('does not take %s for a ticker', (name, ticker) => {
+        const { dividends, warnings } = read(`12/01/2026 ${name} DIVIDEND 24.00`, ticker)
+        expect(dividends).toEqual([{ ticker: '', date: '2026-12-01', amount: 24 }])
+        expect(warnings.join()).toContain(`belong to ${ticker}`)
+        expect(found(`12/01/2026 ${name} DIVIDEND 24.00`)).toEqual([['', '2026-12-01', 24]])
+    })
+    it.each(['BF.B', 'BF/B', 'BF B', 'BF-B'])('knows the share class %s', symbol => {
+        expect(found(`${symbol} 2026-12-01 24.00`, 'BF.B')).toEqual([['BF.B', '2026-12-01', 24]])
+    })
+})
+
+describe('payments over several lines', () => {
+    it.each([
+        ['a number above', 'Account 12345678\nXYZ\nDec 1, 2026\n$24.00', [['XYZ', '2026-12-01', 24]]],
+        ['a balance above', 'Balance 5230.11\nXYZ 2026-12-01 dividend\n24.00', [['XYZ', '2026-12-01', 24]]],
+        ['the name last', 'Dec 1, 2026\n$24.00\nXYZ Dividend\nNov 1, 2026\n$22.00\nABC Dividend', [['XYZ', '2026-12-01', 24]]],
+        ['the date last', 'XYZ\n$24.00\nDec 1, 2026\nABC\n$9.00\nNov 1, 2026', [['XYZ', '2026-12-01', 24]]],
+        ['the name first', 'XYZ\nDec 1, 2026\n$24.00\nABC\nNov 1, 2026\n$9.00', [['XYZ', '2026-12-01', 24]]],
+        ['two dates', 'XYZ\nPay date\nDec 1, 2026\nEx-date\nNov 14, 2026\n$24.00', [['XYZ', '2026-12-01', 24]]]
+    ])('%s', (_name, text, expected) => expect(found(text, 'XYZ')).toEqual(expected))
+
+    it.each([
+        ['a name', 'ABC\n\nDec 1, 2026\n$9.00', []],
+        ['every line', 'XYZ\n\nDec 1, 2026\n\n$24.00\n\nABC\n\nNov 1, 2026\n\n$9.00', [['XYZ', '2026-12-01', 24]]],
+        ['payments with the name last', 'Dec 1, 2026\n$24.00\nXYZ\n\nNov 1, 2026\n$9.00\nABC', [['XYZ', '2026-12-01', 24]]]
+    ])('with empty lines around %s', (_name, text, expected) => expect(found(text, 'XYZ')).toEqual(expected))
+
+    it('refuses lines that could belong to either payment', () => {
+        const { dividends, warnings } = read('Recent\nDec 1, 2026\n$24.00\nXYZ\nNov 1, 2026\n$22.00\nABC', 'XYZ')
+        expect(dividends).toEqual([])
+        expect(warnings.join()).toContain('empty line')
+    })
+})

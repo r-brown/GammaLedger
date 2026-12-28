@@ -25,7 +25,7 @@ const fieldOf = (row: HTMLElement, field: Field) => row.querySelector<HTMLInputE
 const valuesOf = (row: HTMLElement) => ({
     date: fieldOf(row, 'date').value, amount: fieldOf(row, 'amount').value.trim(), note: fieldOf(row, 'note').value.trim()
 })
-const isBlank = ({ amount, note }: ReturnType<typeof valuesOf>) => !amount && !note
+const isBlank = ({ date, amount, note }: ReturnType<typeof valuesOf>) => !date && !amount && !note
 
 /** The rows that are filled in so far, for the figures below the form. */
 export const enteredDividends = (): Dividend[] => dividendsOf({ dividends: rowsOf().map(valuesOf) })
@@ -99,6 +99,10 @@ const formTicker = () => byId<HTMLInputElement>('ticker')?.value.trim().toUpperC
 
 /** Adds the reviewed payments to the form, except those it already has. */
 function applyPasted(app: DividendFormContext, { dividends, warnings }: DividendPasteResult): boolean {
+    if (!dividends.length) {
+        app.showNotification(warnings.join('\n'), 'error')
+        return false
+    }
     const tickers = [...new Set(dividends.map(({ ticker }) => ticker).filter(Boolean))]
     if (!formTicker() && tickers.length > 1) {
         app.showNotification(`The text has dividends of ${tickers.join(', ')}. Enter the ticker of this trade first.`, 'error')
@@ -146,10 +150,11 @@ export function initializeDividendControls(this: DividendFormContext): void {
     const editor = byId('dividend-paste-editor')
     const review = byId('dividend-paste-review')
     if (!toggle || !panel || !input || !editor || !review) return
-    let pending: DividendPasteResult | null = null
+    let isReviewed = false
+    const parse = () => parsePastedDividends(input.value, { today: todayISO(this.currentDate), ticker: formTicker() })
 
     const showEditor = () => {
-        pending = null
+        isReviewed = false
         editor.hidden = false
         review.hidden = true
     }
@@ -172,17 +177,18 @@ export function initializeDividendControls(this: DividendFormContext): void {
         if (isOpen) input.focus()
     })
     on('dividend-paste-parse', () => {
-        const result = parsePastedDividends(input.value, { today: todayISO(this.currentDate), ticker: formTicker() })
+        const result = parse()
         if (!result.dividends.length) {
             this.showNotification(result.warnings.join('\n'), 'error')
             return
         }
-        pending = result
+        isReviewed = true
         showReview(this, result)
         editor.hidden = true
         review.hidden = false
     })
-    on('dividend-paste-apply', () => { if (pending && applyPasted(this, pending)) close() })
+    // Read again: the ticker may have been entered or changed since the review.
+    on('dividend-paste-apply', () => { if (isReviewed && applyPasted(this, parse())) close() })
     on('dividend-paste-edit', () => { showEditor(); input.focus() })
     on('dividend-paste-cancel', close)
     byId('add-trade-form')?.addEventListener('reset', close)

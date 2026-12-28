@@ -1,4 +1,4 @@
-"""Server-side P&L derivation from raw trade legs.
+"""Server-side P&L derivation from raw trade legs and dividends.
 
 The GammaLedger app only embeds computed per-trade P&L in ``mcpContext`` for
 active positions, Wheel/PMCC positions and the 10 most recent closed trades.
@@ -128,7 +128,7 @@ def is_closed_status(status: Any) -> bool:
 
 
 def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
-    """Realized P&L for a Closed / Expired trade, computed from its legs.
+    """Realized P&L for a Closed / Expired trade, computed from its legs and dividends.
 
     Returns ``None`` when the number cannot be derived faithfully: the trade is
     not closed (open and Wheel/PMCC P&L depend on marks and cost basis), it has
