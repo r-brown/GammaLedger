@@ -1,4 +1,5 @@
 // Dividends in the P&L. Every expected value is worked out by hand in the comments.
+import { buildMCPAssignment, buildMCPTrade } from '../../src/integrations/mcp'
 import { describe, expect, it, test } from 'vitest'
 import { createContext } from './helpers/context'
 import { leg, shares, trade } from './helpers/legs'
@@ -159,4 +160,10 @@ test('the MCP context names the dividends', () => {
     const app = createContext()
     expect(app.buildMCPTrade(app.enrichTradeData(wheel({ dividends: [paid(30)] })), { isOpen: true }).dividends).toBe(30)
     expect(app.buildMCPTrade(app.enrichTradeData(wheel()), { isOpen: true })).not.toHaveProperty('dividends')
+})
+
+it('every MCP summary of a trade names its dividends', () => {
+    const trade = { id: 'T1', pl: 124, dividendTotal: 24 }
+    expect(buildMCPTrade(trade as never)).toMatchObject({ pl: 124, dividends: 24 })
+    expect(buildMCPAssignment({ trade } as never)).toMatchObject({ pl: 124, dividends: 24 })
 })

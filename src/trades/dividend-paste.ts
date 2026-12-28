@@ -10,6 +10,8 @@ export type PastedDividend = Dividend & { ticker: string }
 export interface DividendPasteResult {
     dividends: PastedDividend[]
     warnings: string[]
+    /** The text names companies and no ticker, and the trade has none yet either. */
+    needsTicker: boolean
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -31,15 +33,16 @@ const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`
 /** "100 shares at 0.24", "100 x $0.24" */
 const SHARES_AT_RATE = new RegExp(String.raw`${NUMBER}\s*(?:shares?|sh\.?)?\s*(?:\bat\b|@|x|×)\s*(?:\$|USD\s*)?${NUMBER}`, 'i')
 const SHARE_COUNT = new RegExp(String.raw`${NUMBER}\s*shares?\b|\bshares?\s*:?\s+${NUMBER}(?!\S)`, 'gi')
-/** Figures that are no payment: "0.24 per Share", "Amount per share $0.24", a time of day. */
+/** Figures that are no payment: "0.24 per Share", "Amount per share $0.24", "Balance: $5,230.11", a time of day. */
 const OTHER_FIGURES = [
     new RegExp(String.raw`${CURRENCY}${NUMBER}\s*${CURRENCY}(?:\bper\b|\/)\s*share`, 'gi'),
     new RegExp(String.raw`per\s+share\s*:?\s*${CURRENCY}${NUMBER}`, 'gi'),
+    new RegExp(String.raw`\b(?:balance|account|acct)\b[\s:#.]*(?:as of\s*\|?\s*|no\.?\s*|number\s*)?${CURRENCY}${NUMBER}`, 'gi'),
     /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\b/gi
 ]
-/** Stands where a figure was taken out, so that a dash before it is not read as the minus of the next one. */
+/** Stands where a figure or date was taken out, so that a dash before it is not read as the minus of the next one. */
 const TAKEN_OUT = ' | '
-const AMOUNT = new RegExp(String.raw`(?<![\w.:/−-])(\(?)([-−+]?)((?:\$ ?)?)([-−+]?)${NUMBER}([-−]?)(\)?)(?![\w%:/]|[.,]\d)`, 'g')
+const AMOUNT = new RegExp(String.raw`(?<![\w.:/−-])(\(?)([-−+]?)((?:\$ ?)?)([-−+]?)${NUMBER}(\)?)([-−]?)(?![\w%:/]|[.,]\d)`, 'g')
 
 /** Words of broker texts that name no company, and so no ticker. */
 const PLAIN_WORDS = new Set((`${CURRENCIES.join(' ')} USD US DIV CDIV MDIV CASH DATA TAX NRA ADR FEE QTY TOTAL PAID ON PER SHARE SHARES FROM FOR THE ` +
@@ -76,7 +79,8 @@ function toPlainText(line: string): string {
     const isCsv = /^\s*"/.test(text) || /\d{4}-\d{2}-\d{2},\S|\S,\d{4}-\d{2}-\d{2}/.test(text)
         || (text.match(/,(?!\s)(?!(?<=\d,)\d{3}(?!\d))/g) ?? []).length >= 2
     const cells = text.includes('\t') || !isCsv ? text.split('\t')
-        : parseCsvRow(text.replace(/(\$\d{1,3}),(?=\d{3}(?!\d))|(?<![\d.])(\d{1,3}),(?=0\d\d(?!\d))/g, '$1$2'))
+        // "$24,100" may be two cells: they stay apart, and the amount is reported as a guess.
+        : parseCsvRow(text.replace(/(\$\d{1,3}),(?=\d{3}\.\d)|(?<![\d.])(\d{1,3}),(?=0\d\d(?!\d))/g, '$1$2'))
     return cells.map(cell => cell.trim()
         .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
         .replace(/(\d),(?=\d{1,2}(?!\d))/g, '$1.')).join('\t')
@@ -98,11 +102,14 @@ function findTicker(text: string, wanted: string): { symbol: string; isUnsure: b
     return { symbol, isUnsure: !symbol && names.length > 0 }
 }
 
-interface FoundAmount { amount: number; isGuess: boolean; isSignUnclear: boolean }
+interface FoundAmount { amount: number; isMoney: boolean; isGuess: boolean; isSignUnclear: boolean }
+
+const isTax = (text: string): boolean => /\btax\b(?![- ]*(?:exempt|free|managed|advantaged))|withh/i.test(text)
+const isTaxDue = (text: string): boolean => isTax(text) && !/\brefund|\brevers/i.test(text)
 
 /** `text` has no dates any more. */
 function findAmount(text: string): FoundAmount | null {
-    const sure = (amount: number) => ({ amount, isGuess: false, isSignUnclear: false })
+    const sure = (amount: number) => ({ amount, isMoney: true, isGuess: false, isSignUnclear: false })
     const atRate = SHARES_AT_RATE.exec(text)
     const product = atRate ? Math.round(Number(atRate[1]) * Number(atRate[2]) * 100) / 100 : 0
     let rest = atRate ? text.replace(atRate[0], TAKEN_OUT) : text
@@ -110,31 +117,33 @@ function findAmount(text: string): FoundAmount | null {
     const shareCounts = [...rest.matchAll(SHARE_COUNT)].map(([, before, after]) => Number(before ?? after))
     rest = rest.replace(SHARE_COUNT, TAKEN_OUT)
 
-    const isTax = /\btax\b|withh/i.test(text)
-    const found = [...rest.matchAll(AMOUNT)].map(({ 0: whole, 1: open, 2: before, 3: dollar, 4: after, 5: digits, 6: behind, 7: close, index }) => {
-        // "- 24.00" is a minus at the start of a cell; between words it may be a dash.
-        const dash = /(^|[\t\n]|.)[-−] {1,3}$/.exec(rest.slice(0, index))
-        const isMinus = /[-−]/.test(before + after + behind) || Boolean(open && close) || Boolean(dash && (isTax || !dash[1].trim() && dash[1] !== ' '))
+    const found = [...rest.matchAll(AMOUNT)].map(({ 0: whole, 1: open, 2: before, 3: dollar, 4: after, 5: digits, 6: close, 7: behind, index }) => {
+        // "- 24.00" and "24.00-" are negative when nothing else is in the cell; else it may be a dash.
+        const left = rest.slice(0, index)
+        const endsCell = /^ *(?:$|[\t\n])/.test(rest.slice(index + whole.length))
+        const hasDash = /[-−] {1,3}$/.test(left) || Boolean(behind)
+        const isDashMinus = endsCell && (Boolean(behind) || /(?:^|[\t\n]) *[-−] {1,3}$/.test(left))
+        const isMinus = /[-−]/.test(before + after) || Boolean(open && close) || isDashMinus || hasDash && isTaxDue(text)
         return {
-            whole, value: Number(digits) * (isMinus ? -1 : 1), isMoney: Boolean(dollar) || /\.\d\d$/.test(digits),
-            isSignUnclear: Boolean(dash) && !isMinus
+            value: Number(digits) * (isMinus ? -1 : 1), isMoney: Boolean(dollar) || /\.\d\d$/.test(digits),
+            isSignUnclear: hasDash && !isDashMinus
         }
     }).filter(({ value }) => value !== 0)
     if (!found.length) return product ? sure(product) : null
     if (found.length === 1) {
-        const [{ value, isSignUnclear }] = found
+        const [{ value, isMoney, isSignUnclear }] = found
         // Less than a cent per share is the rate, not the payment.
-        return { amount: value, isGuess: shareCounts.some(count => Math.abs(value) < count * 0.01), isSignUnclear }
+        return { amount: value, isMoney, isGuess: shareCounts.some(count => Math.abs(value) < count * 0.01), isSignUnclear }
     }
     // Shares, rate and total; else the first that is written like money: a balance comes later.
     const total = found.find(({ value }, index) => index >= 1 && [...shareCounts, found[index - 2]?.value ?? 0]
         .some(count => Math.abs(count * found[index - 1].value - Math.abs(value)) < 0.01))
-    if (total) return { amount: total.value, isGuess: false, isSignUnclear: total.isSignUnclear }
+    if (total) return { amount: total.value, isMoney: true, isGuess: false, isSignUnclear: total.isSignUnclear }
     const first = found.find(({ isMoney }) => isMoney) ?? found.at(-1)!
-    return { amount: first.value, isGuess: true, isSignUnclear: first.isSignUnclear }
+    return { amount: first.value, isMoney: first.isMoney, isGuess: true, isSignUnclear: first.isSignUnclear }
 }
 
-const withoutDates = (text: string): string => text.replace(ISO_DATE, ' ')
+const withoutDates = (text: string): string => text.replace(ISO_DATE, TAKEN_OUT)
 const hasDate = (text: string): boolean => text.search(ISO_DATE) >= 0
 const hasAmount = (text: string): boolean => findAmount(withoutDates(text)) !== null
 
@@ -145,7 +154,7 @@ function foreignCurrency(text: string, ticker: string): string {
 }
 
 const noteOf = (text: string): string =>
-    /\btax\b|withh|\bNRA\b/i.test(text) ? 'Withholding tax' : /in lieu/i.test(text) ? 'Payment in lieu' : /\bspecial\b/i.test(text) ? 'Special dividend' : ''
+    isTax(text) || /\bNRA\b/i.test(text) ? 'Withholding tax' : /in lieu/i.test(text) ? 'Payment in lieu' : /\bspecial\b/i.test(text) ? 'Special dividend' : ''
 
 /** Shares bought with the dividend, accruals, orders and interest. */
 function isOtherActivity(text: string, amount: number): boolean {
@@ -155,12 +164,23 @@ function isOtherActivity(text: string, amount: number): boolean {
     return !isDividend && /\b(?:buy|sell|bought|sold|bto|sto|btc|stc|put|call|interest)\b/i.test(text)
 }
 
-/** One payment. Its amount is looked for in `body` first, which starts at its date. */
+/** One payment. `body` starts at its date. */
 interface Block { text: string; body: string }
 
+/** The amount below the date, unless only the one above it is written like money. Two amounts make it a guess. */
+function amountOf({ text, body }: Block): FoundAmount {
+    const all = findAmount(withoutDates(text))!
+    const below = findAmount(withoutDates(body))
+    if (!below || below.amount === all.amount && !all.isGuess) return all
+    const above = findAmount(withoutDates(text.slice(0, text.length - body.length)))
+    if (!above) return below
+    return { ...(above.isMoney && !below.isMoney ? above : below), isGuess: true }
+}
+
 /**
- * Splits lines that are complete only together into payments. A payment starts at its date, ends at
- * it, or has its name above it. Null when a name could belong to the payment before or after it.
+ * Splits lines that are complete only together into payments. All have their amount above the date,
+ * or all below it. Null when that is not clear, or when a name could belong to the payment before or
+ * after it.
  */
 function splitPayments(lines: string[]): Block[] | null {
     // Dates without an amount between them belong to one payment.
@@ -176,15 +196,17 @@ function splitPayments(lines: string[]): Block[] | null {
     if (!groups.length) return []
 
     const isDateFirst = groups[0].first === 0
-    const isDateLast = !isDateFirst && groups.at(-1)!.last === lines.length - 1
+    const isAmountAbove = lines.slice(0, groups[0].first).some(hasAmount)
+    const isAmountBelow = lines.slice(groups.at(-1)!.last + 1).some(hasAmount)
     const symbols = new Set(lines.map(line => findTicker(withoutDates(line), '').symbol).filter(Boolean))
-    if (groups.length > 1 && !isDateFirst && !isDateLast && symbols.size > 1 && !hasAmount(lines.at(-1)!)) return null
+    const endsWithOther = !hasDate(lines.at(-1)!) && !hasAmount(lines.at(-1)!)
+    if (groups.length > 1 && !isDateFirst && (isAmountAbove === isAmountBelow || symbols.size > 1 && endsWithOther)) return null
 
     const startOf = (index: number): number => {
         if (index === 0) return 0
         if (isDateFirst) return groups[index].first
         const previous = groups[index - 1].last
-        if (isDateLast) return previous + 1
+        if (isAmountAbove) return previous + 1
         return previous + 1 + lines.slice(previous + 1, groups[index].first).findLastIndex(hasAmount) + 1
     }
     return groups.map(({ first }, index) => {
@@ -236,14 +258,15 @@ export function parsePastedDividends(input: string, { today, ticker = '' }: { to
     const dividends: PastedDividend[] = []
     const otherTickers = new Set<string>()
     const currencies = new Set<string>()
+    let needsTicker = false
     const count = { other: 0, foreign: 0, future: 0, amounts: 0, dates: 0, signs: 0, taxes: 0, names: 0 }
     const { blocks, incomplete, unclear } = findBlocks(input)
 
-    for (const { text, body } of blocks) {
+    for (const block of blocks) {
+        const { text } = block
         const { date, isGuess: isDateGuess } = paymentDate(text)
         const plain = withoutDates(text)
-        const inBody = findAmount(withoutDates(body))
-        const found = inBody ?? findAmount(plain)!
+        const found = amountOf(block)
         const { symbol, isUnsure } = findTicker(plain, ticker)
         const currency = foreignCurrency(plain, symbol)
         if (isOtherActivity(text, found.amount)) count.other += 1
@@ -256,9 +279,12 @@ export function parsePastedDividends(input: string, { today, ticker = '' }: { to
             if (found.isGuess) count.amounts += 1
             if (found.isSignUnclear) count.signs += 1
             if (isDateGuess) count.dates += 1
-            if (ticker && isUnsure) count.names += 1
+            if (isUnsure) {
+                if (ticker) count.names += 1
+                else needsTicker = true
+            }
             const note = noteOf(text)
-            if (note === 'Withholding tax' && found.amount > 0) count.taxes += 1
+            if (isTaxDue(text) && found.amount > 0) count.taxes += 1
             dividends.push({ ticker: symbol, date, amount: found.amount, ...(note ? { note } : {}) })
         }
     }
@@ -270,12 +296,12 @@ export function parsePastedDividends(input: string, { today, ticker = '' }: { to
         count.future && `Skipped ${countLines(count.future)} with a date in the future.`,
         count.amounts && `${countPayments(count.amounts)} had several amounts. Check the one that was taken.`,
         count.dates && `${countPayments(count.dates)} had several dates. The latest was taken; check it.`,
-        count.signs && `${countPayments(count.signs)} had a dash before the amount. Enter a minus if it was one.`,
+        count.signs && `${countPayments(count.signs)} had a dash next to the amount. Check whether it is negative.`,
         count.taxes && `${countPayments(count.taxes)} of tax had no minus. Enter one unless it is a refund.`,
         count.names && `${countPayments(count.names)} named no ticker. Check that they belong to ${ticker}.`,
         unclear && `Skipped ${countLines(unclear)}: it is not clear which payment they belong to. Put an empty line between the payments.`,
         incomplete && `Skipped ${countLines(incomplete)} without a date and an amount.`
     ].filter((warning): warning is string => Boolean(warning))
     if (!dividends.length && !warnings.length) warnings.push('Paste at least one line with a date and an amount.')
-    return { dividends, warnings }
+    return { dividends, warnings, needsTicker }
 }

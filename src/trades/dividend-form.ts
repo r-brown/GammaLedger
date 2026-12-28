@@ -98,7 +98,7 @@ export function collectDividendsFromForm(this: DividendFormContext): Dividend[] 
 const formTicker = () => byId<HTMLInputElement>('ticker')?.value.trim().toUpperCase() ?? ''
 
 /** Adds the reviewed payments to the form, except those it already has. */
-function applyPasted(app: DividendFormContext, { dividends, warnings }: DividendPasteResult): boolean {
+function applyPasted(app: DividendFormContext, { dividends, warnings, needsTicker }: DividendPasteResult): boolean {
     if (!dividends.length) {
         app.showNotification(warnings.join('\n'), 'error')
         return false
@@ -106,6 +106,10 @@ function applyPasted(app: DividendFormContext, { dividends, warnings }: Dividend
     const tickers = [...new Set(dividends.map(({ ticker }) => ticker).filter(Boolean))]
     if (!formTicker() && tickers.length > 1) {
         app.showNotification(`The text has dividends of ${tickers.join(', ')}. Enter the ticker of this trade first.`, 'error')
+        return false
+    }
+    if (needsTicker) {
+        app.showNotification('The text names companies without a clear ticker. Enter the ticker of this trade first.', 'error')
         return false
     }
     const input = byId<HTMLInputElement>('ticker')

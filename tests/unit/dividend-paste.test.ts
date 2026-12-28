@@ -158,3 +158,33 @@ describe('payments over several lines', () => {
         expect(warnings.join()).toContain('empty line')
     })
 })
+
+describe('nothing is booked wrongly without a warning', () => {
+    it.each([
+        ['a balance below', 'XYZ\n$24.00\nDec 1, 2026\nBalance 5230.11', [['XYZ', '2026-12-01', 24]]],
+        ['an account below', 'XYZ\n$24.00\nDec 1, 2026\nAccount 1234', [['XYZ', '2026-12-01', 24]]],
+        ['amounts above dates, with a status', 'XYZ\n$24.00\nDec 1, 2026\nCompleted\nXYZ\n$22.00\nNov 1, 2026\nCompleted',
+            [['XYZ', '2026-12-01', 24], ['XYZ', '2026-11-01', 22]]],
+        ['the amount of the last one missing', 'XYZ\nDec 1, 2026\n$24.00\nXYZ\nNov 1, 2026', []],
+        ['a bullet', '- 2026-12-01 XYZ $24.00', [['XYZ', '2026-12-01', 24]]],
+        ['a balance in the line', 'XYZ 2026-12-01 24.00 balance: $5,230.11', [['XYZ', '2026-12-01', 24]]]
+    ])('%s', (_name, text, expected) => expect(found(text, 'XYZ')).toEqual(expected))
+
+    it.each([
+        ['an unknown number below', 'XYZ\n$24.00\nDec 1, 2026\n1234', 24, 'several amounts'],
+        ['a bullet before the amount', '- $24.00 2026-12-01 XYZ', 24, 'dash'],
+        ['a tax-exempt fund', '2026-12-01 XYZ Tax-Exempt Bond ETF dividend - $24.00', 24, 'dash'],
+        ['a tax refund', 'Withholding tax refund XYZ 2026-12-01 - $3.60', 3.6, 'dash'],
+        ['a tax after a dash', 'XYZ 2026-12-01 NRA tax - $3.60', -3.6, 'dash'],
+        ['a dash before the date', 'XYZ dividend $24.00-Dec 1, 2026', 24, 'dash'],
+        ['a dash before a word', 'XYZ 2026-12-01 $24.00- paid', 24, 'dash'],
+        ['a whole amount and a quantity', '2026-12-01,XYZ,Dividend,$24,100', 24, 'several amounts']
+    ])('%s', (_name, text, amount, warning) => {
+        const { dividends, warnings } = read(text, 'XYZ')
+        expect(dividends.map(entry => entry.amount)).toEqual([amount])
+        expect(warnings.join()).toContain(warning)
+    })
+    it('does not call a tax-exempt fund a tax', () => {
+        expect(read('2026-12-01 XYZ Tax-Exempt Bond ETF dividend $24.00', 'XYZ')).toEqual({ dividends: [{ ticker: 'XYZ', date: '2026-12-01', amount: 24 }], warnings: [], needsTicker: false })
+    })
+})

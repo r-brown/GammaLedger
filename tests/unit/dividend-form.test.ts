@@ -88,6 +88,12 @@ describe('pasted', () => {
         expect(enteredDividends().map(entry => entry.amount)).toEqual([24])
         expect(notices.at(-1)).toContain('Skipped dividends of ABC')
     })
+    it('asks for the ticker when the text has only names of companies', () => {
+        paste('12/01/2026 MSFT MICROSOFT CORP DIVIDEND 24.00\n12/01/2026 AAPL APPLE INC DIVIDEND 9.00')
+        click('dividend-paste-apply')
+        expect(notices.join()).toContain('Enter the ticker')
+        expect(enteredDividends()).toEqual([])
+    })
     it('adds nothing when the ticker was changed to another one after the review', () => {
         paste('XYZ 2026-12-10 24.00')
         $<HTMLInputElement>('ticker').value = 'ABC'

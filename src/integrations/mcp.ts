@@ -438,6 +438,8 @@ export function buildMCPAssignment(a: AssignmentRecord | null | undefined) {
         } : null,
 
         pl: r2(a.trade?.pl),
+        // Part of pl. Every other summary of a trade has it too.
+        dividends: a.trade?.dividendTotal ? r2(a.trade.dividendTotal) : null,
         roi: r2(a.trade?.roi),
     };
 
