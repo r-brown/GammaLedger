@@ -19,7 +19,7 @@ interface AnnouncementContext {
 // no accounts. List the newest announcement first.
 const REPO_URL = 'https://github.com/r-brown/GammaLedger'
 const SPONSOR_URL = 'https://github.com/sponsors/r-brown'
-const DISCORD_URL = 'https://discord.gg/9tqEQQvZD'
+const DISCORD_URL = 'https://discord.gg/cu7G8rB8Ue'
 const GAME_URL = 'https://gammaledger.com/keep-the-economy-afloat/'
 
 interface Announcement {
