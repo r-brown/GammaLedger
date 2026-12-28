@@ -18,7 +18,7 @@ const VALUES = [24, 1024.5, -3.6]
 const EXTRAS = [
     ['Cash Dividend'], ['Balance $5230.11'], ['Balance', '5230.11'], ['5230.11'], ['Account 1234-5678'], ['Account', '12345678'], ['Cash Account'],
     ['Deposited to Account', 'Balance 5230.11'], ['Acct ...1234'], ['100 shares'], ['Shares', '100'], ['ORDINARY SHARES', '5230.11'],
-    ['Amount per share', '$0.24'], ['0.24 per share'], ['at 10:30'], ['Total $46.00'], ['Ref 987654'], ['5230.11USD'], ['$0.24', 'per share'], ['$0.24', 'Amount per share'], ['to account USD1024.50'], ['15%'], ['December 2026'], ['Completed']
+    ['Amount per share', '$0.24'], ['0.24 per share'], ['at 10:30'], ['Total $46.00'], ['Ref 987654'], ['5230.11USD'], ['$0.24', 'per share'], ['$0.24', 'Amount per share'], ['$0.24', 'per share', '100 shares'], ['Amount per', 'share', '$0.24'], ['Shares: 12.25'], ['DEC 2026'], ['to account USD1024.50'], ['15%'], ['December 2026'], ['Completed']
 ]
 
 function layouts() {
@@ -64,7 +64,7 @@ describe('no layout gives a wrong result without a warning', () => {
 
     it('a list below a heading', () => {
         const { check, result } = layouts()
-        const headings = ['', 'December 2026\n', '2 payments\n', 'Dividends\n', 'Account 1234-5678\n', 'Balance 5230.11\n', 'Total $46.00\n']
+        const headings = ['', 'December 2026\n', '2 payments\n', 'Dividends\n', 'Account 1234-5678\n', 'Balance 5230.11\n', 'Total $46.00\n', 'Q4 2026\n']
         // One style of amount per style of date keeps this fast.
         DATES.forEach((date, style) => {
             const amount = [AMOUNTS[0], AMOUNTS[1], String][style]
