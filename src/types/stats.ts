@@ -179,6 +179,10 @@ export type Stats = {
   wheelAssignedPremium: DollarAmount
   /** Realized P&L from terminated legs inside open non-wheel positions (PMCC short-call cycles, rolling cycles). */
   openTradeRealizedPL: DollarAmount
+  /** All dividends; already part of realizedPL. */
+  dividendIncome: DollarAmount
+  /** The dividends inside closedTradesPL. The rest is inside openTradeRealizedPL. */
+  closedDividendIncome: DollarAmount
   /** Per-ticker collateral concentration over open positions, sorted desc by capital. */
   collateralByTicker: CollateralConcentration[]
   /** Per-ticker realized + unrealized breakdown, sorted by |totalPL| desc.

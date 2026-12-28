@@ -378,6 +378,7 @@ export function createMergedTradeFromTrades(this: ImportMergeContext, trades: En
         statusOverride: manualStatus || null,
         notes: this.buildMergedTradeNote(orderedCandidates, options.notePrefix || ''),
         legs: sequencedLegs,
+        dividends: orderedCandidates.flatMap(trade => trade.dividends ?? []),
         importBatchId: batchId || null,
         importReview: false,
         exitReason: options.exitReasonOverride || this.resolveMergedExitReason(orderedCandidates),

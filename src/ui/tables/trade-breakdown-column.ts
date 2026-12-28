@@ -1,6 +1,7 @@
 // src/ui/tables/trade-breakdown-column.ts
 
 import type { PersistedLeg } from '../../types/leg.js'
+import { dividendsOf, sumDividends } from '@trades/dividends'
 import { renderRollChains } from './roll-chain.js'
 
 export interface BreakdownRow {
@@ -28,6 +29,7 @@ export interface BreakdownTrade {
   cashFlow?: number
   lifecycleStatus?: string
   legs?: PersistedLeg[]
+  dividends?: unknown
 }
 
 const CREDIT_ACTIONS = new Set(['STO', 'STC'])
@@ -122,6 +124,20 @@ function buildBreakdownRows(legs: PersistedLeg[] | undefined): BreakdownRow[] {
     running = round2(running + r.netCash)
     return { ...r, cumulative: running }
   })
+}
+
+/** The dividends below the legs, and what legs and dividends come to together. */
+function appendDividends(footer: HTMLElement, trade: BreakdownTrade, netCash: number, formatters: BreakdownFormatters): void {
+  const dividends = dividendsOf(trade)
+  if (!dividends.length) return
+  const total = sumDividends(dividends)
+  const payments = dividends.map(({ date, amount, note }) =>
+    `${date ? formatters.formatDate(date) : '—'} ${formatters.formatCurrency(amount)}${note ? ` (${note})` : ''}`)
+  const list = el('div', 'pdp-tb-footer-line')
+  list.appendChild(txt(`Dividends: ${formatters.formatCurrency(total)} · Net cash with dividends: ${formatters.formatCurrency(round2(netCash + total))}`))
+  const detail = el('div', 'pdp-tb-footer-line pdp-tb-footer-line--muted')
+  detail.appendChild(txt(payments.join(' · ')))
+  footer.append(list, detail)
 }
 
 export function renderTradeBreakdownColumn(
@@ -264,6 +280,8 @@ export function renderTradeBreakdownColumn(
       })
     }
   }
+
+  appendDividends(footer, trade, cumulativeFinal, formatters)
 
   container.appendChild(footer)
 }

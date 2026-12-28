@@ -502,7 +502,7 @@ export function exportToCSV(this: PersistContext): void {
     const headers = [
         'Ticker', 'Strategy', 'Trade Type', 'Strike', 'Defined Risk Width', 'Qty', 'Exit Price', 'DTE', 'Days Held',
         'Entry Date', 'Expiration Date', 'Exit Date', 'Max Risk', 'P&L', 'ROI %', 'Weekly ROI %', 'Monthly ROI %', 'Annual ROI %', 'Status',
-        'Stock Price at Entry', 'Fees', 'Max Risk Override', 'IV Rank', 'Notes', 'Exit Reason'
+        'Stock Price at Entry', 'Fees', 'Max Risk Override', 'IV Rank', 'Notes', 'Exit Reason', 'Dividends'
     ];
 
     const escapeCsv = (value: unknown): string => {
@@ -590,7 +590,8 @@ export function exportToCSV(this: PersistContext): void {
             formatOptionalCurrency(trade.maxRiskOverride),
             formatOptionalNumber(trade.ivRank, 2),
             trade.notes ?? '',
-            trade.exitReason ?? ''
+            trade.exitReason ?? '',
+            trade.dividendTotal ? formatOptionalCurrency(trade.dividendTotal) : ''
         ];
 
         return fields.map(escapeCsv).join(',');

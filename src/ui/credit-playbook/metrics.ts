@@ -57,9 +57,10 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
         return Number.isFinite(optionPL) ? sum + optionPL : sum;
     }, 0);
     const markedOptionCount = legPairs.filter(pair => Number.isFinite(Number(pair.unrealizedOptionPL))).length;
-    const allInMarkedPL = realizedOptionPL + unrealizedOptionPL + realizedStockPL + unrealizedStockPL;
+    const dividendPL = legPairs.reduce((sum, pair) => sum + (pair.dividendPL ?? 0), 0);
+    const allInMarkedPL = realizedOptionPL + unrealizedOptionPL + realizedStockPL + unrealizedStockPL + dividendPL;
 
-    const hasKnownResult = hasRealizedOptions || markedOptionCount > 0 || realizedStockPL !== 0 || unrealizedStockPL !== 0;
+    const hasKnownResult = hasRealizedOptions || markedOptionCount > 0 || realizedStockPL !== 0 || unrealizedStockPL !== 0 || dividendPL !== 0;
     const unpricedLabel = `${unpricedCount} open position${unpricedCount === 1 ? '' : 's'}`;
 
     const winners = closedPairs.filter((p) => (Number(p.allInPL ?? p.pl) || 0) > 0).length;
@@ -90,7 +91,7 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             label: 'All-in marked P&L',
             value: unpricedCount > 0 && !hasKnownResult ? '—' : this.formatCurrency(allInMarkedPL),
             sublabel: unpricedCount === 0
-                ? 'Realized + unrealized options + stock P&L'
+                ? `Realized + unrealized options + stock P&L${dividendPL ? ' + dividends' : ''}`
                 : hasKnownResult
                     ? `Without ${unpricedLabel} that ${unpricedCount === 1 ? 'has' : 'have'} no price`
                     : `${unpricedLabel} ${unpricedCount === 1 ? 'has' : 'have'} no price`,
@@ -130,6 +131,13 @@ export function renderCreditPlaybookMetrics(this: PlaybookMetricsContext, legPai
             sublabel: unrealizedStockPL !== 0 ? 'Held assigned shares; not sold' : 'No held stock mark',
             valueClass: unrealizedStockPL > 0 ? 'pl-positive' : (unrealizedStockPL < 0 ? 'pl-negative' : undefined)
         },
+        ...(dividendPL ? [{
+            group: 'more' as const,
+            label: 'Dividends',
+            value: this.formatCurrency(dividendPL),
+            sublabel: 'Paid on the shares of these positions',
+            valueClass: dividendPL > 0 ? 'pl-positive' : 'pl-negative'
+        }] : []),
         {
             group: 'main',
             label: 'Win Rate',

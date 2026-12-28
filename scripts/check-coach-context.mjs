@@ -30,7 +30,8 @@ const mcpHost = (overrides = {}) => {
             trades: [closed, assignedHeld, open],
             currentDate: new Date('2026-09-26T15:00:00Z'),
             calculateAdvancedStats: () => ({ closedTradesList: [closed, assignedHeld], openTradesList: [open], totalTrades: 3, closedTrades: 2, activePositions: 1, assignedPositions: 1, collateralAtRisk: 1000 }),
-            getClosedTradesInRange: () => [closed],
+            getRealizedPLInRange: () => 50,
+            summarizeLegRealization: (t) => ({ realizedByDate: new Map(t === closed ? [[closed.closedDate, 50]] : []) }),
             calculateRealizedPL: (t) => realized[t.id] ?? 0,
             isClosedStatus: (s) => s === 'Closed' || s === 'Expired',
             hasAssignedInventory: (t) => t.status === 'Assigned',
@@ -109,6 +110,7 @@ function sampleInput(overrides = {}) {
         accountSize: null,
         stats: { winRate: 75, avgWin: 80, avgLoss: 300, expectancy: 12, profitFactor: 1.1, avgWinnerDays: 30, avgLoserDays: 40, totalROI: 21.9, maxDrawdownDollars: 1000, feeShareOfGross: 2.9, totalFees: 100, realizedPL: 9311.55, unrealizedPL: 2467.19, pendingPremium: 2939.31, collateralAtRisk: 10000 },
         pl: { mtd: 160, ytd: 200, d30: 160, d90: -140, y1: 200 },
+        realizedByDate: new Map(closed.map(t => [t.closedDate, t.realized])),
         closedTrades: closed,
         openTrades: open,
         heldInventory: [{ trade: { ...held, marketPriceSnapshot: 23.03, unrealizedPL: 2467.19, wheelCoverage: 'uncovered', lifecycleStatus: 'awaiting_coverage' }, shares: 100, effectiveCostBasis: -164.19, premiumCollected: 2574, coveredCallCount: 9, activeShortCallDetails: [] }],
@@ -247,7 +249,7 @@ test('buildCoachContext: notes state data limits and missing prices', async () =
 
 test('buildCoachContext: an empty book yields valid compact JSON without NaN or throwing', async () => {
     const { buildCoachContext } = await load('/src/ai/coach-context.ts')
-    const empty = sampleInput({ closedTrades: [], openTrades: [], heldInventory: [], stats: {}, pl: {}, earnings: new Map() })
+    const empty = sampleInput({ closedTrades: [], realizedByDate: new Map(), openTrades: [], heldInventory: [], stats: {}, pl: {}, earnings: new Map() })
     const json = JSON.stringify(buildCoachContext(empty))
     assert.ok(!/NaN|Infinity|undefined/.test(json))
     const ctx = JSON.parse(json)

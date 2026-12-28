@@ -4,6 +4,7 @@ import type { DollarAmount } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { AssignmentRecord, AssignmentStats } from '@types-gl/stats'
+import { dividendTotalOf } from '@trades/dividends'
 
 interface AssignmentStatsContext {
     // Status helpers
@@ -148,7 +149,7 @@ export function calculateAssignmentStats(this: AssignmentStatsContext, assignedT
         // What was paid for the shares (or a PMCC's long calls), and that less the premium collected.
         const totalPremiumCollected: DollarAmount = positionType === 'pmcc' ? shortCallNet : initialPutPremiumTotal + callPremiumNet;
         let assignmentCostBasis: DollarAmount = positionType === 'pmcc' ? longCallCost : assignmentStrike * shares;
-        let effectiveCostBasis: DollarAmount = assignmentCostBasis > 0 ? assignmentCostBasis - totalPremiumCollected : 0;
+        let effectiveCostBasis: DollarAmount = assignmentCostBasis > 0 ? assignmentCostBasis - totalPremiumCollected - dividendTotalOf(trade) : 0;
         let costBasisPerShare: DollarAmount = effectiveCostBasis / shares;
 
         // While the position is open, the table shows what is left of it at its remaining cost.

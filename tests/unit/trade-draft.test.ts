@@ -14,7 +14,7 @@ function createForm(changes: Record<string, unknown> = {}) {
         </form></div>`
     const app = Object.assign(createApp(), {
         currentEditingId: null, currentEditingTrade: null, blankTradeForm: null, currentDate: new Date('2026-12-23T12:00:00'),
-        renderLegForms: vi.fn(), buildStrategyTemplateLegs: () => null, setTodayDate: vi.fn(), updateTickerPreview: vi.fn(),
+        renderDividendRows() {}, renderLegForms: vi.fn(), buildStrategyTemplateLegs: () => null, setTodayDate: vi.fn(), updateTickerPreview: vi.fn(),
         syncQuoteScopesToActiveView: vi.fn(), releaseCreditPlaybookGrid: vi.fn(), stopQuoteAutoRefresh: vi.fn()
     }, changes)
     return Object.assign(app, {

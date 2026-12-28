@@ -41,6 +41,8 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
   fields back from raw storage.
 - `RiskValue` tagged union replaces `Infinity` sentinels for `maxRisk`/`capitalAtRisk` —
   use `isFiniteRisk()` / `toRiskValue()` from `@trades/risk`.
+- `trade.dividends` is a list of its own, never a leg. `trade.pl` and `realizedTotal` include it, `cashFlow` and
+  `realizedCashFlow` (premium) do not. Read it with `dividendsOf()` (`@trades/dividends`).
 - Storage: `localStorage["GammaLedgerLocalDatabase"]` = `{ version, trades, exportDate,
   mcpContext? }`, guarded by `parseStorageSchema()` (`@core/migration`, Zod schemas in
   `@core/schema.ts`). Always go through `safeLocalStorage` (`@core/storage`), never raw

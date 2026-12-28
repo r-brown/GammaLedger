@@ -154,7 +154,8 @@ class PositionDetail(_Model):
     """``trade`` is the persisted record (legs, dates, notes); ``summary`` is the computed view.
 
     ``summary.plSource`` is ``"app"`` (embedded by the GammaLedger app) or ``"derived"``
-    (recomputed from the legs of a closed trade). ``summary`` is null when neither exists.
+    (recomputed from the legs and dividends of a closed trade). ``summary`` is null when
+    neither exists.
     """
 
     trade: dict[str, Any]

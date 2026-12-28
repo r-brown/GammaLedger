@@ -25,6 +25,7 @@ interface EventsContext extends TradeFiguresContext {
     initializeCumulativePLControls(): void
     initializeGranularityControls(): void
     initializeLegPasteControls(): void
+    initializeDividendControls(): void
     loadDatabase(): Promise<void>
     newDatabase(): void
     normalizeFilterSelect(select: HTMLSelectElement): void
@@ -104,6 +105,7 @@ export function bindEvents(this: EventsContext): void {
     }
 
     this.initializeLegPasteControls();
+    this.initializeDividendControls();
 
     const cancelTradeButton = document.getElementById('cancel-trade');
     if (cancelTradeButton) {

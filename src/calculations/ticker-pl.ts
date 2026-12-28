@@ -16,7 +16,9 @@ export interface TickerPLInput {
     ticker: string
     /** Realized P&L when this trade is fully exited; 0 otherwise. */
     closedPL: number
-    /** Realized P&L from terminated legs inside a still-open trade; 0 otherwise. */
+    /** Dividends of this trade; already part of closedPL or openRealizedPL. */
+    dividends?: number
+    /** Realized P&L from terminated legs and dividends inside a still-open trade; 0 otherwise. */
     openRealizedPL: number
     /** Double-count-adjusted mark-to-market; 0 for fully-exited trades. */
     unrealizedPL: number
@@ -39,6 +41,8 @@ export interface TickerPLRow {
     closedPL: number
     openRealizedPL: number
     realizedPL: number
+    /** The dividends inside realizedPL. */
+    dividends: number
     unrealizedPL: number
     totalPL: number
     capitalAtRisk: number
@@ -58,7 +62,7 @@ export interface TickerPLRow {
 function blankRow(ticker: string): TickerPLRow {
     return {
         ticker,
-        closedPL: 0, openRealizedPL: 0, realizedPL: 0,
+        closedPL: 0, openRealizedPL: 0, realizedPL: 0, dividends: 0,
         unrealizedPL: 0, totalPL: 0,
         capitalAtRisk: 0, capitalDeployed: 0, returnOnCapital: null,
         closedTrades: 0, openPositions: 0,
@@ -85,6 +89,7 @@ export function buildTickerPLRows(inputs: TickerPLInput[]): TickerPLRow[] {
 
         row.closedPL = addFinite(row.closedPL, input.closedPL)
         row.openRealizedPL = addFinite(row.openRealizedPL, input.openRealizedPL)
+        row.dividends = addFinite(row.dividends, input.dividends ?? 0)
         row.unrealizedPL = addFinite(row.unrealizedPL, input.unrealizedPL)
 
         // Guard capital: an undefined-risk leg must never poison the denominator.

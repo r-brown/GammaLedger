@@ -47,9 +47,11 @@ function valClass(value: number, positiveOverride?: string): string {
 
 function buildBridgeColumn(this: GroupedMetricsContext, stats: Stats): string {
     const fmt = (v: number) => escapeHtml(this.formatCurrency(v, { signed: true, decimals: 0 }))
-    const closed = stats.closedTradesPL
+    // Dividends get a row of their own, taken out of the two rows that contain them.
+    const dividends = stats.dividendIncome
+    const closed = stats.closedTradesPL - stats.closedDividendIncome
     const wheel = stats.wheelAssignedPremium
-    const openRealized = stats.openTradeRealizedPL
+    const openRealized = stats.openTradeRealizedPL - (dividends - stats.closedDividendIncome)
     const realized = stats.realizedPL
     const unrealized = stats.unrealizedPL
     const total = realized + unrealized
@@ -131,13 +133,21 @@ function buildBridgeColumn(this: GroupedMetricsContext, stats: Stats): string {
         valClass(openRealized),
         'Realized P&L from terminated legs inside open positions — a PMCC\'s expired or bought-back short calls, completed roll cycles. The legs are done even though the position is not.\nOften NEGATIVE while rolling for credit: each buyback locks in that contract\'s loss immediately, while the replacement contract\'s larger credit stays in "premium pending" until it expires or is bought back. See the Open premium pending row.'
       )}
+      ${dividends || stats.closedDividendIncome ? row(
+        '+ Dividends',
+        'paid on shares, open and closed trades',
+        dividends,
+        'var(--color-bridge-wheel-bg)',
+        valClass(dividends),
+        'Dividends entered on your trades, less withheld tax and dividends paid on short shares.\nRealized on the payment date, also while the shares are still held. They lower the effective cost basis of the position.'
+      ) : ''}
       ${row(
         '= Realized P&L',
-        'closed + wheel + open-trade realized',
+        dividends ? 'closed + wheel + open-trade + dividends' : 'closed + wheel + open-trade realized',
         realized,
         'var(--color-bridge-realized-bg)',
         valClass(realized),
-        'Closed trades + Wheel premium + Open-trade realized.\nRealized-basis: an open short call is not counted until the contract expires or is bought back.\nTax note: assigned-put premium is booked as realized income at assignment (trader convention). Tax reporting instead folds that premium into the stock cost basis, so 1099 realized figures may differ.',
+        'Closed trades + Wheel premium + Open-trade realized + Dividends.\nRealized-basis: an open short call is not counted until the contract expires or is bought back.\nTax note: assigned-put premium is booked as realized income at assignment (trader convention). Tax reporting instead folds that premium into the stock cost basis, so 1099 realized figures may differ.',
         true
       )}
       ${row(

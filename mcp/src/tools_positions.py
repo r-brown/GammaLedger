@@ -58,6 +58,7 @@ SEARCH_ALL_FIELDS = [
     "underlyingType",
     "legsCount",
     "cashFlow",
+    "dividends",
     "totalCredit",
     "totalDebit",
     "totalFees",
@@ -96,6 +97,7 @@ def _search_row(db: GammaLedgerDB, trade: dict[str, Any]) -> dict[str, Any]:
         "underlyingType": trade.get("underlyingType"),
         "legsCount": len(legs) if isinstance(legs, list) else None,
         "cashFlow": round2(summary.get("cashFlow")),
+        "dividends": round2(summary.get("dividends")),
         "totalCredit": round2(summary.get("totalCredit")),
         "totalDebit": round2(summary.get("totalDebit")),
         "totalFees": round2(summary.get("totalFees", summary.get("fees"))),
@@ -171,10 +173,10 @@ def register(mcp: MCPServer) -> None:
         Wheel/PMCC basis). `summary.plSource` says where the numbers came from:
         'app' = embedded by the GammaLedger app (active positions, Wheel/PMCC
         positions, the 10 most recent closed trades); 'derived' = realized P&L
-        recomputed from the legs of an older Closed/Expired trade (same rules as
-        the app: credits minus debits minus fees; no ROI unless the trade has an
-        explicit max-risk override). `summary` is null for open trades that the
-        app did not embed.
+        recomputed from the legs and dividends of an older Closed/Expired trade (same
+        rules as the app: credits minus debits minus fees plus dividends; no ROI
+        unless the trade has an explicit max-risk override). `summary` is null
+        for open trades that the app did not embed.
 
         Args:
             trade_id: Trade identifier, e.g. 'TRD-0042'.
@@ -212,7 +214,8 @@ def register(mcp: MCPServer) -> None:
         The GammaLedger app embeds only its 10 most recent closed trades in the
         saved database, so that is the most this can return. Use
         `gammaledger_search_trades` (status='Closed', optionally with
-        `closed_after`) to list older ones - their P&L is derived from the legs.
+        `closed_after`) to list older ones - their P&L is derived from the
+        legs and dividends.
 
         Args:
             limit: Maximum number of trades to return (default 10, max 10).
@@ -248,14 +251,15 @@ def register(mcp: MCPServer) -> None:
 
         `pl` covers the whole history. `plSource` tells you where it came from:
         'app' (computed by GammaLedger) or 'derived' (recomputed from the trade's legs
-        for Closed/Expired trades the app did not embed - same arithmetic as the app).
+        and dividends for Closed/Expired trades the app did not embed - same arithmetic as
+        the app). `dividends` is part of `pl` but not of `cashFlow`.
         `pl` is null for open trades the app did not embed; those are left out whenever a
         `pl_min` / `pl_max` filter is used. `roi` is only known for 'app' trades.
         `matchedTotalPL` sums P&L over ALL matches (not just the returned rows), which
         answers "how did I do on X between A and B" in one call.
 
         Rows are slim by default; pass `fields` to pick others (also available:
-        underlyingType, legsCount, cashFlow, totalCredit, totalDebit, totalFees,
+        underlyingType, legsCount, cashFlow, dividends, totalCredit, totalDebit, totalFees,
         hasComputedSummary) or `fields='all'`.
 
         Args:

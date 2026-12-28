@@ -164,12 +164,19 @@ const PersistedLegSchema = z.object({
     notes: OptionalTextSchema
 }).passthrough();
 
+const PersistedDividendSchema = z.object({
+    date: OptionalTextSchema,
+    amount: OptionalFiniteNumberSchema,
+    note: OptionalTextSchema
+}).passthrough();
+
 const PersistedTradeSchema = z.object({
     id: RequiredTextSchema,
     ticker: OptionalTextSchema,
     strategy: OptionalTextSchema,
     underlyingType: UnderlyingTypeSchema.nullish(),
     legs: z.array(PersistedLegSchema),
+    dividends: z.array(PersistedDividendSchema).optional(),
     openedDate: OptionalTextSchema,
     closedDate: OptionalTextSchema,
     expirationDate: OptionalTextSchema,

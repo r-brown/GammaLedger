@@ -4,6 +4,7 @@
 import { APP_CONFIG, LOCAL_STORAGE_KEY } from '@core/config'
 import { hasUnsavedMark, safeLocalStorage } from '@core/storage'
 import { openStoredDatabase, type PersistContext } from './persist'
+import { dividendsOf } from '@trades/dividends'
 
 type TradeRecord = Record<string, unknown>
 
@@ -28,7 +29,8 @@ export function watchOtherTabs(this: OtherTabsContext): void {
 const formContent = (trade: TradeRecord): string => JSON.stringify([
     ...['ticker', 'strategy', 'underlyingType', 'statusOverride', 'exitReason', 'notes'].map(name => trade[name] || ''),
     ...(Array.isArray(trade.legs) ? trade.legs as TradeRecord[] : []).map(leg =>
-        ['orderType', 'type', 'quantity', 'strike', 'premium', 'fees', 'executionDate', 'expirationDate'].map(name => leg[name] ?? ''))
+        ['orderType', 'type', 'quantity', 'strike', 'premium', 'fees', 'executionDate', 'expirationDate'].map(name => leg[name] ?? '')),
+    dividendsOf(trade)
 ]);
 
 /** Keeps an open trade form usable: its trade is now another object, or gone. */

@@ -51,6 +51,27 @@ def test_round2_matches_js_to_fixed() -> None:
     assert round2(float("nan")) == 0.0
 
 
+def test_dividends_count_in_pl_and_not_in_cash_flow() -> None:
+    legs = [
+        _leg("BTO", "STOCK", qty=100, prem=50.0, multiplier=1),
+        _leg("STC", "STOCK", qty=100, prem=52.0, multiplier=1),
+    ]
+    dividends = [
+        {"date": "2026-12-10", "amount": 24},
+        {"date": "2026-12-10", "amount": -3.6, "note": "Withholding tax"},
+        {"date": "2026-12-11"},
+        None,
+    ]
+    derived = derive_trade_pl({"status": "Closed", "legs": legs, "dividends": dividends})
+    assert derived is not None
+    # Shares 200, dividends 24 - 3.60.
+    assert (derived["pl"], derived["cashFlow"], derived["dividends"]) == (220.4, 200.0, 20.4)
+    plain = derive_trade_pl({"status": "Closed", "legs": legs, "dividends": "none"})
+    assert plain is not None
+    assert plain["pl"] == 200.0
+    assert "dividends" not in plain
+
+
 def test_derive_closed_trade_fields() -> None:
     trade = {
         "status": "Closed",

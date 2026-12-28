@@ -13,6 +13,7 @@ tests/*
 test-results
 .idea
 .agents
+.superpowers/
 .claude
 .impeccable
 graphify-out/

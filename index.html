@@ -623,6 +623,45 @@
                                 </div>
                             </div>
                         </section>
+                        <section class="form-section">
+                            <h2>Dividends</h2>
+                            <p class="form-help-text">Cash dividends paid on the shares of this trade. They count in its P&amp;L from the payment date and lower the effective cost basis. Enter a minus for withheld tax, or when you paid the dividend on short shares.</p>
+                            <div id="trade-dividends-container" class="trade-dividends-container"></div>
+                            <div class="trade-legs-actions">
+                                <button type="button" class="btn btn--secondary" id="add-dividend-button">Add Dividend</button>
+                                <button type="button" class="btn btn--secondary" id="dividend-paste-toggle" aria-expanded="false" aria-controls="dividend-paste-panel">Paste dividends…</button>
+                            </div>
+                            <div class="leg-paste">
+                                <div class="leg-paste__panel is-hidden" id="dividend-paste-panel">
+                                    <div id="dividend-paste-editor">
+                                        <label class="form-label" for="dividend-paste-input">Broker dividend details</label>
+                                        <textarea id="dividend-paste-input" class="form-control leg-paste__input" rows="6"
+                                            placeholder="Paste dividend rows from a broker statement or CSV file, or one payment per line like &quot;XYZ 12/01/2026 24.00&quot;."></textarea>
+                                        <div class="leg-paste__actions">
+                                            <button type="button" class="btn btn--sm btn--primary" id="dividend-paste-parse">Review dividends</button>
+                                            <button type="button" class="btn btn--sm btn--secondary" id="dividend-paste-cancel">Cancel</button>
+                                            <span class="form-help-text">Nothing is added until you review and apply the detected dividends.</span>
+                                        </div>
+                                    </div>
+                                    <div id="dividend-paste-review" hidden>
+                                        <div class="leg-paste__review-header"><strong id="dividend-paste-review-title"></strong></div>
+                                        <div class="leg-paste__table-wrap">
+                                            <table class="leg-paste__table">
+                                                <thead>
+                                                    <tr><th>Paid</th><th>Ticker</th><th>Amount</th><th>Note</th></tr>
+                                                </thead>
+                                                <tbody id="dividend-paste-review-rows"></tbody>
+                                            </table>
+                                        </div>
+                                        <div class="leg-paste__warnings" id="dividend-paste-review-warnings" hidden></div>
+                                        <div class="leg-paste__actions">
+                                            <button type="button" class="btn btn--sm btn--primary" id="dividend-paste-apply">Apply to trade</button>
+                                            <button type="button" class="btn btn--sm btn--secondary" id="dividend-paste-edit">Edit pasted text</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
                     </div>
 
                     <div class="form-actions">

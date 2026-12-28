@@ -3,7 +3,9 @@
 
 import { positionOutlook } from '@calculations/position-outlook'
 import type { PayoffPosition } from '@calculations/payoff'
-import type { EnrichedTrade } from '@types-gl/trade'
+import type { Dividend, EnrichedTrade } from '@types-gl/trade'
+import { enteredDividends } from '@trades/dividend-form'
+import { dividendTotalOf } from '@trades/dividends'
 import { legRowsAsEntered, missingInLeg, readLegRow } from '@trades/leg-lines'
 import { showStrategyName } from './strategy-combobox'
 
@@ -30,10 +32,12 @@ const toLeg = (row: Record<string, string>, index: number): FormLeg => ({
 })
 
 /** The figures of a trade as it will be saved. All of them include the fees. */
-export function tradeFigures(this: TradeFiguresContext, trade: { ticker: string; strategy: string; legs: FormLeg[] }): Figure[] {
+export function tradeFigures(this: TradeFiguresContext, trade: { ticker: string; strategy: string; legs: FormLeg[]; dividends?: Dividend[] }): Figure[] {
     const cash = this.summarizeLegs(trade.legs).cashFlow
+    const received = dividendTotalOf(trade)
+    const dividends = received ? [{ label: 'Dividends', value: this.formatCurrency(received) }] : []
     const open = this.getOpenPosition(trade)
-    if (!open) return [{ label: 'Result', value: this.formatCurrency(cash) }]
+    if (!open) return [{ label: 'Result', value: this.formatCurrency(cash + received) }, ...dividends]
     const { breakEvens } = positionOutlook(open.positions, open.bookedCash, null)
     const figures = [
         { label: cash < 0 ? 'Net debit' : 'Net credit', value: this.formatCurrency(Math.abs(cash)) },
@@ -41,7 +45,7 @@ export function tradeFigures(this: TradeFiguresContext, trade: { ticker: string;
         { label: 'Max risk', value: String(this.enrichTradeData({ ...trade }).maxRiskLabel ?? '—') }
     ]
     if (breakEvens.length) figures.push({ label: 'Break-even', value: joined(breakEvens.map(price => this.formatCurrency(price))) })
-    return figures
+    return [...figures, ...dividends]
 }
 
 function describe(this: TradeFiguresContext): string | Figure[] {
@@ -54,7 +58,7 @@ function describe(this: TradeFiguresContext): string | Figure[] {
     })
     if (gaps.length) return gaps.join(' ')
     const valueOf = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? ''
-    return tradeFigures.call(this, { ticker: valueOf('ticker'), strategy: valueOf('strategy'), legs: legRowsAsEntered(container).map(readLegRow).map(toLeg) })
+    return tradeFigures.call(this, { ticker: valueOf('ticker'), strategy: valueOf('strategy'), legs: legRowsAsEntered(container).map(readLegRow).map(toLeg), dividends: enteredDividends() })
 }
 
 export function updateTradeFigures(this: TradeFiguresContext): void {

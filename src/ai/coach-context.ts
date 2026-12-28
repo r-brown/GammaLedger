@@ -11,6 +11,7 @@ import {
     type TradeQuoteLike
 } from '../calculations/market-facts.js'
 import type { Stats } from '../types/stats.js'
+import type { EnrichedTrade } from '@types-gl/trade'
 import { toFiniteNumber } from '@utils/formatting'
 import { todayISO } from '@utils/dates'
 
@@ -34,6 +35,8 @@ export interface CoachContextInput {
     accountSize: number | null
     stats: Partial<Stats>
     pl: { mtd?: number; ytd?: number; d30?: number; d90?: number; y1?: number }
+    /** 'YYYY-MM-DD' → realized that day, over all trades. */
+    realizedByDate: ReadonlyMap<string, number>
     closedTrades: AnyRecord[]
     openTrades: AnyRecord[]
     heldInventory: CoachInventory[]
@@ -127,7 +130,7 @@ function dteBucket(n: number): string {
 }
 
 export function buildCoachContext(input: CoachContextInput): CoachContext {
-    const { asOf, accountSize, stats, pl, closedTrades, openTrades, heldInventory, earnings, priceOf, realizedPL, quoteOf } = input
+    const { asOf, accountSize, stats, pl, realizedByDate, closedTrades, openTrades, heldInventory, earnings, priceOf, realizedPL, quoteOf } = input
     const hasAccount = isNum(accountSize) && accountSize > 0
     const pctOfAccount = (dollars: unknown) => (hasAccount && isNum(Number(dollars)) ? r1((Number(dollars) / (accountSize as number)) * 100) : null)
 
@@ -137,11 +140,11 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
         .map(t => ({ trade: t, pl: Number(realizedPL(t)) || 0 }))
         .sort((a, b) => String(b.trade.closedDate).localeCompare(String(a.trade.closedDate)))
 
-    // ── monthly realized P&L, last 12 calendar months
+    // ── monthly realized P&L, last 12 calendar months; n counts the trades closed in the month
     const months = lastMonths(asOf, 12)
     const monthly = months.map(m => {
-        const rows = closed.filter(c => monthKey(String(c.trade.closedDate)) === m)
-        return { m, pl: r2(rows.reduce((sum, c) => sum + c.pl, 0)) ?? 0, n: rows.length }
+        const realized = [...realizedByDate].reduce((sum, [date, amount]) => monthKey(date) === m ? sum + amount : sum, 0)
+        return { m, pl: r2(realized) ?? 0, n: closed.filter(c => monthKey(String(c.trade.closedDate)) === m).length }
     })
 
     // ── exits over the same window
@@ -379,13 +382,14 @@ export function buildCoachContext(input: CoachContextInput): CoachContext {
 // ---------------------------------------------------------------------------
 
 export interface CoachHost {
-    trades: AnyRecord[]
+    trades: EnrichedTrade[]
     currentDate: Date | unknown
     accountSize?: number | null
     earningsMap?: ReadonlyMap<string, { date?: string }>
     schwab?: { quoteCache?: ReadonlyMap<string, { price: number }>; tradeQuoteCache?: ReadonlyMap<string, TradeQuoteLike> }
     calculateAdvancedStats(): Stats
-    getClosedTradesInRange(range: string): AnyRecord[]
+    getRealizedPLInRange(range: string): number
+    summarizeLegRealization(trade: EnrichedTrade): { realizedByDate: Map<string, number> }
     calculateRealizedPL(trade: AnyRecord | null | undefined): number
     isClosedStatus(status: unknown): boolean
     getCachedQuote?(ticker: string): { value?: { price?: number } } | null
@@ -398,7 +402,13 @@ export function gatherCoachContext(this: CoachHost): string {
     try {
         const stats = this.calculateAdvancedStats()
         const realized = (t: AnyRecord) => Number(this.calculateRealizedPL(t)) || 0
-        const windowPL = (range: string) => this.getClosedTradesInRange(range).reduce((sum, t) => sum + realized(t), 0)
+        const windowPL = (range: string) => this.getRealizedPLInRange(range)
+        const realizedByDate = new Map<string, number>()
+        for (const trade of this.trades) {
+            for (const [date, amount] of this.summarizeLegRealization(trade).realizedByDate) {
+                realizedByDate.set(date, (realizedByDate.get(date) ?? 0) + amount)
+            }
+        }
         const priceOf = (ticker: string, trade?: AnyRecord): number | null => {
             const key = String(ticker).trim().toUpperCase()
             return resolveTickerPrice({
@@ -418,6 +428,7 @@ export function gatherCoachContext(this: CoachHost): string {
             accountSize: isNum(this.accountSize) ? this.accountSize : null,
             stats,
             pl: { mtd: windowPL('MTD'), ytd: windowPL('YTD'), d30: windowPL('1M'), d90: windowPL('3M'), y1: windowPL('1Y') },
+            realizedByDate,
             closedTrades,
             openTrades: stats.openTradesList ?? [],
             heldInventory: (stats.assignmentStats?.assignments ?? [])

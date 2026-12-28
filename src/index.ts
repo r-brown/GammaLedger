@@ -127,6 +127,7 @@ import * as otherTabsModule from './database/other-tabs.js';
 import * as legFormModule from './trades/leg-form.js';
 import * as legLinesModule from './trades/leg-lines.js';
 import * as legPasteModule from './trades/leg-paste.js';
+import * as dividendFormModule from './trades/dividend-form.js';
 import * as activePositionsModule from './ui/tables/active-positions.js';
 import * as recentTradesModule from './ui/tables/recent-trades.js';
 import * as assignedPositionsModule from './ui/tables/assigned-positions.js';
@@ -695,6 +696,12 @@ class GammaLedger {
     collectLegsFromForm() { return legFormModule.collectLegsFromForm.call(this); }
 
     initializeLegPasteControls() { return legPasteModule.initializeLegPasteControls.call(this); }
+
+    initializeDividendControls() { return dividendFormModule.initializeDividendControls.call(this); }
+
+    renderDividendRows(dividends: unknown = []) { return dividendFormModule.renderDividendRows.call(this, dividends); }
+
+    collectDividendsFromForm() { return dividendFormModule.collectDividendsFromForm.call(this); }
 
     // Trade normalization -------------------------------------------------
 
@@ -1266,6 +1273,8 @@ class GammaLedger {
     getCumulativePLRangeLabel(range = this.cumulativePLRange) { return profitRangesModule.getCumulativePLRangeLabel.call(this, range); }
 
     getClosedTradesInRange(range = this.cumulativePLRange) { return profitRangesModule.getClosedTradesInRange.call(this, range); }
+
+    getRealizedPLInRange(range: string) { return profitRangesModule.getRealizedPLInRange.call(this, range); }
 
     getCumulativePLRangeWindow(range: string) { return profitRangesModule.getCumulativePLRangeWindow.call(this, range); }
 

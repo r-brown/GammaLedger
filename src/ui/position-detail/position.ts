@@ -5,6 +5,7 @@ import { daysBetweenIso } from '../../calculations/market-facts.js'
 import type { PayoffPosition } from '../../calculations/payoff.js'
 import type { PositionDetailPanelContext } from './context'
 import { el, fmtPct, txt } from './dom'
+import { dividendsOf, sumDividends } from '@trades/dividends'
 import { todayISO } from '@utils/dates'
 
 type Tone = 'pos' | 'neg' | 'warn' | ''
@@ -77,6 +78,20 @@ function buildTile({ label, lines }: Tile): HTMLElement {
   return tile
 }
 
+function dividendTile(context: PositionDetailPanelContext, trade: Record<string, unknown>): Tile[] {
+  const dividends = dividendsOf(trade)
+  if (!dividends.length) return []
+  const total = sumDividends(dividends)
+  const last = dividends.at(-1)!.date
+  return [{
+    label: 'Dividends',
+    lines: [
+      { text: context.formatCurrency(total), tone: toneOf(total) },
+      { text: `${dividends.length} payment${dividends.length === 1 ? '' : 's'}${last ? `, last ${context.formatDate(last)}` : ''}`, small: true }
+    ]
+  }]
+}
+
 /** Fills the section, or removes it when nothing of the trade is open. */
 export function renderPosition(
   container: HTMLElement,
@@ -100,14 +115,15 @@ export function renderPosition(
     ...resultTile(`Result at today's price`, outlook.atPrice, money, ''),
     ...resultTile(`Best${atEnd}`, outlook.best, money, 'pos'),
     ...resultTile(`Worst${atEnd}`, outlook.worst, money, 'neg'),
-    ...resultTile('Realized so far', context.calculateRealizedPL?.(trade) ?? null, money, '')
+    ...resultTile('Realized so far', context.calculateRealizedPL?.(trade) ?? null, money, ''),
+    ...dividendTile(context, trade)
   ]
 
   container.textContent = ''
   const header = el('div', 'pdp-section-header')
   header.appendChild(txt('Your position'))
   const note = el('span', 'pdp-position-scope')
-  note.appendChild(txt('Whole trade after fees, closed legs included'))
+  note.appendChild(txt(`Whole trade after fees, closed legs${dividendsOf(trade).length ? ' and dividends' : ''} included`))
   header.appendChild(note)
   const grid = el('div', 'pdp-position-grid')
   grid.append(...tiles.map(buildTile))

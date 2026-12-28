@@ -6,6 +6,7 @@ import type { NormalizedLeg } from '../types/leg'
 import { computeEntryRisk, computeOpenRisk, computePeakRisk, openPosition, type PeakRiskLeg } from '@calculations/peak-risk'
 import { worstPayoff, type PayoffPosition } from '@calculations/payoff'
 import { matchAssignments, matchCalledAwayCalls } from './assignment'
+import { dividendTotalOf } from './dividends'
 
 // ---------------------------------------------------------------------------
 // M3 helpers — RiskValue tagged union conversions
@@ -129,13 +130,13 @@ export function computeMaxRiskUsingFormula(
     return parseFloat((risk ?? 0).toFixed(2));
 }
 
-/** What a trade still holds, and the cash all its legs booked so far. Null when nothing is open or a leg is incomplete. */
+/** What a trade still holds, and the cash all its legs and dividends booked so far. Null when nothing is open or a leg is incomplete. */
 export function getOpenPosition(this: RiskContext, trade: Record<string, unknown>): { positions: PayoffPosition[]; bookedCash: number } | null {
     const details = this.summarizeLegs((trade.legs as unknown[]) || []);
     const open = openPosition(toRiskLegs(this, details), this.currentDate);
     if (!open?.positions.length) return null;
     const legs = Array.isArray(details.legs) ? details.legs as Record<string, unknown>[] : [];
-    return { positions: open.positions, bookedCash: legs.reduce((sum, leg) => sum + this.calculateLegCashFlow(leg), 0) };
+    return { positions: open.positions, bookedCash: legs.reduce((sum, leg) => sum + this.calculateLegCashFlow(leg), dividendTotalOf(trade)) };
 }
 
 /** The most a trade had at risk at any point so far; the user's own limit comes first. */
@@ -307,7 +308,7 @@ export function buildPLTooltip(
     if (!this.isClosedStatus(trade.status)) {
         html.push(`<div class="formula-tooltip__section"><div class="formula-tooltip__explanation">This position is currently open. P&L shown is unrealized.</div></div>`);
     }
-    html.push(`<div class="formula-tooltip__section"><div class="formula-tooltip__label">Formula</div><div class="formula-tooltip__formula">P&L = Total Credits - Total Debits - Fees</div></div>`);
+    html.push(`<div class="formula-tooltip__section"><div class="formula-tooltip__label">Formula</div><div class="formula-tooltip__formula">P&L = Total Credits - Total Debits - Fees${dividendTotalOf(trade) ? ' + Dividends' : ''}</div></div>`);
     const plVariables = this.buildPLVariables(trade, details);
     if (plVariables.length > 0) {
         html.push(`<div class="formula-tooltip__section"><div class="formula-tooltip__label">Calculation</div><div class="formula-tooltip__variables">`);
@@ -328,6 +329,8 @@ export function buildPLVariables(
     if (details && Number.isFinite(details.totalCredit as number)) variables.push({ displayName: 'Total Credits', value: `$${(details.totalCredit as number).toFixed(2)}` });
     if (details && Number.isFinite(details.totalDebit as number)) variables.push({ displayName: 'Total Debits', value: `$${(details.totalDebit as number).toFixed(2)}` });
     if (details && Number.isFinite(details.totalFees as number)) variables.push({ displayName: 'Fees', value: `$${(details.totalFees as number).toFixed(2)}` });
+    const dividends = dividendTotalOf(trade);
+    if (dividends) variables.push({ displayName: 'Dividends', value: signedDollars(dividends) });
     const plValue = Number(trade.pl);
     if (Number.isFinite(plValue)) variables.push({ displayName: 'P&L (Result)', value: `$${plValue.toFixed(2)}` });
     return variables;

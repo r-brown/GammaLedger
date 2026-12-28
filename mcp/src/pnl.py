@@ -1,4 +1,4 @@
-"""Server-side P&L derivation from raw trade legs.
+"""Server-side P&L derivation from raw trade legs and dividends.
 
 The GammaLedger app only embeds computed per-trade P&L in ``mcpContext`` for
 active positions, Wheel/PMCC positions and the 10 most recent closed trades.
@@ -7,7 +7,7 @@ fees), so for *closed* trades we can recompute the same number the app shows.
 
 This is a port of the app's leg cash-flow rules (``calculateLegCashFlow`` in
 ``src/trades/legs.ts``). For a Closed / Expired trade the app's ``pl`` is the
-net cash flow of all of its legs::
+net cash flow of all of its legs plus its dividends (``trade.dividends``)::
 
     cashFlow(leg) = (+1 if the leg sells, -1 if it buys) * |premium| * multiplier * |qty| - fees
 
@@ -115,12 +115,20 @@ def leg_cash_flow(leg: dict[str, Any]) -> float:
     return direction * premium * _leg_multiplier(leg) * quantity - fees
 
 
+def dividend_total(trade: dict[str, Any]) -> float:
+    """Dividends of a trade in dollars (``dividendTotalOf`` in ``src/trades/dividends.ts``)."""
+    entries = trade.get("dividends")
+    if not isinstance(entries, list):
+        return 0.0
+    return round2(sum(_num(entry.get("amount")) for entry in entries if isinstance(entry, dict)))
+
+
 def is_closed_status(status: Any) -> bool:
     return str(status or "").strip().lower() in _CLOSED_STATUSES
 
 
 def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
-    """Realized P&L for a Closed / Expired trade, computed from its legs.
+    """Realized P&L for a Closed / Expired trade, computed from its legs and dividends.
 
     Returns ``None`` when the number cannot be derived faithfully: the trade is
     not closed (open and Wheel/PMCC P&L depend on marks and cost basis), it has
@@ -155,8 +163,9 @@ def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
         else:
             debit += abs(flow + leg_fees)
 
+    dividends = dividend_total(trade)
     out: dict[str, Any] = {
-        "pl": round2(cash_flow),
+        "pl": round2(cash_flow + dividends),
         "cashFlow": round2(cash_flow),
         "totalCredit": round2(credit),
         "totalDebit": round2(debit),
@@ -164,6 +173,8 @@ def derive_trade_pl(trade: dict[str, Any]) -> dict[str, Any] | None:
         "roi": None,
         "plSource": PL_SOURCE_DERIVED,
     }
+    if dividends:
+        out["dividends"] = dividends
     # ROI = pl / capital at risk. The app's capital-at-risk formula is strategy-specific, so we
     # only reproduce it when the user pinned an explicit maximum risk on the trade.
     override = _num(trade.get("maxRiskOverride"))

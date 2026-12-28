@@ -43,5 +43,5 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
 
 test('the status and the notes come right after the trade', async ({ page }) => {
     await edit(page)
-    await expect(page.locator('#add-trade-form .form-section h2')).toHaveText(['Trade', 'Status and notes', 'Legs'])
+    await expect(page.locator('#add-trade-form .form-section h2')).toHaveText(['Trade', 'Status and notes', 'Legs', 'Dividends'])
 })

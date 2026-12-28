@@ -56,6 +56,7 @@ interface TradesTableContext extends PositionDetailPanelContext {
   discardTradeDraft(): boolean
   resetAddTradeForm(): void
   renderLegForms(legs: unknown[]): void
+  renderDividendRows(dividends?: unknown): void
   showView(viewName: string): void
   normalizeUnderlyingType(value: unknown, opts: { fallback: string }): string
   normalizeTradeStatusInput(value: unknown): string | null
@@ -752,6 +753,7 @@ export function editTrade(this: TradesTableContext, id: unknown, selectedTrade?:
     }
 
     this.renderLegForms((trade.legs as unknown[]) || []);
+    this.renderDividendRows(trade.dividends);
     this.updateTickerPreview((trade.ticker as string) || '');
 
     this.showView('add-trade');

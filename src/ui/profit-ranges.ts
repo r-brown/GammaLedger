@@ -1,6 +1,7 @@
 // Closed trades and profit over a chosen period.
 
 import { CUMULATIVE_PL_RANGES } from '@core/config'
+import { todayISO } from '@utils/dates'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { TradeRecord } from './share-card'
 
@@ -12,6 +13,7 @@ interface ProfitRangesContext {
   getCumulativePLRangeWindow(range: string): { start: Date | null; end: Date | null }
   isClosedStatus(status: unknown): boolean
   isFullyRealizedTrade(trade: TradeRecord): boolean
+  summarizeLegRealization(trade: EnrichedTrade): { realizedByDate: Map<string, number> }
   parseDateValue(value: unknown): Date | null
   parseDecimal(value: unknown, fallback: number): number
   formatDayLabel(date: Date): string
@@ -83,6 +85,23 @@ export function getClosedTradesInRange(this: ProfitRangesContext, range: string 
         }
         return true;
     });
+}
+
+/**
+ * Everything realized inside a range, each amount on its own day, also from trades that are still
+ * open. The performance chart and the Ticker P&L table add up the same amounts.
+ */
+export function getRealizedPLInRange(this: ProfitRangesContext, range: string): number {
+    const { start, end } = this.getCumulativePLRangeWindow(range);
+    const first = start ? todayISO(start) : '';
+    const last = end ? todayISO(end) : '9999-12-31';
+    let total = 0;
+    for (const trade of this.trades) {
+        for (const [date, amount] of this.summarizeLegRealization(trade).realizedByDate) {
+            if (date >= first && date <= last) total += amount;
+        }
+    }
+    return total;
 }
 
 export function getCumulativePLRangeWindow(this: ProfitRangesContext, range: string): { start: Date | null; end: Date | null } {

@@ -31,6 +31,7 @@ function buildTotalRow(rows: TickerPLRow[]): TickerPLRow {
         closedPL: 0,
         openRealizedPL: 0,
         realizedPL: 0,
+        dividends: 0,
         unrealizedPL: 0,
         totalPL: 0,
         capitalAtRisk: 0,
@@ -49,6 +50,7 @@ function buildTotalRow(rows: TickerPLRow[]): TickerPLRow {
         total.closedPL += row.closedPL
         total.openRealizedPL += row.openRealizedPL
         total.realizedPL += row.realizedPL
+        total.dividends += row.dividends
         total.unrealizedPL += row.unrealizedPL
         total.totalPL += row.totalPL
         total.capitalAtRisk += row.capitalAtRisk
@@ -129,6 +131,12 @@ export function renderTickerPLTable(this: TickerPLTableContext, stats: TickerPLS
             headerTooltip: 'Realized P&L attributed at leg level — a contract group counts on the date it terminated, not the date its trade was closed.',
             cellRenderer: currencyCell, sortable: true, type: 'numericColumn',
         },
+        ...(rows.some(row => row.dividends) ? [{
+            field: 'dividends' as const,
+            headerName: `Dividends${rangeLabelFor(this.cumulativePLRange)}`,
+            headerTooltip: 'Dividends by payment date. They are already part of Realized.',
+            cellRenderer: currencyCell, sortable: true, type: 'numericColumn',
+        }] : []),
         {
             field: 'unrealizedPL',
             headerName: 'Unrealized (now)',

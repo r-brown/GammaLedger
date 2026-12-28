@@ -41,7 +41,7 @@ describe('positions without an expiration', () => {
     it('are in no expiration group sent to the AI coach', () => {
         const { context, stats } = portfolio()
         const sent = JSON.stringify(buildCoachContext({
-            asOf: '2026-12-22', accountSize: null, stats, pl: { mtd: 0, ytd: 0, d30: 0, d90: 0, y1: 0 }, closedTrades: [],
+            asOf: '2026-12-22', accountSize: null, stats, pl: { mtd: 0, ytd: 0, d30: 0, d90: 0, y1: 0 }, realizedByDate: new Map(), closedTrades: [],
             openTrades: context.trades, heldInventory: [], earnings: new Map(), priceOf: () => null, realizedPL: () => 0, quoteOf: () => null
         } as never))
         expect(sent).toContain('"0-7":1')

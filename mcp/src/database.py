@@ -21,7 +21,7 @@ NOTE: the app strips runtime-computed fields (``pl``, ``roi``, ``dte``,
 ``capitalAtRisk`` ...) from persisted trades. Per-trade summaries therefore come
 from ``mcpContext`` where the app embedded one (``trade_summary()``); for closed
 trades the app did not embed, realized P&L is re-derived from the trade's legs
-(``trade_pl_summary()``, tagged ``plSource: "derived"``).
+and dividends (``trade_pl_summary()``, tagged ``plSource: "derived"``).
 """
 
 from __future__ import annotations
@@ -501,7 +501,7 @@ class GammaLedgerDB:
         """Best available computed summary for a persisted trade, tagged with ``plSource``.
 
         ``"app"``     - the summary the app embedded in ``mcpContext`` (authoritative);
-        ``"derived"`` - realized P&L recomputed from the trade's legs (closed trades only).
+        ``"derived"`` - realized P&L recomputed from the legs and dividends (closed trades only).
         ``None``      - neither is available (e.g. an open trade missing from ``mcpContext``).
         """
         tid = str(trade.get("id", "")).strip()
