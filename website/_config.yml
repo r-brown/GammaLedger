@@ -3,6 +3,7 @@ description: "Powerful analytics for smarter options trading — track performan
 url: "https://gammaledger.com"
 baseurl: ""
 author: GammaLedger Contributors
+discord_url: "https://discord.gg/9tqEQQvZD"
 theme_color: "#0a0b1a"
 
 permalink: /blog/:slug/

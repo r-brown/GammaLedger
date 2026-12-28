@@ -42,7 +42,7 @@ All three of these hold together, and future work should not collapse them into 
 
 ## Evidence on Hand
 - Dashboard screenshot and banners: `assets/images/gammaledger-dashboard.png`, `gammaledger-banner-0{1,2,3}.png`.
-- Public site and blog: `website/`; community on Reddit and X.
+- Public site and blog: `website/`; community on Discord, Reddit and X.
 - No confirmed testimonials, user counts, or benchmarks in the repo; do not fabricate them.
 
 ## Product Principles

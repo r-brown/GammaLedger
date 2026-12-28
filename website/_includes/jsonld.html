@@ -11,7 +11,7 @@
       "name": "GammaLedger",
       "url": {{ home | jsonify }},
       "logo": {{ "/assets/img/gammaledger-logo-64x64.png" | absolute_url | jsonify }},
-      "sameAs": ["https://github.com/r-brown/GammaLedger", "https://x.com/GammaLedger", "https://www.reddit.com/r/GammaLedger/"]
+      "sameAs": ["https://github.com/r-brown/GammaLedger", "https://x.com/GammaLedger", "https://www.reddit.com/r/GammaLedger/", {{ site.discord_url | jsonify }}]
     }
     {%- if page.url == "/" %},
     {
