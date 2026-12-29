@@ -57,10 +57,10 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/app/gammaledger-logo-16x16.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/app/gammaledger-logo-32x32.png">
     <link rel="icon" type="image/png" sizes="64x64" href="/app/gammaledger-logo-64x64.png">
-  <script type="module" crossorigin src="/app/assets/index-DNc_6Wfp.js"></script>
+  <script type="module" crossorigin src="/app/assets/index-dtOlaSlM.js"></script>
   <link rel="modulepreload" crossorigin href="/app/assets/echarts-DCvALxcE.js">
   <link rel="modulepreload" crossorigin href="/app/assets/ag-grid--mv7f7ZV.js">
-  <link rel="stylesheet" crossorigin href="/app/assets/index-atEXhBoP.css">
+  <link rel="stylesheet" crossorigin href="/app/assets/index-c2QCHjjg.css">
 </head>
 
 <body>
@@ -629,8 +629,19 @@
                         </section>
                         <section class="form-section">
                             <h2>Dividends</h2>
-                            <p class="form-help-text">Cash dividends paid on the shares of this trade. They count in its P&amp;L from the payment date and lower the effective cost basis. Enter a minus for withheld tax, or when you paid the dividend on short shares.</p>
-                            <div id="trade-dividends-container" class="trade-dividends-container"></div>
+                            <p class="form-help-text">Cash dividends paid on the shares of this trade. They count in its P&amp;L from the payment date and lower the effective cost basis. Type tax without a minus. A minus in Gross is a dividend you paid on short shares.</p>
+                            <div id="trade-dividends-container" class="trade-dividends-container" hidden>
+                                <table class="trade-dividends">
+                                    <thead>
+                                        <tr><th scope="col">Paid</th><th scope="col">Shares</th><th scope="col">Per share ≈</th><th scope="col">Gross</th><th scope="col">Tax withheld</th><th scope="col">Net</th><th scope="col">Note</th><th scope="col"><span class="sr-only">Remove</span></th></tr>
+                                    </thead>
+                                    <tbody id="trade-dividends-rows"></tbody>
+                                    <tfoot>
+                                        <tr><th scope="row" id="trade-dividends-count"></th><td></td><td data-label="Per share ≈" id="trade-dividends-per-share"></td><td data-label="Gross" id="trade-dividends-gross"></td><td data-label="Tax withheld" id="trade-dividends-tax"></td><td data-label="Net" id="trade-dividends-net"></td><td></td><td></td></tr>
+                                    </tfoot>
+                                </table>
+                                <p class="form-help-text">Per share ≈ Gross ÷ the shares held on the payment date. Your broker counts them on the record date.</p>
+                            </div>
                             <div class="trade-legs-actions">
                                 <button type="button" class="btn btn--secondary" id="add-dividend-button">Add Dividend</button>
                                 <button type="button" class="btn btn--secondary" id="dividend-paste-toggle" aria-expanded="false" aria-controls="dividend-paste-panel">Paste dividends…</button>
