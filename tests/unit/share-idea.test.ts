@@ -40,6 +40,22 @@ it('notes that are too long are cut, and the window says so', () => {
     expect(dialog.querySelector('.share-item__notes')!.textContent).toContain('longer than 400 characters')
 })
 
+it('notes that are too long are cut between words', () => {
+    // 50 × 7 letters and the 49 spaces between them are 399 characters; "…" makes 400.
+    expect(open('growing '.repeat(66)).thesis.value).toBe(`${'growing '.repeat(50).trim()}…`)
+    // 44 × 8 letters and 43 spaces are 395; the next word would be cut in the middle.
+    expect(open('dividend '.repeat(66)).thesis.value).toBe(`${'dividend '.repeat(44).trim()}…`)
+})
+
+it('a direction can be chosen only for a target price', () => {
+    const { dialog } = open('Why')
+    const price = dialog.querySelector<HTMLInputElement>('input[type="number"]')!, direction = dialog.querySelectorAll('select')[1]
+    expect(direction.disabled).toBe(true)
+    price.value = '25'
+    price.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(direction.disabled).toBe(false)
+})
+
 it('without notes the thesis is empty and must be written', () => {
     const { choose, dialog, thesis } = open('')
     choose()

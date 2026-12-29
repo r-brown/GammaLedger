@@ -2,13 +2,10 @@
 // Nothing is sent from here.
 
 import { DISCORD_INVITE_URL } from '@core/config'
-import type { ToastVariant } from '@types-gl/common'
 import { discordText, MESSAGE_LIMIT } from '../../community/discord-text'
 import { createItemCanvas, MAX_IMAGE_STEPS } from './item-image'
 import type { SharedItem } from '../../community/shared-item'
 import { el } from '../position-detail/dom'
-
-export interface ShareHost { showNotification(message: string, type?: ToastVariant): void }
 
 export interface ShareDialogOptions {
     title: string
@@ -37,8 +34,8 @@ export function paragraph(text: string, className = ''): HTMLElement {
     return element
 }
 
-/** An empty window with a heading. It removes itself when it closes. */
-export function createDialog(title: string, className: string): { dialog: HTMLDialogElement; panel: HTMLElement } {
+/** A window with a heading, a body that scrolls and a footer that stays in view. It removes itself when it closes. */
+export function createDialog(title: string, className: string): { dialog: HTMLDialogElement; body: HTMLElement; footer: HTMLElement } {
     const dialog = document.createElement('dialog')
     dialog.className = `community-dialog ${className}`
     const panel = el('div', 'community-dialog__panel')
@@ -50,12 +47,13 @@ export function createDialog(title: string, className: string): { dialog: HTMLDi
     const close = button('×', () => dialog.close(), 'community-dialog__close')
     close.setAttribute('aria-label', 'Close')
     header.append(heading, close)
-    panel.append(header)
+    const body = el('div', 'community-dialog__body'), footer = el('div', 'community-dialog__footer')
+    panel.append(header, body, footer)
     dialog.append(panel)
     dialog.addEventListener('close', () => dialog.remove())
     // The shortcuts of the pages behind it must not react.
     dialog.addEventListener('keydown', event => event.stopPropagation())
-    return { dialog, panel }
+    return { dialog, body, footer }
 }
 
 const canCopyImages = (): boolean => typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function'
@@ -70,8 +68,10 @@ function savePng(canvas: HTMLCanvasElement, fileName: string): void {
     link.click()
 }
 
-export function openShareDialog(host: ShareHost, options: ShareDialogOptions): void {
-    const { dialog, panel } = createDialog(options.title, 'share-item')
+const PROMISE = 'Nothing is sent. You choose where to paste it.'
+
+export function openShareDialog(options: ShareDialogOptions): void {
+    const { dialog, body, footer } = createDialog(options.title, 'share-item')
     const preview = el('div', 'share-item__preview')
     preview.tabIndex = 0
     preview.setAttribute('role', 'group')
@@ -80,22 +80,24 @@ export function openShareDialog(host: ShareHost, options: ShareDialogOptions): v
     const notes = el('div', 'share-item__notes')
     notes.setAttribute('role', 'status')
     let canvas: HTMLCanvasElement | null = null
+    // Messages of the app appear behind an open window, so the result is told here, in the place of the promise.
+    const state = el('p', 'share-item__state')
+    state.setAttribute('role', 'status')
+    const say = (words: string, outcome = '') => {
+        if (state.textContent !== words) state.textContent = words
+        state.dataset.outcome = outcome
+    }
 
     /** Runs one of the buttons and tells the user how it went. */
     const run = (action: () => void | Promise<void>, done: string, failed: string) => async () => {
         try {
             await action()
-            host.showNotification(done, 'success')
-            state.textContent = done
+            say(done, 'done')
         } catch (error) {
             console.warn('Sharing failed:', error)
-            host.showNotification(failed, 'error')
-            state.textContent = failed
+            say(failed, 'failed')
         }
     }
-    // Messages of the app appear behind an open window, so the result is repeated here.
-    const state = el('p', 'share-item__state')
-    state.setAttribute('role', 'status')
 
     const copyText = button('Copy text', run(() => navigator.clipboard.writeText(text.textContent ?? ''),
         'Text copied. Paste it where you want to share it.', 'The browser did not allow copying. Select the text in the preview and copy it.'), 'btn btn--primary')
@@ -105,7 +107,7 @@ export function openShareDialog(host: ShareHost, options: ShareDialogOptions): v
     }, 'Image copied. Paste it where you want to share it.', 'The browser did not allow copying the image. Use Save PNG instead.'))
     const save = button('Save PNG', run(() => { if (canvas) savePng(canvas, options.fileName) }, 'Image saved.', 'The image could not be saved.'))
     const discord = document.createElement('a')
-    discord.className = 'btn btn--secondary'
+    discord.className = 'btn btn--outline'
     discord.href = DISCORD_INVITE_URL
     discord.target = '_blank'
     discord.rel = 'noopener noreferrer'
@@ -114,11 +116,11 @@ export function openShareDialog(host: ShareHost, options: ShareDialogOptions): v
     const refresh = () => {
         const item = options.build()
         for (const control of [copyText, copyImage, save]) control.disabled = !item
-        state.textContent = ''
+        say(PROMISE)
         canvas = null
         preview.replaceChildren()
         if (!item) {
-            preview.append(paragraph(options.missing()))
+            preview.append(paragraph(options.missing(), 'share-item__missing'))
             notes.replaceChildren()
             return
         }
@@ -137,15 +139,23 @@ export function openShareDialog(host: ShareHost, options: ShareDialogOptions): v
     }
 
     const controls = el('div', 'share-item__controls')
-    controls.append(...options.controls)
-    controls.addEventListener('input', refresh)
+    // Directly below the first group, so that a phone shows a warning where the choice was made.
+    const [first, ...others] = options.controls
+    controls.append(first, notes, ...others)
+    controls.addEventListener('input', event => {
+        const before = notes.textContent
+        refresh()
+        // Only for a box that was ticked: the page must not move while somebody types.
+        const isTick = event.target instanceof HTMLInputElement && event.target.type === 'checkbox'
+        if (isTick && notes.textContent && notes.textContent !== before) notes.scrollIntoView({ block: 'nearest' })
+    })
     const columns = el('div', 'share-item__columns')
     columns.append(preview, controls)
     const actions = el('div', 'community-dialog__actions')
     actions.append(copyText, ...(canCopyImages() ? [copyImage] : []), save, discord)
-    panel.append(columns, notes, paragraph('Nothing is sent. You choose where to paste it.', 'share-item__promise'))
-    if (!canCopyImages()) panel.append(paragraph('This browser cannot copy images. Use Save PNG instead.'))
-    panel.append(actions, state)
+    body.append(columns)
+    if (!canCopyImages()) body.append(paragraph('This browser cannot copy images. Use Save PNG instead.', 'share-item__label'))
+    footer.append(actions, state)
 
     refresh()
     document.body.append(dialog)

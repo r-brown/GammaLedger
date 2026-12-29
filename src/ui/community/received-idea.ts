@@ -39,16 +39,27 @@ export function showPendingIdea(this: ReceivedIdeaContext): void {
     this.pendingIdea = null
     document.querySelector<HTMLDialogElement>('dialog.received-idea')?.close()
 
-    const { dialog, panel } = createDialog('An idea was shared with you', 'received-idea')
+    const { dialog, body, footer } = createDialog('An idea was shared with you', 'received-idea')
     // Plain text only: a stranger wrote it.
     const { title, facts, said } = wordingOf(idea)
-    panel.append(paragraph(title, 'received-idea__name'), ...facts.map(({ label, value }) => paragraph(`${label}: ${value}`)))
-    panel.append(said ? paragraph(said.text, 'received-idea__thesis') : paragraph('The thesis did not fit into the link. Read it in the message the link came with.'))
-    panel.append(paragraph(NOTICE, 'share-item__promise'))
+    body.append(paragraph(title, 'received-idea__name'))
+    if (facts.length) {
+        const list = el('div', 'received-idea__facts')
+        list.append(...facts.map(({ label, value }) => {
+            const line = paragraph('')
+            const name = el('span', 'received-idea__label')
+            name.textContent = `${label}: `
+            line.append(name, value)
+            return line
+        }))
+        body.append(list)
+    }
+    body.append(said ? paragraph(said.text, 'received-idea__thesis') : paragraph('The thesis did not fit into the link. Read it in the message the link came with.'))
+    body.append(paragraph(NOTICE, 'share-item__label'))
 
     const actions = el('div', 'community-dialog__actions')
     if (this.currentFileName === SAMPLE_DATABASE_NAME) {
-        panel.append(paragraph('You are looking at sample data. Start your own journal first, then add this idea to your watchlist.'))
+        body.append(paragraph('You are looking at sample data. Start your own journal first, then add this idea to your watchlist.'))
         actions.append(button('Start my own journal', () => {
             this.newDatabase()
             // The user may have declined to replace the sample.
@@ -64,7 +75,7 @@ export function showPendingIdea(this: ReceivedIdeaContext): void {
         }, 'btn btn--primary'))
     }
     actions.append(button('Dismiss', () => dialog.close()))
-    panel.append(actions)
+    footer.append(actions)
     document.body.append(dialog)
     dialog.showModal()
 }

@@ -23,7 +23,8 @@ const MAX_LINES = 8
 
 export function dayText(date: string): string {
     const day = parseCalendarDate(date)
-    return day ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day) : ''
+    // British English shortens every month to three letters but September.
+    return day ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day).replace('Sept', 'Sep') : ''
 }
 
 const numberText = (value: number, least: number, most: number): string =>

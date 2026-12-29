@@ -28,10 +28,14 @@ test('an idea goes out as text and comes back in through its link, without any r
     await expect(dialog(page).getByLabel('Thesis')).toHaveValue('My private note')
     await dialog(page).getByLabel('Your view').selectOption('bullish')
     await expect(dialog(page)).toContainText('starts with your private notes')
+    // The button fades in; its contrast counts once it is there.
+    await expect(copy).toHaveCSS('opacity', '1')
     expect(await problems(page)).toEqual([])
     await dialog(page).getByLabel('Thesis').fill('Deposits keep growing')
     await copy.click()
     await expect(dialog(page)).toContainText('Text copied')
+    // Said once, in the window, and not also in a message behind it.
+    await expect(page.getByText('Text copied')).toHaveCount(1)
     const text = (await clipboard(page)).replace(/\r\n/g, '\n')
     expect(text).toContain('**SOFI · Bullish**')
     expect(text).toBe(await page.locator('.share-item__text').textContent())
@@ -88,6 +92,18 @@ test('an added idea stays when the notes field of its ticker had the focus', asy
     expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).watchlist[0].notes, DATABASE)).toContain('Theirs')
 })
 
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+    test('a warning shows where the choice was made', async ({ page }) => {
+        const put = soldPut(), [sold] = put.legs
+        await openApp(page, databaseText([{ ...put, legs: [{ ...sold, quantity: 2 }, { ...sold, id: 'T1-L2', orderType: 'BTC', premium: 1, executionDate: '2026-12-01' }] }]))
+        await page.locator('.dashboard-view .ag-row').first().click()
+        await page.getByRole('button', { name: 'Share this XYZ trade' }).first().click()
+        await dialog(page).getByLabel('Profit or loss in $').check()
+        await expect(dialog(page).getByText('The number of contracts can often be worked out')).toBeInViewport({ ratio: 1 })
+    })
+})
+
 for (const [name, colorScheme, viewport] of [
     ['light', 'light', { width: 1440, height: 900 }],
     ['dark', 'dark', { width: 1440, height: 900 }],
@@ -109,6 +125,9 @@ for (const [name, colorScheme, viewport] of [
             await page.screenshot({ path: info.outputPath('share.png') })
             expect(await problems(page)).toEqual([])
             expect(await dialog(page).evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+            // The buttons stay in view, however long the choices are.
+            await expect(dialog(page).getByRole('button', { name: 'Copy text' })).toBeInViewport({ ratio: 1 })
+            await expect(dialog(page).getByRole('link', { name: 'Open Discord' })).toBeInViewport({ ratio: 1 })
 
             await dialog(page).getByLabel('Prices per share').uncheck()
             await expect(text).not.toContainText('2.00')

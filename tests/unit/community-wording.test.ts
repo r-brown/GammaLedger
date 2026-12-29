@@ -86,3 +86,8 @@ describe('what a day of legs did', () => {
         expect(isShort({ orderType: null })).toBe(true)
     })
 })
+
+it('shortens every month to three letters', () => {
+    expect(dayText('2026-09-18')).toBe('18 Sep 2026')
+    expect(dayText('2026-06-05')).toBe('5 Jun 2026')
+})

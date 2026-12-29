@@ -3,14 +3,18 @@
 import { APP_CONFIG } from '@core/config'
 import { ShareFieldsSchema, type ShareFields } from '@core/schema'
 import { safeLocalStorage } from '@core/storage'
+import type { ToastVariant } from '@types-gl/common'
 import type { EnrichedTrade } from '@types-gl/trade'
 import { LIMITS } from '../../community/shared-item'
 import { createTradeItem, DEFAULT_SHARE_FIELDS, hasUnknownResult, type TradeItemContext } from '../../community/trade-item'
 import { el } from '../position-detail/dom'
 import { checkbox, labelled, textArea, useNoteButton } from './fields'
-import { openShareDialog, type ShareHost } from './share-dialog'
+import { openShareDialog } from './share-dialog'
 
-interface ShareTradeContext extends ShareHost, TradeItemContext { trades: EnrichedTrade[] }
+interface ShareTradeContext extends TradeItemContext {
+    trades: EnrichedTrade[]
+    showNotification(message: string, type?: ToastVariant): void
+}
 
 const FIELD_LABELS: Record<keyof ShareFields, string> = {
     contract: 'Ticker and strategy',
@@ -45,7 +49,9 @@ export function shareTrade(this: ShareTradeContext, shown: unknown): void {
     choices.className = 'share-fields'
     const legend = document.createElement('legend')
     legend.textContent = 'Show'
-    choices.append(legend, ...FIELDS.map(field => {
+    const options = el('div', 'share-fields__options')
+    choices.append(legend, options)
+    options.append(...FIELDS.map(field => {
         const { root, input } = checkbox(FIELD_LABELS[field], fields[field])
         input.addEventListener('change', () => {
             fields[field] = input.checked
@@ -70,7 +76,7 @@ export function shareTrade(this: ShareTradeContext, shown: unknown): void {
     const writing = el('div', 'share-writing')
     writing.append(ask.root, words.root, ...(useNote ? [useNote] : []))
 
-    openShareDialog(this, {
+    openShareDialog({
         title: 'Share trade',
         // No ticker: a file name is shared together with the image.
         fileName: 'gammaledger-trade.png',

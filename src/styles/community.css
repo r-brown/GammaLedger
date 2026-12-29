@@ -6,41 +6,72 @@
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
 }
+.community-dialog[open] { display: flex; }
 .community-dialog.received-idea { width: min(520px, calc(100vw - 24px)); }
 .community-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-.community-dialog__panel { display: grid; gap: var(--space-12); padding: var(--space-20); overflow-wrap: anywhere; }
+.community-dialog__panel { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .community-dialog p { margin: 0; }
-.community-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.community-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20) var(--space-12); }
 .community-dialog__title { margin: 0; font-size: var(--font-size-xl); }
 .community-dialog__close { min-width: 32px; min-height: 32px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text); font-size: 22px; line-height: 1; cursor: pointer; }
+.community-dialog__close:hover { background: var(--color-secondary); }
 .community-dialog__close:focus-visible,
 .share-item__preview:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+/* The padding at the top leaves room for the focus ring of the first field. */
+.community-dialog__body { display: grid; gap: var(--space-12); min-height: 0; padding: var(--space-4) var(--space-20) var(--space-20); overflow: auto; }
+.community-dialog__footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-20); border-top: 1px solid var(--color-border); }
 .community-dialog__actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 
 .share-item__columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-20); }
-.share-item__preview { max-height: 56vh; overflow: auto; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-base); }
+.share-item__preview { min-height: 240px; max-height: calc(100dvh - 190px); overflow: auto; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-base); }
 .share-item__preview canvas { display: block; width: 100%; height: auto; margin-bottom: var(--space-12); border-radius: var(--radius-sm); }
+.share-item__preview:has(> .share-item__missing) { display: grid; place-items: center; }
+.share-item__missing { max-width: 32ch; color: var(--color-text-secondary); text-align: center; text-wrap: balance; }
 .share-item__text { margin: var(--space-4) 0 0; padding: 0; border: 0; background: none; color: var(--color-text); font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
-.share-item__label, .share-item__promise { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
-.share-item__notes { display: grid; gap: var(--space-4); font-size: var(--font-size-sm); }
-.share-item__controls, .share-writing { display: grid; gap: var(--space-12); align-content: start; }
+.share-item__label, .share-item__state { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.share-item__state { flex: 1 1 220px; }
+.share-item__state[data-outcome="done"] { color: var(--color-text); font-weight: var(--font-weight-medium); }
+.share-item__state[data-outcome="failed"] { color: var(--color-loss); font-weight: var(--font-weight-medium); }
+/* What the user should know before sharing: beside the choices that cause it. */
+.share-item__notes { display: grid; gap: var(--space-6); font-size: var(--font-size-sm); }
+.share-item__notes:not(:empty) { padding: var(--space-10) var(--space-12); border: 1px solid rgba(var(--color-warning-rgb), 0.35); border-radius: var(--radius-base); background: rgba(var(--color-warning-rgb), 0.08); }
+.share-item__notes:empty { margin-top: calc(-1 * var(--space-16)); }
+.share-item__controls { display: grid; gap: var(--space-16); align-content: start; }
+.share-writing { display: grid; gap: var(--space-12); }
 .share-writing__pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); align-items: end; }
-.share-fields { display: grid; gap: var(--space-4); margin: 0; padding: 0; border: 0; }
+.share-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.share-fields legend { padding: 0; margin-bottom: var(--space-4); }
+.share-fields__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-4) var(--space-12); }
 .share-fields legend, .share-field__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
 .share-field { display: grid; gap: var(--space-4); }
+/* A list and an input are drawn with different heights; side by side they must match. */
+.share-field .form-control:not(textarea) { height: 40px; }
+.share-field .form-control:disabled { opacity: 0.55; cursor: not-allowed; }
 .share-field--check { display: flex; align-items: center; gap: var(--space-8); min-height: 26px; cursor: pointer; }
+.share-field--check input { flex: none; margin: 0; }
 .share-field__note { justify-self: start; }
+@media (pointer: coarse) { .share-field--check { min-height: 44px; } }
 
 .received-idea__name { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
+.received-idea__facts { display: grid; gap: var(--space-4); }
+.received-idea__label { color: var(--color-text-secondary); }
 .received-idea__thesis { white-space: pre-wrap; }
 
 @media (max-width: 720px) {
   .share-item__columns { grid-template-columns: minmax(0, 1fr); }
-  .share-item__preview { max-height: 40vh; }
+  .share-item__preview { min-height: 0; max-height: 40vh; }
+  .share-item__preview:has(> .share-item__missing) { min-height: 120px; }
+}
+
+/* Too low for a footer that stays, for example when zoomed in: everything scrolls together. */
+@media (max-height: 480px) {
+  .community-dialog { overflow: auto; }
+  .community-dialog[open] { display: block; }
+  .community-dialog__body { overflow: visible; }
 }
