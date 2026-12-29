@@ -2,6 +2,7 @@
 
 import type { WatchlistEntry } from '@types-gl/watchlist'
 import { createIdeaItem } from '../../community/idea-item'
+import { fitsLink } from '../../community/idea-link'
 import { LIMITS, type IdeaView } from '../../community/shared-item'
 import { cleanText } from '../../community/text'
 import { VIEW_NAMES } from '../../community/wording'
@@ -61,6 +62,8 @@ export function shareIdea(this: ShareIdeaContext, ticker: string): void {
             thesis: thesis.input.value
         }),
         missing: () => 'Choose your view and write a thesis to share this idea.',
-        warnings: () => [...noteWarnings, 'The link in the text holds the idea itself. Anyone who has it can read the idea, and it cannot be recalled.']
+        warnings: item => [...noteWarnings, item.kind === 'idea' && !fitsLink(item.ticker)
+            ? `Links cannot hold the ticker ${item.ticker}, so this idea is shared without a link.`
+            : 'The link in the text holds the idea itself. Anyone who has it can read the idea, and it cannot be recalled.']
     })
 }

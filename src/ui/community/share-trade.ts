@@ -5,7 +5,7 @@ import { ShareFieldsSchema, type ShareFields } from '@core/schema'
 import { safeLocalStorage } from '@core/storage'
 import type { EnrichedTrade } from '@types-gl/trade'
 import { LIMITS } from '../../community/shared-item'
-import { createTradeItem, DEFAULT_SHARE_FIELDS, type TradeItemContext } from '../../community/trade-item'
+import { createTradeItem, DEFAULT_SHARE_FIELDS, hasUnknownResult, type TradeItemContext } from '../../community/trade-item'
 import { el } from '../position-detail/dom'
 import { checkbox, labelled, textArea, useNoteButton } from './fields'
 import { openShareDialog, type ShareHost } from './share-dialog'
@@ -77,7 +77,11 @@ export function shareTrade(this: ShareTradeContext, shown: unknown): void {
         controls: [choices, writing],
         build: () => createTradeItem.call(this, trade, fields, ask.input.checked ? { question: words.input.value } : { comment: words.input.value }),
         missing: () => 'Write your question to share this trade.',
-        warnings: item => item.kind !== 'idea' && item.profit && !fields.quantity && fields.prices
-            ? ['The number of contracts can be worked out from the profit or loss and the prices.'] : []
+        warnings: item => [
+            item.kind !== 'idea' && item.profit && !fields.quantity
+                ? 'The number of contracts can often be worked out from the profit or loss, together with the prices, the strikes or the return.' : '',
+            hasUnknownResult(trade) && (fields.profit || (fields.returnPct && this.isClosedStatus(trade.status)))
+                ? 'The result is left out, because the purchase price of some shares is missing. Edit the trade to enter it.' : ''
+        ].filter(Boolean)
     })
 }

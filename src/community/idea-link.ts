@@ -9,9 +9,13 @@ import { cleanLine, cleanText } from './text'
 /** Longer than any idea the app makes. */
 const MAX_ENCODED = 4000
 
+const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/
+/** A journal file can hold tickers that the form for adding one refuses. A link with such a ticker could not be opened. */
+export const fitsLink = (ticker: string): boolean => TICKER.test(ticker)
+
 const IdeaLinkSchema = z.object({
     v: z.literal(ITEM_VERSION),
-    ticker: z.string().regex(/^[A-Z][A-Z0-9.\-]{0,9}$/),
+    ticker: z.string().regex(TICKER),
     view: z.enum(['bullish', 'neutral', 'bearish']),
     setup: z.string().max(LIMITS.setup).optional(),
     price: z.number().positive().max(1e7).optional(),

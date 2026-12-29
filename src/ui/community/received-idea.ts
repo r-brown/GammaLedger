@@ -19,7 +19,7 @@ export interface ReceivedIdeaContext {
     showPendingIdea(): void
 }
 
-/** Reads the idea of an address. Null when the address held none. */
+/** Shows the idea of an address. `encoded` is null when the address held none. */
 export function receiveIdea(this: ReceivedIdeaContext, encoded: string | null): void {
     if (encoded === null) return
     const read = readIdea(encoded)

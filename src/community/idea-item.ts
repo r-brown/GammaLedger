@@ -19,7 +19,7 @@ export function createIdeaItem(entry: Pick<WatchlistEntry, 'ticker'>, form: Idea
     return {
         kind: 'idea',
         version: ITEM_VERSION,
-        ticker: entry.ticker,
+        ticker: cleanLine(entry.ticker, LIMITS.ticker).toUpperCase(),
         view: form.view,
         ...(setup ? { setup } : {}),
         ...(form.targetPrice !== null && Number.isFinite(form.targetPrice) && form.targetPrice > 0

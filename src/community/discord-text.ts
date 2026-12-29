@@ -1,7 +1,7 @@
 // Turns an item into a Discord message. Nothing a person typed can format it or mention anybody.
 
 import type { SharedItem } from './shared-item'
-import { ideaLink } from './idea-link'
+import { fitsLink, ideaLink } from './idea-link'
 import { NOTICE, shortenSteps, wordingOf, type WordedStep, type Wording } from './wording'
 
 export const MESSAGE_LIMIT = 2000
@@ -44,6 +44,7 @@ function messageOf({ title, subtitle, facts, said }: Wording, steps: WordedStep[
 export function discordText(item: SharedItem): DiscordMessage {
     const wording = wordingOf(item)
     if (item.kind === 'idea') {
+        if (!fitsLink(item.ticker)) return { text: messageOf(wording, []), stepsLeftOut: 0, linkWithoutThesis: false }
         const text = messageOf(wording, [], ideaLink(item))
         if (text.length <= MESSAGE_LIMIT) return { text, stepsLeftOut: 0, linkWithoutThesis: false }
         return { text: messageOf(wording, [], ideaLink({ ...item, thesis: undefined })), stepsLeftOut: 0, linkWithoutThesis: true }

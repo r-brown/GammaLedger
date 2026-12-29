@@ -1,8 +1,8 @@
 // Draws an item as an image, as high as its content needs.
 
 import { drawFittedText, drawRoundedRect, setCanvasFont, wrapText } from '@utils/canvas'
-import type { SharedItem } from './shared-item'
-import { NOTICE, shortenSteps, wordingOf, type WordedFact } from './wording'
+import type { SharedItem } from '../../community/shared-item'
+import { NOTICE, shortenSteps, wordingOf, type WordedFact } from '../../community/wording'
 
 const WIDTH = 1080, PADDING = 64, INNER = WIDTH - PADDING * 2, SCALE = 2
 /** More would make an image nobody can read in a chat. */

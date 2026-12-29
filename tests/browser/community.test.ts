@@ -75,6 +75,19 @@ test('a damaged link changes nothing', async ({ page }) => {
     expect(await stored(page)).toMatchObject([SOFI])
 })
 
+test('an added idea stays when the notes field of its ticker had the focus', async ({ page }) => {
+    const watchlist = [{ ticker: 'SOFI', rating: null, notes: 'Mine', addedDate: '2026-12-01' }]
+    await openApp(page, JSON.stringify({ ...JSON.parse(databaseText([soldPut()])), watchlist }))
+    await show(page, 'watchlist')
+    await page.locator('#watchlist-grid .ag-row [col-id="addedDate"], #watchlist-grid .ag-row [col-id="notes"]').first().click()
+    await page.locator('.watchlist-notes-input').click()
+    const d = Buffer.from(JSON.stringify({ v: 1, ticker: 'SOFI', view: 'bullish', thesis: 'Theirs' })).toString('base64url')
+    await page.evaluate(h => { location.hash = h }, `#/idea?d=${d}`)
+    await page.getByRole('button', { name: 'Add to watchlist' }).click()
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).watchlist[0].notes, DATABASE)).toContain('Theirs')
+})
+
 for (const [name, colorScheme, viewport] of [
     ['light', 'light', { width: 1440, height: 900 }],
     ['dark', 'dark', { width: 1440, height: 900 }],

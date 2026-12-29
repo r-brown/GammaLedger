@@ -4,7 +4,7 @@
 import { DISCORD_INVITE_URL } from '@core/config'
 import type { ToastVariant } from '@types-gl/common'
 import { discordText, MESSAGE_LIMIT } from '../../community/discord-text'
-import { createItemCanvas, MAX_IMAGE_STEPS } from '../../community/item-image'
+import { createItemCanvas, MAX_IMAGE_STEPS } from './item-image'
 import type { SharedItem } from '../../community/shared-item'
 import { el } from '../position-detail/dom'
 

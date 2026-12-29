@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The words of a shared item, how they are broken into lines, and the rules that name a step.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createItemCanvas } from '../../src/community/item-image'
+import { createItemCanvas } from '../../src/ui/community/item-image'
 import type { SharedTrade } from '../../src/community/shared-item'
 import { dayText, shortenSteps, wordingOf } from '../../src/community/wording'
 import { contractOf, isShort, legEvent } from '../../src/trades/leg-events'

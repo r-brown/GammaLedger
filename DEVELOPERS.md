@@ -88,11 +88,11 @@ gammaledger/
 
 ### Browser APIs
 
-The share-card PNG export uses browser-native Canvas APIs, not a CDN runtime:
+The PNG exports use browser-native Canvas APIs, not a CDN runtime:
 
 | Library | Usage |
 |---------|-------|
-| Canvas API | Portfolio snapshot PNG export |
+| Canvas API | PNG export of the portfolio snapshot and of shared trades and ideas |
 
 ---
 

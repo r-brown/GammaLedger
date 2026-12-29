@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ShareFields } from '../../src/core/schema'
 import { createIdeaItem } from '../../src/community/idea-item'
 import { discordText, escapeLines, MESSAGE_LIMIT } from '../../src/community/discord-text'
-import { createItemCanvas, MAX_IMAGE_STEPS } from '../../src/community/item-image'
+import { createItemCanvas, MAX_IMAGE_STEPS } from '../../src/ui/community/item-image'
 import type { SharedItem, SharedTrade } from '../../src/community/shared-item'
 import { cleanText } from '../../src/community/text'
 import { createTradeItem, DEFAULT_SHARE_FIELDS, type TradeWords } from '../../src/community/trade-item'
@@ -160,7 +160,7 @@ describe('a shared trade', () => {
     it('ends an expired trade with a step', () => {
         const item = shareTrade(trade('Cash-Secured Put', [leg('STO', 'PUT', 25, 0.62, 1, '2026-12-11')]))
         expect(item.state).toBe('Expired')
-        expect(item.steps.at(-1)).toMatchObject({ what: 'Expired', legs: [] })
+        expect(item.steps.at(-1)).toMatchObject({ what: 'Expired', legs: [{ action: 'Expired', type: 'put', strike: 25, expiration: '2026-12-11' }] })
     })
 
     it('merges fills of one contract, so that their number does not show', () => {

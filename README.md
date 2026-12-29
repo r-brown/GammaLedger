@@ -80,6 +80,7 @@ Your whole journal is one readable JSON file. Export trades to CSV, point the [M
 - **Analytics tabs:** Ticker P&L (realized and unrealized), strategy performance, win rate, fees, time in trade and a 60-day Monte Carlo projection.
 - Info popovers that explain each metric, and a marker showing how many open positions have a fresh quote.
 - **Portfolio snapshot:** a shareable PNG of your results with no account details on it.
+- **Share a trade or an idea:** copy a trade, a question about it or a watchlist idea as text or as an image, for Discord or any other channel. You choose what it shows, amounts and contract counts are off at first, and nothing is sent for you. An idea also comes with a link that opens it in GammaLedger.
 - Light, dark or automatic theme.
 
 ### 💳 Credit Playbook

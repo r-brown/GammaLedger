@@ -8,7 +8,7 @@ export const LIMITS = { ticker: 12, strategy: 60, comment: 500, question: 300, t
 export type IdeaView = 'bullish' | 'neutral' | 'bearish'
 
 export interface SharedLeg {
-    action: 'Sold' | 'Bought' | 'Bought back' | 'Assigned' | 'Called away'
+    action: 'Sold' | 'Bought' | 'Bought back' | 'Assigned' | 'Called away' | 'Expired'
     type: 'put' | 'call' | 'shares' | 'cash settlement'
     strike?: number
     expiration?: string

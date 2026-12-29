@@ -36,6 +36,8 @@ export interface AssignmentMatch {
     /** 'YYYY-MM-DD' of the latest purchase that assigned contracts of each key. */
     dates: Map<string, string>
     purchases: AssignmentPurchase[]
+    /** The $0 put buybacks that record an assignment. */
+    buybacks: ReadonlySet<NormalizedLeg>
 }
 
 function isUnpricedShareBuy(leg: NormalizedLeg): boolean {
@@ -218,7 +220,7 @@ export function matchAssignments(
             assign(live);
         }
     }
-    return { contracts, dates, purchases: ordered.map(entry => entry.purchase) };
+    return { contracts, dates, purchases: ordered.map(entry => entry.purchase), buybacks: usedBuybacks };
 }
 
 /**
@@ -238,20 +240,22 @@ export function matchAssignedPuts(
  * flagged as an assignment, closes as many of those calls as the shares cover; a sale at any
  * other price is a market sale and leaves the calls open. A call that expired longer before the
  * sale than a late booking explains was not assigned. The date is never after the expiration.
+ * `deliveries` holds the sales that ended calls, and the $0 closing legs that record it.
  */
 export function matchCalledAwayCalls(
     legs: NormalizedLeg[],
     keyOf: (leg: NormalizedLeg) => string
-): { contracts: Map<string, number>; dates: Map<string, string> } {
-    const sales = new Map<string, { price: number; date: number; day: string; shares: number; flagged: boolean }>();
+): { contracts: Map<string, number>; dates: Map<string, string>; deliveries: ReadonlySet<NormalizedLeg> } {
+    const sales = new Map<string, { legs: NormalizedLeg[]; price: number; date: number; day: string; shares: number; flagged: boolean }>();
     for (const leg of legs) {
         if (leg.type !== 'STOCK' || leg.orderType !== 'STC') continue;
         const price = sharePrice(leg);
         const id = `${price}|${leg.executionDate}|${leg.isAssignment === true}`;
         const sale = sales.get(id) ?? {
-            price, date: dayTime(leg.executionDate), day: (leg.executionDate || '').slice(0, 10),
+            legs: [], price, date: dayTime(leg.executionDate), day: (leg.executionDate || '').slice(0, 10),
             shares: 0, flagged: leg.isAssignment === true
         };
+        sale.legs.push(leg);
         sale.shares += Math.abs(leg.quantity) * leg.multiplier;
         sales.set(id, sale);
     }
@@ -263,7 +267,8 @@ export function matchCalledAwayCalls(
         .map(leg => ({ leg, shares: Math.abs(leg.quantity) * leg.multiplier }));
     const contracts = new Map<string, number>();
     const dates = new Map<string, string>();
-    for (const { price, date, day, shares, flagged } of [...sales.values()].sort((a, b) => a.date - b.date)) {
+    const deliveries = new Set<NormalizedLeg>();
+    for (const { legs: sold, price, date, day, shares, flagged } of [...sales.values()].sort((a, b) => a.date - b.date)) {
         let sharesLeft = shares;
         for (const entry of booked) {
             if (!flagged && Math.abs(Number(entry.leg.strike) - price) > 0.01) continue;
@@ -271,6 +276,7 @@ export function matchCalledAwayCalls(
             const explained = Math.min(entry.shares, sharesLeft);
             entry.shares -= explained;
             sharesLeft -= explained;
+            if (explained > 0) for (const delivered of [entry.leg, ...sold]) deliveries.add(delivered);
         }
         const candidates = openShortContracts(calls, keyOf, date, contracts).filter(candidate =>
             (flagged || Math.abs(candidate.strike - price) <= 0.01)
@@ -279,13 +285,14 @@ export function matchCalledAwayCalls(
             const count = Math.min(candidate.count, Math.floor(sharesLeft / candidate.multiplier));
             if (count <= 0) continue;
             sharesLeft -= count * candidate.multiplier;
+            for (const leg of sold) deliveries.add(leg);
             contracts.set(candidate.key, (contracts.get(candidate.key) ?? 0) + count);
             const expiration = (candidate.legs[0].expirationDate || '').slice(0, 10);
             const ended = expiration && (!day || expiration < day) ? expiration : day;
             if (ended > (dates.get(candidate.key) ?? '')) dates.set(candidate.key, ended);
         }
     }
-    return { contracts, dates };
+    return { contracts, dates, deliveries };
 }
 
 /**

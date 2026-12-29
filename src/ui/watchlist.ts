@@ -84,8 +84,14 @@ export function addToWatchlist(this: WatchlistContext, tickerInput: unknown): vo
     }
 }
 
+/** Whether the notes hold exactly this idea, and not only a longer one that begins the same. */
+const holdsIdea = (notes: string, body: string): boolean => notes.split(/^Shared idea, .*\n/m).slice(1)
+    .some(text => `${text.trimEnd()}\n\n`.startsWith(`${body}\n\n`))
+
 /** Adds an idea someone shared. Notes and a target price the user already has are kept. */
 export function addIdeaToWatchlist(this: WatchlistContext, idea: SharedIdea): void {
+    // A notes field that has the focus saves its text when it loses it, which would undo the change below.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const { title, facts, said } = wordingOf(idea)
     // An entry has no fields for the view and the setup, and a target price of the user's own may win.
     const body = [title, ...facts.map(({ label, value }) => `${label}: ${value}`), said?.text].filter(Boolean).join('\n')
@@ -93,7 +99,7 @@ export function addIdeaToWatchlist(this: WatchlistContext, idea: SharedIdea): vo
     const note = `Shared idea, ${dayText(today)}\n${body}`
 
     let entry = this.watchlist.find(candidate => candidate.ticker === idea.ticker)
-    if (entry?.notes.includes(body)) {
+    if (entry && holdsIdea(entry.notes, body)) {
         showNotification(`This idea is already in your notes for ${idea.ticker}.`, 'info')
         this.showView('watchlist')
         return

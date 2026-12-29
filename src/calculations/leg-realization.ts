@@ -7,7 +7,7 @@ import type { LegSummary } from '@types-gl/leg-summary'
 import type { NormalizedLeg } from '@types-gl/leg'
 import { matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
 import { dividendsOf, sumDividends } from '@trades/dividends'
-import { matchLots, type LotEnding, type LotFill, type OpenLot } from './lots.js'
+import { matchLots, type LotEnding, type LotFill, type OpenLot, type Realization } from './lots.js'
 
 export interface LegRealizationSummary {
     /** Realized option P&L to date, cash settlement included. Shares are in realizedStock. */
@@ -27,6 +27,8 @@ export interface LegRealizationSummary {
     realizedByDate: Map<string, number>
     /** The dividends inside realizedByDate, on the same days. */
     dividendsByDate: Map<string, number>
+    /** Contracts and shares that are no longer held, and how each of them ended. */
+    endedLots: Realization[]
     /** Contracts and shares still held, with the cash booked on them. */
     openLots: OpenLot[]
     /** True when at least one option contract is still open. */
@@ -97,6 +99,7 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
         expiredContracts: 0,
         realizedByDate: new Map<string, number>(),
         dividendsByDate: new Map<string, number>(),
+        endedLots: [],
         openLots: [],
         hasOpenGroups: false,
         openCashFlow: 0,
@@ -203,6 +206,7 @@ function computeRealization(this: LegRealizationContext, trade: EnrichedTrade | 
     result.realizedStock = cents(stockTotal)
     result.realizedDividends = sumDividends(dividends)
     result.realizedTotal = cents(optionTotal + stockTotal + result.realizedDividends)
+    result.endedLots = realized
     result.openLots = open
     result.openCashFlow = cents(openTotal)
     result.hasOpenGroups = result.openGroupKeys.size > 0
