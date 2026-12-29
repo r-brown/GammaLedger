@@ -30,6 +30,7 @@ interface EventsContext extends TradeFiguresContext {
     newDatabase(): void
     normalizeFilterSelect(select: HTMLSelectElement): void
     openSettingsSection(section: string): void
+    receiveIdea(encoded: string | null): void
     renderLegForms(legs?: Record<string, unknown>[]): void
     resetAddTradeForm(): void
     saveDatabase(): Promise<void>

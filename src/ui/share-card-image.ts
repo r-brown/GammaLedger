@@ -2,6 +2,7 @@
 
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { DashboardStats, TradeRecord } from './share-card'
+import { drawFittedText, drawRoundedRect, setCanvasFont } from '@utils/canvas'
 import type { CumulativePLSeries } from './profit-ranges'
 
 interface ShareCardImageContext {
@@ -31,57 +32,6 @@ function formatShareCardPercent(this: ShareCardImageContext, value: unknown, dec
     }
     const formatted = this.formatNumber(numeric, { decimals, useGrouping: true });
     return formatted ? `${formatted}%` : `${numeric.toFixed(decimals)}%`;
-}
-
-function drawRoundedRect(
-    context: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    radius: number
-): void {
-    const safeRadius = Math.max(0, Math.min(radius, width / 2, height / 2));
-    context.beginPath();
-    context.moveTo(x + safeRadius, y);
-    context.lineTo(x + width - safeRadius, y);
-    context.quadraticCurveTo(x + width, y, x + width, y + safeRadius);
-    context.lineTo(x + width, y + height - safeRadius);
-    context.quadraticCurveTo(x + width, y + height, x + width - safeRadius, y + height);
-    context.lineTo(x + safeRadius, y + height);
-    context.quadraticCurveTo(x, y + height, x, y + height - safeRadius);
-    context.lineTo(x, y + safeRadius);
-    context.quadraticCurveTo(x, y, x + safeRadius, y);
-    context.closePath();
-}
-
-function setCanvasFont(
-    context: CanvasRenderingContext2D,
-    weight: number,
-    size: number,
-    lineHeight = 1.2
-): void {
-    context.font = `${weight} ${size}px/${lineHeight} Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-}
-
-function drawFittedText(
-    context: CanvasRenderingContext2D,
-    text: string,
-    x: number,
-    y: number,
-    maxWidth: number,
-    options: { weight: number; size: number; minSize?: number; color: string; align?: CanvasTextAlign }
-): void {
-    const minSize = options.minSize ?? 22;
-    let size = options.size;
-    setCanvasFont(context, options.weight, size);
-    while (size > minSize && context.measureText(text).width > maxWidth) {
-        size -= 2;
-        setCanvasFont(context, options.weight, size);
-    }
-    context.fillStyle = options.color;
-    context.textAlign = options.align || 'left';
-    context.fillText(text, x, y);
 }
 
 export function createShareCardCanvas(this: ShareCardImageContext, stats: DashboardStats, exportSize: number): HTMLCanvasElement {

@@ -2,6 +2,7 @@
 // The fields hold the data and stay in the page; the lines only show what the fields say.
 
 import type { LegFormRowOptions } from './leg-form'
+import { contractOf, isOption, isShort, legEvent, opens } from './leg-events'
 import { formatCurrency } from '@utils/formatting'
 import { parseCalendarDate, todayISO } from '@utils/dates'
 
@@ -21,12 +22,6 @@ const TYPES: Record<string, string> = { CALL: 'Call', PUT: 'Put', STOCK: 'Stock'
 
 const rowsIn = (container: Element | null | undefined) => Array.from(container?.querySelectorAll<HTMLElement>('.trade-leg') ?? [])
 const fieldOf = (row: Element, name: string) => row.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-leg-field="${name}"]`)
-const isOption = (leg: LegRow) => leg.type === 'CALL' || leg.type === 'PUT'
-const opens = (leg: LegRow) => leg.orderType?.endsWith('O') ?? false
-const sells = (leg: LegRow) => leg.orderType?.startsWith('S') ?? false
-const contractOf = (leg: LegRow) => isOption(leg) ? [leg.type, Number(leg.strike), leg.expirationDate].join('|') : leg.type
-/** The side of the position a leg belongs to: selling to open and buying to close are both short. */
-const isShort = (leg: LegRow) => sells(leg) === opens(leg)
 
 /** What the fields of a leg say, as text. */
 export function readLegRow(row: Element): LegRow {
@@ -88,16 +83,8 @@ function contractText(leg: LegRow, now: Date): string {
     return `${Number(leg.quantity) || 0} × ${strike}${TYPES[leg.type] ?? leg.type}${expiration}`
 }
 
-function whatHappened(rows: HTMLElement[]): string {
-    if (rows.some(row => row.dataset.isAssignment === 'true')) return 'assigned'
-    const legs = rows.map(readLegRow)
-    const opened = legs.filter(opens), closed = legs.filter(leg => !opens(leg))
-    if (!closed.length) return 'opened'
-    if (!opened.length) return 'closed'
-    const isRoll = closed.some(from => opened.some(to => isOption(from) && from.type === to.type
-        && isShort(from) === isShort(to) && contractOf(from) !== contractOf(to)))
-    return isRoll ? 'rolled' : 'opened and closed'
-}
+const whatHappened = (rows: HTMLElement[]): string =>
+    legEvent(rows.map(readLegRow), rows.some(row => row.dataset.isAssignment === 'true'))
 
 function refreshLine(context: LegLinesContext, row: HTMLElement): void {
     const leg = readLegRow(row)

@@ -2,6 +2,7 @@
 
 import { type ColDef, type GridOptions, type ICellRendererParams, type IRowNode } from './tables/ag-grid.js'
 import { hideScoreTooltip } from './position-detail/dom'
+import { createShareButton } from './community/share-button'
 import { buildPanelSkeleton, triggerDataFetch } from './position-detail/panel.js'
 import { createAskCoachButton, renderAIRead } from './position-detail/ai-read.js'
 import { createTickerElement } from '@utils/dom'
@@ -258,6 +259,7 @@ function createWatchlistDetailRenderer(context: WatchlistContext) {
             // Detail-card Ask Coach (01a) sits with the thesis and watch price it sends.
             const askCoach = createAskCoachButton(context, { ticker, watchlistEntry: entry }, 'card')
             if (askCoach) headerActions.appendChild(askCoach)
+            if (context.shareIdea) headerActions.appendChild(createShareButton(`Share an idea about ${ticker}`, () => context.shareIdea?.(ticker)))
             headerActions.appendChild(renderStars.call(context, ticker, entry.rating))
             header.appendChild(headerActions)
             card.appendChild(header)

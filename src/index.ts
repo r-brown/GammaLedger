@@ -142,6 +142,10 @@ import * as themeModule from './ui/theme.js';
 import type { ThemePreference } from './ui/theme.js';
 import * as commandPaletteModule from './ui/command-palette.js';
 import * as watchlistModule from './ui/watchlist.js';
+import * as shareTradeModule from './ui/community/share-trade.js';
+import * as shareIdeaModule from './ui/community/share-idea.js';
+import * as receivedIdeaModule from './ui/community/received-idea.js';
+import type { SharedIdea } from './community/shared-item.js';
 import * as askCoachModule from './ai/ask-coach.js';
 import * as marketResearchModule from './ai/market-research.js';
 import * as watchlistScanModule from './ai/watchlist-scan.js';
@@ -269,6 +273,7 @@ class GammaLedger {
     declare expandedWatchlistTicker: string | null
     declare shareCard: ShareCardElements
     declare externalAnalyticsUrl: string
+    declare pendingIdea: SharedIdea | null | undefined
     declare watchlist: import('./types/watchlist.js').WatchlistEntry[]
 
     constructor() {
@@ -947,6 +952,16 @@ class GammaLedger {
     renderWatchlistView() { return watchlistModule.renderWatchlistView.call(this); }
 
     addToWatchlist(ticker: unknown) { return watchlistModule.addToWatchlist.call(this, ticker); }
+
+    addIdeaToWatchlist(idea: SharedIdea) { return watchlistModule.addIdeaToWatchlist.call(this, idea); }
+
+    shareTrade(trade: unknown) { return shareTradeModule.shareTrade.call(this, trade); }
+
+    shareIdea(ticker: string) { return shareIdeaModule.shareIdea.call(this, ticker); }
+
+    receiveIdea(encoded: string | null) { return receivedIdeaModule.receiveIdea.call(this, encoded); }
+
+    showPendingIdea() { return receivedIdeaModule.showPendingIdea.call(this); }
 
     removeFromWatchlist(ticker: unknown) { return watchlistModule.removeFromWatchlist.call(this, ticker); }
 

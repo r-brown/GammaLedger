@@ -1,9 +1,10 @@
 // Starts the app: loads settings and data, then prepares every part of the page.
 
 import { reusingResults, type ReuseContext } from '@calculations/reuse'
+import { SAMPLE_DATABASE_NAME } from '@core/config'
 import { BUILTIN_SAMPLE_DATA } from './core/sample-data.js'
 import { watchThemeChanges } from './ui/charts/chart-theme'
-import { setAddress, viewFromAddress } from './ui/addresses'
+import { setAddress, takeIdeaFromAddress, viewFromAddress } from './ui/addresses'
 import type { StartupBehavior } from './settings/startup-behavior.js'
 import type { EnrichedTrade } from '@types-gl/trade'
 
@@ -48,6 +49,7 @@ interface StartupContext extends ReuseContext {
     loadStartupBehaviorFromStorage(): void
     loadWatchlistScanHistory(): void
     processLoadedData(data: unknown, options: { fileName: string; source: string }): void
+    receiveIdea(encoded: string | null): void
     saveToStorage(options?: { fileName?: string }): void
     setupSampleDataBannerActions(): void
     showView(name: string): void
@@ -63,6 +65,8 @@ interface StartupContext extends ReuseContext {
 }
 
 export async function init(this: StartupContext): Promise<void> {
+    // First of all, so that the idea does not stay in the address.
+    const sharedIdea = takeIdeaFromAddress('dashboard');
     try {
         this.initializeThemeControls();
         watchThemeChanges(() => this.updateAllCharts());
@@ -94,6 +98,7 @@ export async function init(this: StartupContext): Promise<void> {
             this.updateFileNameDisplay();
         }
         reusingResults(this, () => preparePage.call(this));
+        this.receiveIdea(sharedIdea);
     } catch (error) {
         console.error('Failed to initialize application:', error);
         // Show user-friendly error message
@@ -192,7 +197,7 @@ export async function loadDefaultDatabase(this: StartupContext): Promise<void> {
 
         const data = JSON.parse(JSON.stringify(BUILTIN_SAMPLE_DATA));
         this.processLoadedData(data, {
-            fileName: 'Sample Database (Built-in)',
+            fileName: SAMPLE_DATABASE_NAME,
             source: 'default-sample'
         });
         this.currentFileHandle = null;

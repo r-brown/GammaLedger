@@ -1,7 +1,7 @@
 // src/ui/announcement.ts — Announcement banner (dismissal persisted) and the
 // sample-data first-run banner. Uses the .call(this, …) delegation pattern.
 
-import { APP_CONFIG } from '@core/config.js'
+import { APP_CONFIG, DISCORD_INVITE_URL, SAMPLE_DATABASE_NAME } from '@core/config.js'
 import { safeLocalStorage } from '@core/storage.js'
 
 interface AnnouncementContext {
@@ -19,7 +19,6 @@ interface AnnouncementContext {
 // no accounts. List the newest announcement first.
 const REPO_URL = 'https://github.com/r-brown/GammaLedger'
 const SPONSOR_URL = 'https://github.com/sponsors/r-brown'
-const DISCORD_URL = 'https://discord.gg/cu7G8rB8Ue'
 const GAME_URL = 'https://gammaledger.com/keep-the-economy-afloat/'
 
 interface Announcement {
@@ -34,7 +33,7 @@ const ANNOUNCEMENTS: readonly Announcement[] = [
         id: 'discord-server',
         enabled: true,
         messages: ['💬 GammaLedger now has a Discord server. Ask questions, share feedback and talk options with other traders.'],
-        links: [{ label: '💬 Join Discord', href: DISCORD_URL }]
+        links: [{ label: '💬 Join Discord', href: DISCORD_INVITE_URL }]
     },
     {
         id: 'keep-the-economy-afloat',
@@ -63,8 +62,6 @@ const ANNOUNCEMENTS: readonly Announcement[] = [
 
 const AUTOPLAY_INTERVAL_MS = 9000
 const DISMISS_DURATION_MS = 30 * 24 * 60 * 60 * 1000
-
-const SAMPLE_DATABASE_NAME = 'Sample Database (Built-in)'
 
 function setAppTopOffset(px: number): void {
     document.documentElement.style.setProperty('--app-top-offset', `${px}px`)

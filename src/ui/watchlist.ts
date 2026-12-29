@@ -7,6 +7,8 @@ import type { WatchlistEntry } from '../types/watchlist.js'
 import type { DriftView } from '../types/ai.js'
 import type { EarningsCalendarEntry, LiveQuote } from '../types/integrations.js'
 import { buildGridOptions, primeTargetAlertQuotes, refreshTargetAlertRows } from './watchlist-table'
+import type { SharedIdea } from '../community/shared-item'
+import { dayText, wordingOf } from '../community/wording'
 import { todayISO } from '@utils/dates'
 
 export type WatchlistRow = Record<string, unknown>
@@ -31,6 +33,7 @@ export interface WatchlistContext extends PositionDetailPanelContext {
   saveToStorage(metadata?: Record<string, unknown>): void
   markUnsavedChanges(): void
   showView(viewName: string): void
+  shareIdea?(ticker: string): void
   openTradesFilteredByTicker(ticker: unknown): void
   getCurrentPrice(ticker: string, opts?: { forceRefresh?: boolean; scope?: string; priority?: number }): Promise<LiveQuote>
   getQuoteChangePercent(quote: Record<string, unknown>): number | null
@@ -79,6 +82,33 @@ export function addToWatchlist(this: WatchlistContext, tickerInput: unknown): vo
         persistWatchlist.call(this)
         renderWatchlistView.call(this)
     }
+}
+
+/** Adds an idea someone shared. Notes and a target price the user already has are kept. */
+export function addIdeaToWatchlist(this: WatchlistContext, idea: SharedIdea): void {
+    const { title, facts, said } = wordingOf(idea)
+    // An entry has no fields for the view and the setup, and a target price of the user's own may win.
+    const body = [title, ...facts.map(({ label, value }) => `${label}: ${value}`), said?.text].filter(Boolean).join('\n')
+    const today = todayISO(this.currentDate)
+    const note = `Shared idea, ${dayText(today)}\n${body}`
+
+    let entry = this.watchlist.find(candidate => candidate.ticker === idea.ticker)
+    if (entry?.notes.includes(body)) {
+        showNotification(`This idea is already in your notes for ${idea.ticker}.`, 'info')
+        this.showView('watchlist')
+        return
+    }
+    if (!entry) {
+        entry = { ticker: idea.ticker, rating: null, notes: '', addedDate: today }
+        this.watchlist.push(entry)
+    }
+    entry.notes = entry.notes.trim() ? `${entry.notes.trimEnd()}\n\n${note}` : note
+    if (idea.target && entry.targetPrice == null) {
+        entry.targetPrice = idea.target.price
+        entry.targetDirection = idea.target.direction
+    }
+    persistWatchlist.call(this)
+    this.showView('watchlist')
 }
 
 export function removeFromWatchlist(this: WatchlistContext, ticker: unknown): void {

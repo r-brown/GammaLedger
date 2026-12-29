@@ -17,7 +17,7 @@ npm run check:all    # script-based checks (scripts/check-*.mjs)
 File System Access API (save/load `.json` db files) requires Chrome/Edge.
 
 ## Structure
-`src/{core,utils,trades,calculations,ai,ui,imports,database,integrations,settings,types}`.
+`src/{core,utils,trades,calculations,community,ai,ui,imports,database,integrations,settings,types}`.
 `mcp/` — Python MCP server (uv-managed; part of this repo, published to PyPI as `gammaledger-mcp` by `.github/workflows/mcp-release.yml`).
 `.agents/superpowers/{plans,specs}` — feature plans/specs (see Superpowers below).
 
@@ -53,6 +53,9 @@ File System Access API (save/load `.json` db files) requires Chrome/Edge.
   that are in no file.
 - `GammaLedgerUnsavedChanges` marks changes that are in no file yet. Call `saveToStorage()` before
   `markUnsavedChanges()`.
+- Sharing (`src/community/`): a trade or watchlist entry becomes a `SharedItem` with only the chosen fields; text, image and
+  link are made from that item and never from the trade. Nothing is sent. `#/idea?d=…` is the only address that holds content;
+  it comes from strangers, so read it with `readIdea()` and show it as plain text.
 - The open file is remembered in IndexedDB (`GammaLedgerFiles`, `src/database/file-memory.ts`), its
   last known change time in the browser copy (`fileLastModified`).
 
@@ -80,7 +83,7 @@ Write the failing test first, in `tests/unit/`. Expected values are worked out b
 `helpers/oracle.ts`, never copied from app output. `helpers/context.ts` wires the calculation
 modules exactly as `src/index.ts` does; `helpers/app.ts` adds real saving and notes every message.
 Tests that need a page start with `// @vitest-environment jsdom`. The coverage gate covers
-calculations, imports, database, core, utils and the trade math (`vitest.config.ts`).
+calculations, community, imports, database, core, utils and the trade math (`vitest.config.ts`).
 `tests/browser/` runs the main flows in Chrome against the production build. A console error or a
 request to another computer on the first visit fails it. The rest of `tests/` is ignored by git:
 it can hold personal trading data, so never commit it. Use made-up data in tests.

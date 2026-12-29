@@ -376,6 +376,20 @@ export const WatchlistScanHistorySchema = z.object({
     }).strict())
 }).strict();
 
+/** What the user last chose to share of a trade. */
+export const ShareFieldsSchema = z.object({
+    contract: z.boolean(),
+    strikes: z.boolean(),
+    prices: z.boolean(),
+    dates: z.boolean(),
+    returnPct: z.boolean(),
+    profit: z.boolean(),
+    quantity: z.boolean(),
+    fees: z.boolean()
+}).strict();
+
+export type ShareFields = z.infer<typeof ShareFieldsSchema>;
+
 export type MarketResearchEntry = z.infer<typeof MarketResearchEntrySchema>;
 export type MarketResearchCache = z.infer<typeof MarketResearchCacheSchema>;
 export type WatchlistScanHistory = z.infer<typeof WatchlistScanHistorySchema>;

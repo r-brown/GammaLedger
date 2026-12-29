@@ -44,6 +44,8 @@ export interface PositionDetailPanelContext extends PanelAIHost {
   calculateRealizedPL?(trade: unknown): number
   computeWheelEffectiveCostBasis?(trade: Record<string, unknown>): HeldBasis
   editTrade?(id: unknown): void
+  /** Opens the share window for a trade. */
+  shareTrade?(trade: unknown): void
   /** The trade in the trade form, when a saved one is being edited. */
   currentEditingId?: unknown
   formatCurrency(v: unknown): string

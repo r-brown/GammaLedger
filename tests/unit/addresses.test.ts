@@ -22,7 +22,7 @@ it('the first page replaces the address the app was opened with', () => {
 })
 
 it('Back opens the page before, and a jump inside the page changes nothing', () => {
-    const app = { currentView: 'settings', showView: vi.fn() }
+    const app = { currentView: 'settings', receiveIdea: vi.fn(), showView: vi.fn() }
     followAddress.call(app)
     history.replaceState(null, '', '#/watchlist')
     window.dispatchEvent(new PopStateEvent('popstate'))

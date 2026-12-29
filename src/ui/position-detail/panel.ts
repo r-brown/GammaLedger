@@ -10,6 +10,7 @@ import { renderPosition } from './position'
 import { renderDividendCard } from './dividends'
 import { renderSignalsColumn } from './signals'
 import { renderNewsColumn } from './news'
+import { createShareButton } from '../community/share-button'
 import { renderProfileHeader, renderScorePills, type BadgeInputs } from './header'
 import { todayISO } from '@utils/dates'
 
@@ -325,6 +326,9 @@ export function createPositionDetailPanelRenderer(
         : (typeof trade.strikePrice === 'number' ? trade.strikePrice : null)
       triggerDataFetch(context, ticker, this.container, activeStrike, threeCol, trade)
       renderAskCoachButton(this.container, context, { ticker, trade })
+      if (context.shareTrade) {
+        this.container.querySelector('[data-role="ai-actions"]')?.append(createShareButton(`Share this ${ticker} trade`, () => context.shareTrade?.(trade)))
+      }
       renderAIRead(this.container, context, { ticker, trade })
 
       if (tradeBreakdown) {

@@ -14,6 +14,7 @@ interface DisclaimerContext {
   disclaimerBanner: DisclaimerBannerState
   disclaimerFadeMs: number
   acceptDisclaimer(): void
+  showPendingIdea(): void
   getDisclaimerAcceptance(): string | null
   showDisclaimerBanner(): void
   hideDisclaimerBanner(opts?: { immediate?: boolean }): void
@@ -74,6 +75,8 @@ export function hideDisclaimerBanner(this: DisclaimerContext, { immediate = fals
 export function acceptDisclaimer(this: DisclaimerContext): void {
     this.setDisclaimerAcceptance(new Date().toISOString())
     this.hideDisclaimerBanner()
+    // After the banner has closed, which gives the focus back to the page.
+    setTimeout(() => this.showPendingIdea(), this.disclaimerFadeMs)
 }
 
 export function getDisclaimerAcceptance(): string | null {

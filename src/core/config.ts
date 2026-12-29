@@ -41,6 +41,12 @@ export const JEV_KNOWN_MODELS: readonly string[] = [JEV_DEFAULT_MODEL, 'typesafe
 /** JEV answers in well under a second; a short budget keeps a stuck call from holding a panel. */
 export const JEV_REQUEST_TIMEOUT_MS = 15_000
 
+export const DISCORD_INVITE_URL = 'https://discord.gg/cu7G8rB8Ue'
+/** Shared ideas open here, also when they were made in a downloaded copy. */
+export const HOSTED_APP_URL = 'https://gammaledger.com/app/'
+/** The file name shown while the built-in sample data is loaded. */
+export const SAMPLE_DATABASE_NAME = 'Sample Database (Built-in)'
+
 // ---------------------------------------------------------------------------
 // Config shape type
 // ---------------------------------------------------------------------------
@@ -72,6 +78,7 @@ interface AppConfigShape {
         readonly ACCOUNT_SIZE: string
         readonly MARKET_RESEARCH_CACHE: string
         readonly WATCHLIST_SCAN_HISTORY: string
+        readonly SHARE_FIELDS: string
         readonly LEGACY_KEYS: readonly string[]
     }
     SHARE_CARD: {
@@ -120,6 +127,8 @@ export const APP_CONFIG: AppConfigShape = Object.freeze({
         MARKET_RESEARCH_CACHE: 'GammaLedgerMarketResearchCache',
         /** The last Watchlist scan's verdicts, so the next scan can say what changed. */
         WATCHLIST_SCAN_HISTORY: 'GammaLedgerWatchlistScanHistory',
+        /** Which fields the user last chose to share of a trade. Never the comment. */
+        SHARE_FIELDS: 'GammaLedgerShareFields',
         LEGACY_KEYS: Object.freeze([
             'GammaLedgerTrades',
             'GammaLedgerDatabase',
