@@ -39,6 +39,15 @@ describe('the Dividends card', () => {
         // (4000 - 42.40) / 100 = 39.576.
         for (const part of ['Paid for shares$40.00', 'Option premium$0.00', 'Dividends, net\u2212$0.42', 'Effective cost$39.58']) expect(text).toContain(part)
     })
+    it('counts fractions of a share', () => {
+        const bought = (quantity: number) => [{ ...shares('BTO', 100, '2026-03-20'), quantity }]
+        const root = card({ legs: bought(1.5), dividends: [{ date: '2026-06-01', amount: 1.5 }] })
+        // 1.5 shares at 100 cost 150; 1.50 on them is 1.00 a share and 1%.
+        expect(bodyRows(root)[0][1]).toBe('$1.00')
+        for (const part of ['Paid for shares$100.00', 'Dividends, net\u2212$1.00', 'Effective cost$99.00', 'Net on current share cost1.00%']) expect(root.textContent).toContain(part)
+        // 0.40 on 0.4 shares.
+        expect(card({ legs: bought(0.4), dividends: [{ date: '2026-06-01', amount: 0.4 }] }).textContent).toContain('Paid for shares$100.00')
+    })
     it('draws a bar per payment with the figures in words', () => {
         const root = card({ dividends })
         expect(root.querySelectorAll('.pdp-dividends__bar')).toHaveLength(2)

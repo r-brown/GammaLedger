@@ -1,5 +1,6 @@
 // The dividend table of the trade form: one row per payment, with a blank row at the end that
-// takes the next one. The fields hold the data; shares, per share, net and totals only show it.
+// takes the next one. Date, gross, tax and note hold the data. Per share follows Gross, or fills it
+// when typed. Shares, net and totals only show the data.
 
 import type { Dividend } from '@types-gl/trade'
 import { parseCalendarDate } from '@utils/dates'
@@ -112,7 +113,7 @@ function refreshRow(row: HTMLElement, legs: unknown, rowCount: number): Figures 
     const values = valuesOf(row)
     const blank = isBlank(values)
     const shares = values.date ? sharesOn(legs, values.date) : 0
-    cellOf(row, 'shares').textContent = shares ? shares.toLocaleString('en-US') : NONE
+    cellOf(row, 'shares').textContent = shares ? shares.toLocaleString('en-US', { maximumFractionDigits: 6 }) : NONE
 
     const gross = Number(values.gross) || 0
     const rate = values.gross ? perShareOf(gross, shares) : null

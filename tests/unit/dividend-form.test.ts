@@ -186,6 +186,15 @@ describe('the table', () => {
         expect(['count', 'per-share', 'gross', 'tax', 'net'].map(name => $(`trade-dividends-${name}`).textContent))
             .toEqual(['2 payments', '$0.50', '$50.00', '\u2212$3.60', '+$46.40'])
     })
+    it('shows and uses fractions of a share', () => {
+        holdShares(1.234567)
+        render([{ date: '2026-06-01', amount: 2.47 }])
+        // 2.47 / 1.234567 = 2.0007.
+        expect([cell(0, 'shares'), field(0, 'per-share').value]).toEqual(['1.234567', '2.0007'])
+        field(0, 'per-share').focus()
+        enter(0, 'per-share', '10')
+        expect(field(0, 'gross').value).toBe('12.35')
+    })
     it('has no per share without shares on the date', () => {
         holdShares(100)
         render([{ date: '2026-03-01', amount: 24 }, { date: '2026-06-01', amount: 26 }])

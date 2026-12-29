@@ -232,7 +232,8 @@
 .pdp-dividends__table th, .pdp-dividends__table td { padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--color-border); text-align: right; white-space: nowrap; }
 .pdp-dividends__table th { color: var(--color-text-secondary); font-size: 10px; font-weight: var(--font-weight-semibold); }
 .pdp-dividends__table tr > :first-child { padding-left: 0; text-align: left; }
-/* A phone: all six columns stay in view, with the date on two lines. */
+/* A phone: tighter cells and the date on two lines, so that all six columns fit while amounts stay
+   below $1,000. Larger ones make the table scroll sideways. */
 @container (max-width: 400px) {
   .pdp-dividends__table { font-size: var(--font-size-xs); }
   .pdp-dividends__table th, .pdp-dividends__table td { padding-inline: 2px; white-space: normal; }

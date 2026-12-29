@@ -19,6 +19,12 @@ describe('shares of a day', () => {
         expect(sharesOn([stock('BTO', ''), { ...stock('BTO', '2026-03-20'), quantity: '50', multiplier: '' }], '2026-04-01')).toBe(50)
         expect([sharesOn(undefined, '2026-04-01'), sharesOn([null, { type: 'STOCK' }], '2026-04-01'), sharesOn(long, '')]).toEqual([0, 0, 0])
     })
+    it('keeps fractions of a share, without floating-point noise', () => {
+        const part = (orderType: string, quantity: number) => ({ ...stock(orderType, '2026-03-20'), quantity })
+        expect(sharesOn([part('BTO', 1.5)], '2026-04-01')).toBe(1.5)
+        expect(sharesOn([part('BTO', 0.1), part('BTO', 0.2)], '2026-04-01')).toBe(0.3)
+        expect(sharesOn([part('BTO', 0.1), part('BTO', 0.2), part('STC', 0.3)], '2026-04-01')).toBe(0)
+    })
 })
 
 describe('payments', () => {
@@ -33,6 +39,17 @@ describe('payments', () => {
     it('reads a lone minus as tax, or as a dividend paid on short shares', () => {
         expect(dividendPayments([e('2026-06-01', -5)], long)[0].tax?.amount).toBe(-5)
         expect(dividendPayments([e('2026-06-01', -5)], [stock('STO', '2026-03-20')])[0].gross?.amount).toBe(-5)
+    })
+    it('reads a lone minus as paid on short shares that were covered before the payment', () => {
+        const covered = [stock('STO', '2026-06-01'), stock('BTC', '2026-06-12')]
+        expect(dividendPayments([e('2026-06-20', -24)], covered)).toEqual([{ date: '2026-06-20', gross: e('2026-06-20', -24) }])
+    })
+    it('reads a lone minus as tax once long shares followed the short ones, sold or not', () => {
+        const legs = [stock('STO', '2026-01-05'), stock('BTC', '2026-02-05'), ...long]
+        expect(dividendPayments([e('2026-06-20', -5), e('2026-12-20', -6)], legs).map(({ tax }) => tax?.amount)).toEqual([-5, -6])
+    })
+    it('reads a lone minus as tax when no shares are known', () => {
+        expect(dividendPayments([e('2026-06-20', -5)], undefined)[0].tax?.amount).toBe(-5)
     })
 })
 
@@ -49,8 +66,18 @@ describe('a form row', () => {
     it('keeps the notes of both entries when only an amount changes', () => {
         expect(entriesOfRow({ ...rowOf(payment), gross: '25' }, payment)).toEqual([e('2026-06-01', 25, 'Q2'), e('2026-06-01', -3.6, 'NRA')])
     })
-    it('puts a changed note on the gross entry, or on the tax when there is no gross', () => {
-        expect(entriesOfRow({ ...rowOf(payment), note: 'June' }, payment)).toEqual([e('2026-06-01', 24, 'June'), e('2026-06-01', -3.6)])
+    it('keeps the note of the tax, which the row does not show, when the shown one changes', () => {
+        expect(entriesOfRow({ ...rowOf(payment), note: 'June' }, payment)).toEqual([e('2026-06-01', 24, 'June'), e('2026-06-01', -3.6, 'NRA')])
+        expect(entriesOfRow({ ...rowOf(payment), note: '' }, payment)).toEqual([e('2026-06-01', 24), e('2026-06-01', -3.6, 'NRA')])
+    })
+    it('replaces the note of the tax when it is the one shown, or the same', () => {
+        const shown = { date: '2026-06-01', gross: e('2026-06-01', 24), tax: e('2026-06-01', -3.6, 'NRA') }
+        expect(entriesOfRow({ ...rowOf(shown), note: 'June' }, shown)).toEqual([e('2026-06-01', 24, 'June'), e('2026-06-01', -3.6)])
+        const same = { date: '2026-06-01', gross: e('2026-06-01', 24, 'Q2'), tax: e('2026-06-01', -3.6, 'Q2') }
+        expect(entriesOfRow({ ...rowOf(same), note: '' }, same)).toEqual([e('2026-06-01', 24), e('2026-06-01', -3.6)])
+    })
+    it('puts a new note on the gross entry, or on the tax when there is no gross', () => {
+        expect(entriesOfRow({ date: '2026-06-01', gross: '24', tax: '3.6', note: 'June' })).toEqual([e('2026-06-01', 24, 'June'), e('2026-06-01', -3.6)])
         expect(entriesOfRow({ date: '2026-06-01', gross: '', tax: '3.6', note: 'June' })).toEqual([e('2026-06-01', -3.6, 'June')])
     })
     it('keeps the shown note on the tax when the gross is cleared', () => {
@@ -74,7 +101,7 @@ describe('a form row', () => {
 })
 
 describe('per share and cost', () => {
-    const basis = { heldShares: 100, longCallCost: 0, assignmentCostBasis: 5000, effectiveCostBasis: 4465.35 }
+    const basis = { exactHeldShares: 100, longCallCost: 0, assignmentCostBasis: 5000, effectiveCostBasis: 4465.35 }
 
     it('gives per share only with shares', () => {
         expect([perShareOf(24, 100), perShareOf(-12, -100), perShareOf(24, 0), perShareOf(10, 3)]).toEqual([0.24, 0.12, null, 3.3333])
@@ -83,15 +110,15 @@ describe('per share and cost', () => {
         expect(costPerShare(basis, 62.9)).toEqual({ paid: 50, premium: 4.72, dividends: 0.63, effective: 44.65 })
     })
     it('has no cost per share without shares or with long calls', () => {
-        expect(costPerShare({ ...basis, heldShares: 0 }, 62.9)).toBeNull()
-        expect(costPerShare({ ...basis, heldShares: -100 }, 62.9)).toBeNull()
+        expect(costPerShare({ ...basis, exactHeldShares: 0 }, 62.9)).toBeNull()
+        expect(costPerShare({ ...basis, exactHeldShares: -100 }, 62.9)).toBeNull()
         expect(costPerShare({ ...basis, longCallCost: 800 }, 62.9)).toBeNull()
     })
     it('gives a percent only when every payment had the shares held now', () => {
         const held = [stock('BTO', '2026-03-20')]
         expect(shareCostPercent(basis, dividendPayments([e('2026-06-01', 62.9)], held), held, 62.9)).toBe(1.26)
         expect(shareCostPercent(basis, dividendPayments([e('2026-03-01', 62.9)], held), held, 62.9)).toBeNull()
-        expect(shareCostPercent({ ...basis, heldShares: 0 }, [], held, 62.9)).toBeNull()
+        expect(shareCostPercent({ ...basis, exactHeldShares: 0 }, [], held, 62.9)).toBeNull()
         expect(shareCostPercent({ ...basis, assignmentCostBasis: 0 }, [], held, 62.9)).toBeNull()
     })
 })
