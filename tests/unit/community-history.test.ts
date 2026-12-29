@@ -160,3 +160,76 @@ it('1500 random trades: hidden strikes and expirations stay hidden', () => {
     }
     expect(late).toBeGreaterThan(100)
 })
+
+// Which put explains shares without a price.
+const expired = '2026-12-18', sold = '2026-12-01'
+const enriched = (legs: NormalizedLeg[]) => app.enrichTradeData(trade('Wheel', legs))
+const costs = (legs: NormalizedLeg[]) => enriched(legs).legs.filter(({ type, orderType }: NormalizedLeg) => type === 'STOCK' && orderType === 'BTO').map(({ premium }: NormalizedLeg) => premium)
+const openPuts = (legs: NormalizedLeg[]) => app.summarizeLegRealization(enriched(legs)).openLots.filter(({ type }: { type: string }) => type === 'PUT').length
+it('each purchase gets the strike of the put that was closed on its day', () => {
+    expect(costs([P('STO', 25, 0.6, sold, '2026-12-16'), P('STO', 28, 0.6, sold, expired), P('BTC', 25, 0, '2026-12-16', '2026-12-16'), P('BTC', 28, 0, expired, expired),
+        shares('BTO', 0, 100, '2026-12-16'), shares('BTO', 0, 100, expired)])).toEqual([25, 28])
+})
+it('a put closed after the purchase does not explain it while an earlier one does', () => {
+    expect(costs([P('STO', 22, 0.6, sold, '2026-12-16'), P('BTC', 22, 0, '2026-12-16', '2026-12-16'), P('STO', 25, 0.6, sold, expired), P('BTC', 25, 0, expired, expired), shares('BTO', 0, 100, '2026-12-17')])).toEqual([22])
+})
+it('nor while an earlier purchase left one over', () => {
+    expect(costs([P('STO', 28, 0.6, sold, '2026-12-16'), P('BTC', 28, 0, '2026-12-16', '2026-12-16'), P('STO', 25, 0.6, sold, '2026-12-16'), P('BTC', 25, 0, '2026-12-16', '2026-12-16'), P('STO', 27, 0.6, sold, expired), P('BTC', 27, 0, expired, expired),
+        shares('BTO', 0, 100, '2026-12-16'), shares('BTO', 0, 100, '2026-12-17')])).toEqual([28, 25])
+})
+it('a put marked as assigned explains the shares before one that was closed on a nearer day', () => {
+    expect(costs([P('STO', 25, 0.6, sold, expired), P('BTC', 25, 0, expired, expired, { isAssignment: true }), P('STO', 22, 0.6, sold, '2026-12-21'), P('BTC', 22, 0, '2026-12-21', '2026-12-21'), shares('BTO', 0, 100, '2026-12-21')])).toEqual([25])
+})
+it('shares have no price when both an open put and one that can have expired worthless explain them', () => {
+    const legs = [...twoClosedOnFriday(25, 22), shares('BTO', 0, 100, expired), P('STO', 30, 0.6, sold, '2026-12-24'), shares('BTO', 0, 100, '2026-12-21')]
+    expect(costs(legs)).toEqual([25, 0])
+    expect(enriched(legs).unpricedShareLegs).toBe(1)
+})
+it('shares booked on Monday are from the put closed on Friday, although another put is open: weekend booking is more common than early assignment', () => {
+    expect(costs([P('STO', 25, 0.6, sold, expired), P('BTC', 25, 0, expired, expired), P('STO', 30, 0.6, sold, '2026-12-24'), shares('BTO', 0, 100, '2026-12-21')])).toEqual([25])
+})
+it('shares explained only by what an earlier purchase left over have an assumed price', () => {
+    const { legs } = priceAssignmentShares([...twoClosedOnFriday(25, 22), shares('BTO', 0, 100, expired), shares('BTO', 0, 100, '2026-12-21')], keyOf)
+    expect(legs.filter(({ type }) => type === 'STOCK').map(({ premium, priceAssumed }) => [premium, priceAssumed])).toEqual([[25, false], [22, true]])
+})
+it('two puts assigned at an average price are closed, whatever is left of an earlier buyback', () => {
+    expect(openPuts([...twoClosedOnFriday(25, 25), shares('BTO', 25, 100, expired),
+        P('STO', 30, 0.6, sold, '2026-12-24'), P('STO', 28, 0.6, sold, '2026-12-24'), shares('BTO', 29, 200, '2026-12-21')])).toBe(0)
+})
+
+// The user set the status to "Assigned".
+const put = P('STO', 25, 0.6, sold, expired)
+it('a trade that holds nothing is not "Open", and has no running days', () => {
+    expect(byHand([put, shares('BTO', 25, 100, expired), shares('STC', 26, 100, '2026-12-22')]).split('\n')[1]).toBe('Assigned')
+})
+it('a put assigned into another trade after a cycle with shares is neither "Open" nor "Expired"', () => {
+    const t = byHand([P('STO', 24, 0.5, '2026-10-01', '2026-10-16'), shares('BTO', 24, 100, '2026-10-16'), shares('STC', 26, 100, '2026-11-02'), put])
+    expect(t.split('\n')[1]).toBe('Assigned')
+    expect(t).not.toContain('Expired 25P')
+})
+it('a put that expired before the shares were sold stays "Expired" when nothing is held', () => {
+    expect(byHand([P('STO', 24, 0.5, '2026-10-01', '2026-10-16'), put, shares('BTO', 25, 100, expired), shares('STC', 26, 100, '2026-12-22')])).toContain('Expired 24P')
+})
+it('a new put after the shares were sold is open', () => {
+    expect(byHand([put, shares('BTO', 25, 100, expired), shares('STC', 26, 100, '2026-12-21'), P('STO', 25, 0.6, '2026-12-21')]).split('\n')[1]).toMatch(/^Open/)
+})
+it.each<[string, NormalizedLeg[]]>([
+    ['have no date', [shares('BTO', 24.4, 100, '')]],
+    ['were bought in two fills', [shares('BTO', 24.4, 60, expired), shares('BTO', 24.41, 40, expired)]],
+    ['were booked on Monday', [shares('BTO', 24.4, 100, '2026-12-21')]],
+    ['were booked next to a $0 close of the put', [P('BTC', 25, 0, expired, expired), shares('BTO', 24.4, 100, expired)]]
+])('the put was assigned when its shares %s', (_what, bought) => {
+    const t = byHand([put, ...bought])
+    expect(t).toMatch(/__Assigned/)
+    expect(t).not.toContain('Expired 25P')
+    expect(t).not.toContain('Bought back')
+})
+it('shares bought above the strike do not come from the put, which expired', () => {
+    const t = byHand([P('STO', 25, 0.6, '2026-10-01', '2026-10-16'), shares('BTO', 25, 100, '2026-10-16'), P('STO', 22, 0.6, sold, expired), shares('BTO', 23, 100, '2026-12-17')])
+    expect(t).toContain('Expired 22P')
+    expect(t).toContain('__Opened, 17 Dec 2026__')
+})
+it('the day and the price of shares the user calls assigned stay hidden with the strikes', () => {
+    const t = byHand([put, shares('BTO', 24.4, 100, '2026-12-21')], { strikes: false })
+    expect(t).not.toContain('21 Dec'); expect(t).not.toContain('24.40')
+})

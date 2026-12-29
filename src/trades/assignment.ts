@@ -30,6 +30,18 @@ function byAssignment(a: NormalizedLeg, b: NormalizedLeg): number {
         || depth(b) - depth(a);
 }
 
+/**
+ * The $0 buybacks that belong to a purchase on `date`: flagged ones, then those not later than the
+ * purchase, as the put ends before its shares are booked, then the nearest day.
+ */
+function byDay(a: NormalizedLeg, b: NormalizedLeg, date: number): number {
+    const isLater = (leg: NormalizedLeg) => dayTime(leg.executionDate) > date;
+    const distance = (leg: NormalizedLeg) => Math.abs(dayTime(leg.executionDate) - date) || 0;
+    return Number(b.isAssignment === true) - Number(a.isAssignment === true)
+        || Number(isLater(a)) - Number(isLater(b))
+        || distance(a) - distance(b);
+}
+
 /** One share purchase (partial fills added up) and the puts that explain it. */
 export interface AssignmentPurchase {
     legs: NormalizedLeg[]
@@ -41,7 +53,8 @@ export interface AssignmentPurchase {
     /**
      * The legs show the assignment itself: the purchase is flagged as one, or
      * every explaining put expired around that date or has a $0 buyback.
-     * False for an early assignment inferred from an open put alone.
+     * False for an early assignment inferred from an open put alone, and for
+     * a buyback that an earlier purchase left over: it can have expired worthless.
      */
     confirmed: boolean
 }
@@ -140,7 +153,8 @@ function openShortContracts(
  * A purchase without a price matches $0 put buybacks booked next to it, then
  * the open puts not expired before it, but only if they share one strike or
  * the purchase takes all of them. Otherwise which put was assigned is unknown
- * and none is matched. A leg without a date is not ruled out by the date tests.
+ * and none is matched. The same holds when open puts and a buyback that an
+ * earlier purchase left over could both explain it. A leg without a date is not ruled out by the date tests.
  */
 export function matchAssignments(
     legs: NormalizedLeg[],
@@ -189,7 +203,7 @@ export function matchAssignments(
             && !(Math.abs(dayTime(leg.executionDate) - date) > BOOKING_WINDOW_MS));
         // A $0 buyback booked next to the purchase already closed its puts.
         const useBuybacks = (buybacks: NormalizedLeg[]) => {
-            for (const leg of [...buybacks].sort(byAssignment)) {
+            for (const leg of [...buybacks].sort((a, b) => byDay(a, b, date) || byAssignment(a, b))) {
                 const shares = Math.min(sharesLeftOf(leg), sharesLeft);
                 if (shares <= 0) continue;
                 sharesLeft -= shares;
@@ -198,6 +212,9 @@ export function matchAssignments(
                 assignedBuybacks.add(leg);
             }
         };
+        // An earlier purchase did not need it, so the put can have expired worthless.
+        const isLeftOver = (leg: NormalizedLeg) => !leg.isAssignment
+            && ordered.some(earlier => earlier.date < date && earlier.date >= dayTime(leg.executionDate));
         const flagged = purchase.legs.some(leg => leg.isAssignment);
         const assign = (candidates: Candidate[]) => {
             for (const candidate of candidates) {
@@ -220,24 +237,38 @@ export function matchAssignments(
             assign(openShortContracts(atPrice, keyOf, date, contracts));
             if (purchase.explainedShares > 0) continue;
 
-            const buybacks = nearbyBuybacks(puts);
+            const nearby = nearbyBuybacks(puts);
             const open = openShortContracts(puts, keyOf, date, contracts);
-            const parts = [
-                ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: sharesLeftOf(leg) })),
-                ...open.map(candidate => ({ strike: candidate.strike, shares: candidate.count * candidate.multiplier }))
-            ];
-            const total = parts.reduce((sum, part) => sum + part.shares, 0);
-            const weighted = parts.reduce((sum, part) => sum + part.strike * part.shares, 0) / total;
-            if (total === purchase.shares && Math.abs(weighted - price) <= 0.0001) {
+            const isAverage = (buybacks: NormalizedLeg[]) => {
+                const parts = [
+                    ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: sharesLeftOf(leg) })),
+                    ...open.map(candidate => ({ strike: candidate.strike, shares: candidate.count * candidate.multiplier }))
+                ];
+                const total = parts.reduce((sum, part) => sum + part.shares, 0);
+                const weighted = parts.reduce((sum, part) => sum + part.strike * part.shares, 0) / total;
+                return total === purchase.shares && Math.abs(weighted - price) <= 0.0001;
+            };
+            const buybacks = [nearby, nearby.filter(leg => !isLeftOver(leg))].find(isAverage);
+            if (buybacks) {
                 useBuybacks(buybacks);
                 assign(open);
             }
             continue;
         }
 
-        useBuybacks(nearbyBuybacks(puts));
+        const nearby = nearbyBuybacks(puts);
+        // The put ends before its shares are booked, so one closed later is the last choice.
+        const isLater = (leg: NormalizedLeg) => !leg.isAssignment && dayTime(leg.executionDate) > date;
+        useBuybacks(nearby.filter(leg => !isLeftOver(leg) && !isLater(leg)));
         const live = openShortContracts(puts, keyOf, date, contracts)
             .filter(candidate => !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));
+        const leftOver = nearby.filter(isLeftOver);
+        if (leftOver.length && sharesLeft > 0) {
+            if (live.length) continue;
+            purchase.confirmed = false;
+            useBuybacks(leftOver);
+        }
+        useBuybacks(nearby.filter(isLater));
         if (new Set(live.map(candidate => candidate.strike)).size === 1 || sharesOf(live) <= sharesLeft) {
             assign(live);
         }

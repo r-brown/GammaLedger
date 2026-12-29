@@ -29,7 +29,7 @@ interface TradeParts {
     version: typeof ITEM_VERSION
     ticker?: string
     strategy?: string
-    /** "Assigned" is an option whose shares are in another trade. */
+    /** "Assigned" holds nothing here, for example because the shares are in another trade. */
     state: 'Open' | 'Closed' | 'Expired' | 'Assigned'
     steps: SharedStep[]
     daysHeld?: number
