@@ -76,12 +76,27 @@ function scrollbarSizing<TData>(gridRoot: HTMLElement, options: GridOptions<TDat
   };
 }
 
+/**
+ * The grid unpins the columns it has no room for and never pins them again, though the room is
+ * often gone only for a moment, while the menu at the side slides away. With each new width the
+ * columns that belong at a side are pinned there again; the grid unpins what still does not fit.
+ */
+function repinning<TData>(sizeChanged: GridOptions<TData>['onGridSizeChanged']): GridOptions<TData>['onGridSizeChanged'] {
+  return event => {
+    for (const column of event.api.getColumns() ?? []) {
+      const { pinned } = column.getColDef();
+      if (pinned && !column.isPinned()) event.api.setColumnsPinned([column], pinned);
+    }
+    sizeChanged?.(event);
+  };
+}
+
 function createGrid<TData>(gridRoot: HTMLElement, options: GridOptions<TData>): GridApi<TData> {
   return createAgGrid(gridRoot, {
     theme: 'legacy',
     ...options,
     onCellKeyDown: rowKeyboardActivation(options),
-    onGridSizeChanged: scrollbarSizing(gridRoot, options)
+    onGridSizeChanged: repinning(scrollbarSizing(gridRoot, options))
   });
 }
 

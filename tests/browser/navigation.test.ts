@@ -102,3 +102,15 @@ for (const width of [390, 1024, 1440]) {
         expect(isApart, 'the button is beside or above Save Trade').toBe(true)
     })
 }
+
+// The menu at the side slides away, so for a moment the table has hardly any room.
+test('the Edit button of a trade stays in view when a phone is turned upright', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await openApp(page, databaseText([soldPut()]))
+    await show(page, 'trades-list')
+    const edit = page.locator('#trades-table').getByRole('button', { name: 'Edit' })
+    await expect(edit).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(600)
+    await expect(edit).toBeInViewport()
+})
