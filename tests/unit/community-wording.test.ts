@@ -22,8 +22,7 @@ describe('the words of a trade', () => {
     it('tell a day from days, and a finished trade from a running one', () => {
         expect(wordingOf(trade({ daysHeld: 1 })).subtitle).toBe('Closed · held 1 day')
         expect(wordingOf(trade({ daysHeld: 0 })).subtitle).toBe('Closed · held 0 days')
-        expect(wordingOf(trade({ state: 'Assigned', daysHeld: 3 })).subtitle).toBe('Assigned · day 3')
-        expect(wordingOf(trade({ state: 'Partly closed', daysHeld: 3 })).subtitle).toBe('Partly closed · day 3')
+        expect(wordingOf(trade({ state: 'Open', daysHeld: 3 })).subtitle).toBe('Open · day 3')
     })
     it('name calls, and work without a ticker, a comment or a date', () => {
         const { title, steps, said } = wordingOf(trade({ steps: [{ what: 'Opened', legs: [

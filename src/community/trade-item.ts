@@ -4,10 +4,9 @@ import type { ShareFields } from '@core/schema'
 import type { LegRealizationSummary } from '@calculations/leg-realization'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
-import { matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
+import { isBookedAround, matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
 import { contractOf, isOption, legEvent, opens, sells } from '@trades/leg-events'
 import { isFiniteRisk, toRiskValue } from '@trades/risk'
-import { measurePosition } from './position'
 import { ITEM_VERSION, LIMITS, type SharedLeg, type SharedQuestion, type SharedStep, type SharedTrade } from './shared-item'
 import { cleanLine, cleanText } from './text'
 
@@ -117,17 +116,45 @@ interface History {
     keyOf(leg: NormalizedLeg): string
 }
 
+/** An option whose shares are in another trade: nothing is held here any more. */
+const isAssignedElsewhere = (trade: EnrichedTrade, legs: NormalizedLeg[]): boolean =>
+    trade.status === 'Assigned' && !legs.some(leg => leg.type === 'STOCK')
+
+/**
+ * Short puts that the user says were assigned, although the price of the shares does not show it: as
+ * many of those that expired around the day of the purchase as its shares cover, the highest strike first.
+ */
+function assignedByHand(trade: EnrichedTrade, { legs, realization, keyOf }: History): Map<string, number> {
+    const contracts = new Map<string, number>()
+    if (trade.status !== 'Assigned' || !trade.statusOverride) return contracts
+    const puts = realization.endedLots.filter(({ kind, type }) => kind === 'expired' && type === 'PUT')
+        .map(({ key, date, quantity }) => ({ key, date, quantity, leg: legs.find(leg => opens(leg) && keyOf(leg) === key) }))
+        .filter(({ leg }) => leg?.orderType === 'STO')
+        .sort((a, b) => Number(b.leg?.strike) - Number(a.leg?.strike))
+    for (const purchase of matchAssignments(legs, keyOf).purchases) {
+        let sharesLeft = purchase.shares - purchase.explainedShares
+        for (const { key, date, quantity, leg } of puts) {
+            if (!leg || !isBookedAround(date, purchase.legs[0].executionDate)) continue
+            const count = Math.min(quantity - (contracts.get(key) ?? 0), Math.floor(sharesLeft / leg.multiplier))
+            if (count <= 0) continue
+            contracts.set(key, (contracts.get(key) ?? 0) + count)
+            sharesLeft -= count * leg.multiplier
+        }
+    }
+    return contracts
+}
+
 /** Contracts that expired have no leg of their own, so they come from the matching of the lots. */
-function expiredSteps(trade: EnrichedTrade, { legs, deliveries, realization, keyOf }: History, fields: ShareFields): SharedStep[] {
-    // An option assigned into another trade has no shares here that would show it.
-    if (trade.status === 'Assigned' && !legs.some(leg => leg.type === 'STOCK')) return []
-    // The user says that the short puts were assigned, although the price of the shares does not show it.
-    const saysAssigned = trade.status === 'Assigned' && Boolean(trade.statusOverride) && !deliveries.assigned.size
+function expiredSteps(trade: EnrichedTrade, history: History, fields: ShareFields): SharedStep[] {
+    const { legs, realization, keyOf } = history
+    if (isAssignedElsewhere(trade, legs)) return []
+    const assigned = assignedByHand(trade, history)
     const days = new Map<string, SharedLeg[]>()
     for (const { key, date, quantity } of realization.endedLots.filter(({ kind }) => kind === 'expired')) {
         const leg = legs.find(candidate => keyOf(candidate) === key)
-        if (saysAssigned && leg?.orderType === 'STO' && leg.type === 'PUT') continue
-        if (leg) days.set(date, [...days.get(date) ?? [], { action: 'Expired', ...contractParts(leg, fields), ...(fields.quantity ? { quantity } : {}) }])
+        const expired = quantity - (assigned.get(key) ?? 0)
+        if (!leg || expired <= 0) continue
+        days.set(date, [...days.get(date) ?? [], { action: 'Expired', ...contractParts(leg, fields), ...(fields.quantity ? { quantity: expired } : {}) }])
     }
     // The user can also set the status by hand.
     if (!days.size && trade.status === 'Expired') days.set(trade.closedDate ?? '', [])
@@ -159,15 +186,10 @@ function tellsExpiration(what: SharedStep['what'] | undefined, date: string, leg
         || legs.some(leg => leg.executionDate === date && !opens(leg) && (leg.type === 'CASH' || (isOption(leg) && leg.expirationDate < date)))
 }
 
-function stateOf(trade: EnrichedTrade, finished: boolean, { legs, deliveries, realization, keyOf }: History): SharedTrade['state'] {
+/** Only whether something is still held. The steps say what was closed, rolled or assigned on the way. */
+function stateOf(trade: EnrichedTrade, finished: boolean, legs: NormalizedLeg[]): SharedTrade['state'] {
     if (finished) return trade.status === 'Expired' ? 'Expired' : 'Closed'
-    const isAssigned = trade.status === 'Assigned'
-    // Set by the user, or an option whose shares are in another trade.
-    if (isAssigned && (trade.statusOverride || !legs.some(leg => leg.type === 'STOCK'))) return 'Assigned'
-    const { isReduced, since } = measurePosition(legs, realization, keyOf)
-    if (isReduced) return 'Partly closed'
-    // The journal also calls shares "Assigned" that were bought at the market.
-    return isAssigned && [...deliveries.assigned].some(leg => leg.type === 'STOCK' && leg.executionDate >= since) ? 'Assigned' : 'Open'
+    return isAssignedElsewhere(trade, legs) ? 'Assigned' : 'Open'
 }
 
 /** The result is wrong while the purchase price of some shares is missing: they count as bought for nothing. */
@@ -194,7 +216,7 @@ export function createTradeItem(this: TradeItemContext, trade: EnrichedTrade, fi
     const showsReturn = fields.returnPct && !hasUnknownResult(trade) && finished && !isUnlimited && trade.roi !== null && Number.isFinite(trade.roi)
     const showsProfit = fields.profit && !hasUnknownResult(trade) && (finished || hasTraded || realizedDividends !== 0)
     // An option assigned into another trade has no closing day of its own to count to.
-    const hasDays = fields.dates && trade.openedDate && (finished || trade.status !== 'Assigned' || legs.some(leg => leg.type === 'STOCK'))
+    const hasDays = fields.dates && trade.openedDate && (finished || !isAssignedElsewhere(trade, legs))
         // The opening day and the days held give the closing day.
         && (!finished || showsDate(steps[steps.length - 1]?.what, trade.closedDate ?? ''))
 
@@ -202,7 +224,7 @@ export function createTradeItem(this: TradeItemContext, trade: EnrichedTrade, fi
         version: ITEM_VERSION,
         ...(fields.contract && ticker ? { ticker } : {}),
         ...(fields.contract && strategy ? { strategy } : {}),
-        state: stateOf(trade, finished, history),
+        state: stateOf(trade, finished, legs),
         steps: steps.map(({ what, date, legs: shown }) => ({ what, ...(showsDate(what, date) ? { date } : {}), legs: shown })),
         ...(hasDays ? { daysHeld: trade.daysHeld } : {}),
         ...(showsReturn ? { returnPct: Number(trade.roi) } : {}),

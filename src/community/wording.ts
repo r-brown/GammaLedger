@@ -85,8 +85,7 @@ function resultFacts(item: Exclude<SharedItem, SharedIdea>): WordedFact[] {
 
 export function wordingOf(item: SharedItem): Wording {
     if (item.kind === 'idea') return ideaWording(item)
-    const isRunning = item.state === 'Open' || item.state === 'Partly closed' || item.state === 'Assigned'
-    const held = item.daysHeld === undefined ? '' : isRunning ? `day ${item.daysHeld}` : `held ${daysText(item.daysHeld)}`
+    const held = item.daysHeld === undefined ? '' : item.state === 'Open' ? `day ${item.daysHeld}` : `held ${daysText(item.daysHeld)}`
     const said = item.kind === 'question' ? { label: 'Question', text: item.question }
         : item.comment ? { label: 'Comment', text: item.comment } : undefined
     return {

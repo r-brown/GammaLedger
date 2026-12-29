@@ -106,7 +106,7 @@ describe('a shared trade', () => {
 
     it('says "Realized so far" for a partly closed trade, and shows no return', () => {
         const item = shareTrade(partly(), ALL)
-        expect(item).toMatchObject({ state: 'Partly closed', profit: { amount: 42, soFar: true } })
+        expect(item).toMatchObject({ state: 'Open', profit: { amount: 42, soFar: true } })
         expect(item).not.toHaveProperty('returnPct')
         expect(discordText(item).text).toContain('Realized so far: **+$42.00**')
     })
@@ -119,7 +119,7 @@ describe('a shared trade', () => {
 
     it('shows an assignment, and hides the share price together with the strike it equals', () => {
         const item = shareTrade(assigned())
-        expect(item.state).toBe('Assigned')
+        expect(item.state).toBe('Open')
         expect(item.steps[1]).toEqual({ what: 'Assigned', date: '2026-12-18', legs: [{ action: 'Bought', type: 'shares', price: 25 }] })
         expect(shareTrade(assigned(), { ...DEFAULT_SHARE_FIELDS, strikes: false }).steps[1].legs).toEqual([{ action: 'Bought', type: 'shares' }])
     })

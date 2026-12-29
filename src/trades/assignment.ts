@@ -14,6 +14,10 @@ function dayTime(value: string | null | undefined): number {
     return Date.parse((value || '').slice(0, 10));
 }
 
+/** Whether a purchase or sale of shares can belong to contracts that ended on another day. */
+export const isBookedAround = (ended: string, booked: string): boolean =>
+    Math.abs(dayTime(ended) - dayTime(booked)) <= BOOKING_WINDOW_MS;
+
 /**
  * The order in which $0 closing legs can be assignments: flagged ones, then those closed before their
  * expiration, as a contract with time left is not worthless, then the ones deepest in the money.
@@ -163,7 +167,10 @@ export function matchAssignments(
     }
 
     const puts = legs.filter(leg => leg.type === 'PUT');
-    const usedBuybacks = new Set<NormalizedLeg>();
+    /** Shares each $0 buyback can still explain: those of its other contracts may be booked on another day. */
+    const buybackShares = new Map(puts.filter(leg => leg.orderType === 'BTC' && !Number(leg.premium))
+        .map(leg => [leg, Math.abs(leg.quantity) * leg.multiplier]));
+    const sharesLeftOf = (leg: NormalizedLeg) => buybackShares.get(leg) ?? 0;
     const assignedBuybacks = new Set<NormalizedLeg>();
     const contracts = new Map<string, number>();
     const dates = new Map<string, string>();
@@ -176,18 +183,19 @@ export function matchAssignments(
             const counted = Math.max(0, Math.min(shares, purchase.shares - purchase.explainedShares));
             purchase.explainedShares += counted;
             purchase.explainedStrikeShares += counted * putStrike;
-            return counted;
         };
         const nearbyBuybacks = (pool: NormalizedLeg[]) => pool.filter(leg =>
-            leg.orderType === 'BTC' && !Number(leg.premium) && !usedBuybacks.has(leg)
+            sharesLeftOf(leg) > 0
             && !(Math.abs(dayTime(leg.executionDate) - date) > BOOKING_WINDOW_MS));
         // A $0 buyback booked next to the purchase already closed its puts.
         const useBuybacks = (buybacks: NormalizedLeg[]) => {
             for (const leg of [...buybacks].sort(byAssignment)) {
-                const shares = Math.abs(leg.quantity) * leg.multiplier;
+                const shares = Math.min(sharesLeftOf(leg), sharesLeft);
+                if (shares <= 0) continue;
                 sharesLeft -= shares;
-                if (explain(shares, Number(leg.strike)) > 0) assignedBuybacks.add(leg);
-                usedBuybacks.add(leg);
+                buybackShares.set(leg, sharesLeftOf(leg) - shares);
+                explain(shares, Number(leg.strike));
+                assignedBuybacks.add(leg);
             }
         };
         const flagged = purchase.legs.some(leg => leg.isAssignment);
@@ -215,7 +223,7 @@ export function matchAssignments(
             const buybacks = nearbyBuybacks(puts);
             const open = openShortContracts(puts, keyOf, date, contracts);
             const parts = [
-                ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: Math.abs(leg.quantity) * leg.multiplier })),
+                ...buybacks.map(leg => ({ strike: Number(leg.strike), shares: sharesLeftOf(leg) })),
                 ...open.map(candidate => ({ strike: candidate.strike, shares: candidate.count * candidate.multiplier }))
             ];
             const total = parts.reduce((sum, part) => sum + part.shares, 0);

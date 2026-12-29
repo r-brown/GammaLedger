@@ -29,7 +29,8 @@ interface TradeParts {
     version: typeof ITEM_VERSION
     ticker?: string
     strategy?: string
-    state: 'Open' | 'Partly closed' | 'Closed' | 'Expired' | 'Assigned'
+    /** "Assigned" is an option whose shares are in another trade. */
+    state: 'Open' | 'Closed' | 'Expired' | 'Assigned'
     steps: SharedStep[]
     daysHeld?: number
     /** In percent, on the most capital the trade had at risk. Finished trades only. */

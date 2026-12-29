@@ -39,12 +39,6 @@ it('unpriced shares: no profit or return is published', () => {
     expect(text(raw, { profit: true })).not.toMatch(/Profit or loss|Return on/)
 })
 const covered = () => trade('Covered Call', [shares('BTO', 24, 100, '2026-10-01'), call('STO', 27, 0.5, '2026-11-20', '2026-10-20'), call('STO', 28, 0.6, '2027-01-15', '2026-12-01')])
-it('state: a full position is not "Partly closed" because an earlier call expired', () => { expect(text(covered())).not.toContain('Partly closed') })
-it('state: a rolled and then half closed trade is "Partly closed"', () => {
-    expect(text(trade('Cash-Secured Put', [leg('STO', 'PUT', 25, 0.6, 2), leg('BTC', 'PUT', 25, 0.2, 2, undefined, '2026-12-05'),
-        leg('STO', 'PUT', 24, 0.7, 2, '2027-03-19', '2026-12-05'), leg('BTC', 'PUT', 24, 0.2, 1, '2027-03-19', '2026-12-15')]))).toContain('Partly closed')
-})
-it('state: bought shares are not "Assigned"', () => { expect(text(trade('Long Stock', [shares('BTO', 40, 100)]))).not.toContain('Assigned') })
 it('called away: a call with a $0 closing leg', () => {
     expect(text(trade('Covered Call', [shares('BTO', 24, 100), call('STO', 25, 0.5, '2026-12-18', '2026-12-02'), call('BTC', 25, 0, '2026-12-18', '2026-12-18'), shares('STC', 25, 100, '2026-12-18')]))).toContain('Called away')
 })
@@ -76,16 +70,6 @@ it('unpriced shares: the window says why the result is missing', () => {
     const t = app.enrichTradeData(trade('Long Stock', [shares('BTO', 0, 100), shares('STC', 41, 100, '2026-12-15')]))
     app.trades = [t]; shareTrade.call(app as never, t)
     expect(document.querySelector('.share-item__notes')!.textContent).toContain('purchase price')
-})
-it.each([
-    ['one side of a condor is closed', 'Partly closed', [put('STO', 25, 0.6, '2026-12-01'), call('STO', 30, 0.6, '2027-02-19', '2026-12-01'), put('BTC', 25, 0.1, '2026-12-10')]],
-    ['one side of a strangle is rolled', 'Open', [put('STO', 25, 0.6, '2026-12-01'), call('STO', 30, 0.6, '2027-02-19', '2026-12-01'), put('BTC', 25, 0.1, '2026-12-10'), put('STO', 27, 0.6, '2026-12-10')]],
-    ['a call is bought back while the shares stay', 'Open', [shares('BTO', 24, 100), call('STO', 27, 0.5, '2027-01-15', '2026-12-02'), call('BTC', 27, 0.1, '2027-01-15', '2026-12-10')]],
-    ['half of the shares are sold', 'Partly closed', [shares('BTO', 24, 100), shares('STC', 25, 50, '2026-12-10'), call('STO', 27, 0.5, '2027-01-15', '2026-12-11')]],
-    ['the same put is sold again', 'Open', [put('STO', 25, 0.6, '2026-12-01'), put('BTC', 25, 0.1, '2026-12-10'), put('STO', 25, 0.7, '2026-12-11')]],
-    ['only one of two puts is sold again on the day they were closed', 'Partly closed', [put('STO', 25, 0.6, '2026-12-01', 2), put('BTC', 25, 0.1, '2026-12-10', 2), put('STO', 25, 0.7, '2026-12-10')]]
-])('state: when %s, it is "%s"', (_what, state, legs) => {
-    expect(text(trade('Custom', legs)).split('\n')[1]).toMatch(new RegExp(`^${state}`))
 })
 it('assigned: a put with a $0 closing leg, but not another put that ended for nothing that day', () => {
     const t = text(trade('Wheel', [put('STO', 25, 0.6, '2026-12-01', 1, '2026-12-18'), put('STO', 22, 0.2, '2026-12-01', 1, '2026-12-18'),
@@ -144,12 +128,6 @@ it.each([
 it('hidden expirations: a close on another day keeps its date', () => {
     expect(text(trade('Cash-Secured Put', [put('STO', 25, 0.6, '2026-12-01'), put('BTC', 25, 0.1, '2026-12-10')]), { strikes: false }))
         .toMatch(/held 9 days[^]*Closed, 10 Dec 2026/)
-})
-it('state: a short call that ended against a longer call leaves the position open', () => {
-    expect(text(trade('PMCC', [leg('BTO', 'CALL', 20, 6, 1, '2027-12-17', '2026-10-01'), call('STO', 27, 0.5, '2026-11-20', '2026-10-20')])).split('\n')[1]).toMatch(/^Open/)
-})
-it('state: an assigned put whose shares are kept is still "Assigned"', () => {
-    expect(text(trade('Wheel', [put('STO', 25, 0.6, '2026-12-01', 1, '2026-12-18'), shares('BTO', 25, 100, '2026-12-18')])).split('\n')[1]).toMatch(/^Assigned/)
 })
 it('expired: a status set by hand still ends the steps', () => {
     expect(text({ ...trade('Cash-Secured Put', [put('STO', 25, 0.6, '2026-12-01')]), statusOverride: 'Expired', closedDate: '2026-12-20' })).toContain('__Expired')
