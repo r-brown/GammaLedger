@@ -201,16 +201,33 @@
 }
 
 /* Dividends: one row per payment */
-.trade-dividend {
-  display: grid;
-  grid-template-columns: 160px 130px minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-12);
-  padding: var(--space-8) 0;
-  border-bottom: 1px solid var(--color-border);
+.trade-dividends { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.trade-dividends th, .trade-dividends td { padding: var(--space-6) var(--space-4); border-bottom: 1px solid var(--color-border); text-align: right; }
+.trade-dividends thead th { color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.trade-dividends tr > :first-child, .trade-dividends tr > :nth-child(7) { text-align: left; }
+.trade-dividends .form-control { height: 38px; min-width: 0; padding-inline: var(--space-6); text-align: inherit; }
+.trade-dividends th:nth-child(1) { width: 150px; }
+.trade-dividends th:nth-child(2) { width: 60px; }
+.trade-dividends th:nth-child(3), .trade-dividends th:nth-child(4), .trade-dividends th:nth-child(5) { width: 100px; }
+.trade-dividends th:nth-child(6) { width: 90px; }
+.trade-dividends th:nth-child(8) { width: 44px; }
+.trade-dividends tfoot th, .trade-dividends tfoot td { border-bottom: 0; background: none; font-weight: var(--font-weight-semibold); }
+.trade-dividend__remove { width: 36px; height: 36px; border: 0; border-radius: var(--radius-base); background: none; color: var(--color-text-secondary); font: inherit; font-size: var(--font-size-xl); cursor: pointer; }
+.trade-dividend__remove:hover { background: var(--color-secondary); }
+.trade-dividend__remove[hidden] { visibility: hidden; display: inline-block; }
+.trade-legs-actions .btn[hidden] { display: none; }
+/* Too narrow for eight columns: each payment is a block of labelled fields, four to a line. */
+@container (max-width: 820px) {
+  .trade-dividends, .trade-dividends tbody, .trade-dividends tfoot { display: block; }
+  .trade-dividends thead { display: none; }
+  .trade-dividends tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); padding: var(--space-12) 0; border-bottom: 1px solid var(--color-border); }
+  .trade-dividends th, .trade-dividends td { display: block; width: auto !important; padding: 0; border: 0; text-align: left; }
+  .trade-dividends td:empty { display: none; }
+  .trade-dividends td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--space-4); color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-normal); }
+  .trade-dividends tfoot th { grid-column: 1 / -1; }
 }
-@container (max-width: 600px) {
-  .trade-dividend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (max-width: 500px) {
+  .trade-dividends tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Highlight animation for newly created closing leg */

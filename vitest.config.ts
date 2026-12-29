@@ -23,7 +23,7 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'src/{calculations,imports,database,core,utils}/**/*.ts',
-        'src/trades/{dividends,dividend-paste,risk,legs,leg-summary,lifecycle,enrich,assignment,positions,wheel}.ts'
+        'src/trades/{dividends,dividend-paste,dividend-rows,risk,legs,leg-summary,lifecycle,enrich,assignment,positions,wheel}.ts'
       ],
       exclude: ['src/core/sample-data.ts'],
       thresholds: { lines: 90, branches: 90, perFile: true },

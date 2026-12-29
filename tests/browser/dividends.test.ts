@@ -22,8 +22,33 @@ test('pasted dividends count in the P&L and survive a reload', async ({ page }) 
     await expect(page.locator('#dividend-paste-review-rows tr')).toHaveCount(2)
     await expect(page.locator('#dividend-paste-review-warnings')).toContainText('ABC')
     await page.locator('#dividend-paste-apply').click()
-    await expect(page.locator('.trade-dividend')).toHaveCount(2)
+    // The payment with its tax, and the blank row for the next one.
+    const rows = page.locator('.trade-dividend')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first().locator('[data-dividend-field="gross"]')).toHaveValue('24')
+    await expect(rows.first().locator('[data-dividend-field="tax"]')).toHaveValue('4')
+    // Enter goes to the next row and does not save the trade.
+    await rows.first().locator('[data-dividend-field="note"]').press('Enter')
+    await expect(page.locator('#add-trade-form')).toBeVisible()
+    await expect(rows.nth(1).locator('[data-dividend-field="date"]')).toBeFocused()
     await page.getByRole('button', { name: 'Save Trade' }).click()
+
+    // The card of the opened position, and its way back to the blank dividend row.
+    await show(page, 'trades-list')
+    await page.getByRole('gridcell', { name: 'Wheel', exact: true }).click()
+    const card = page.locator('.pdp-dividends')
+    await expect(card).toContainText('Net received+$20.00')
+    // On a phone every column of its table is in view.
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 800 })
+    await expect.poll(() => card.locator('.pdp-dividends__table-wrap').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0)
+    await page.setViewportSize(size)
+    await card.getByRole('button', { name: 'Edit dividends' }).click()
+    await expect(rows.nth(1).locator('[data-dividend-field="date"]')).toBeFocused()
+    // On a narrower window the note keeps room for its text.
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await expect.poll(() => rows.first().locator('[data-dividend-field="note"]').evaluate(node => (node as HTMLElement).offsetWidth)).toBeGreaterThanOrEqual(140)
+    await page.setViewportSize(size)
 
     await show(page, 'dashboard')
     // 200 + 24 - 4.
@@ -34,5 +59,28 @@ test('pasted dividends count in the P&L and survive a reload', async ({ page }) 
     await expect(headline(page, 'Realized')).toHaveText('+$220')
     await show(page, 'trades-list')
     await cells(page, 'actions').getByRole('button', { name: 'Edit' }).click()
-    await expect(page.locator('[data-dividend-field="amount"]')).toHaveCount(2)
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first().locator('[data-dividend-field="gross"]')).toHaveValue('24')
+    await expect(rows.first().locator('[data-dividend-field="tax"]')).toHaveValue('4')
+})
+
+// Three years of quarterly payments in the thousands.
+const quarterly = Array.from({ length: 12 }, (_, index) => `${2024 + Math.floor(index / 4)}-${String(index % 4 * 3 + 1).padStart(2, '0')}-02`)
+const large = { ...stock, legs: [{ ...stock.legs[0], quantity: 5000, executionDate: '2023-11-02' }],
+    dividends: quarterly.flatMap(date => [{ date, amount: 1320 }, { date, amount: -198 }]) }
+
+test('the dividend chart stays readable with many large payments', async ({ page }) => {
+    await openApp(page, databaseText([large]))
+    await show(page, 'trades-list')
+    await page.getByRole('gridcell', { name: 'Wheel', exact: true }).click()
+    const card = page.locator('.pdp-dividends')
+    await expect(card.locator('.pdp-dividends__bar')).toHaveCount(12)
+    for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        // A wide card keeps the amounts; a phone leaves them to the table.
+        await expect(card.locator('.pdp-dividends__net').last()).toBeVisible({ visible: width > 390 })
+        // No amount or date under a bar is wider than its column.
+        await expect.poll(() => card.locator('.pdp-dividends__column > div:not(.pdp-dividends__bar)')
+            .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent)), { message: `${width}px` }).toEqual([])
+    }
 })

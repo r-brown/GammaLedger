@@ -3,6 +3,7 @@
 import type { StockMetrics, SignalsData, CompanyProfile, EarningsSurprise, CachedQuoteEntry, LiveQuote } from '../../types/integrations.js'
 import type { TradeQuoteLike } from '../../calculations/market-facts.js'
 import type { PayoffPosition } from '../../calculations/payoff.js'
+import type { HeldBasis } from '../../trades/dividend-rows.js'
 import type { AIReadView, AskCoachRequest } from '../../types/ai.js'
 
 /** AI members GammaLedger provides; optional so non-AI contexts still type-check. */
@@ -41,6 +42,10 @@ export interface PositionDetailPanelContext extends PanelAIHost {
   getCurrentPrice?(ticker: string): Promise<LiveQuote>
   getOpenPosition?(trade: Record<string, unknown>): { positions: PayoffPosition[]; bookedCash: number } | null
   calculateRealizedPL?(trade: unknown): number
+  computeWheelEffectiveCostBasis?(trade: Record<string, unknown>): HeldBasis
+  editTrade?(id: unknown): void
+  /** The trade in the trade form, when a saved one is being edited. */
+  currentEditingId?: unknown
   formatCurrency(v: unknown): string
   formatDate(v: unknown): string
   formatNumber(v: unknown, opts?: { decimals?: number }): string | null

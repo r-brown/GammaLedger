@@ -126,10 +126,10 @@ describe('card', () => {
         return renderer.getGui()
     }
 
-    it('starts with the position, then trades, signals, fundamentals and news', () => {
+    it('starts with the position and its dividends, then trades, signals, fundamentals and news', () => {
         const panel = buildPanelSkeleton('XYZ', { threeCol: true, tradeBreakdown: true })
         expect([...panel.querySelectorAll<HTMLElement>('[data-role]')].map(node => node.dataset.role).filter(role => !['identity', 'scores', 'ai-read', 'ai-actions'].includes(role!)))
-            .toEqual(['position', 'trade-breakdown', 'signals', 'fundamentals', 'news'])
+            .toEqual(['position', 'dividends', 'trade-breakdown', 'signals', 'fundamentals', 'news'])
     })
 
     it('says how the open position stands once the price arrives', async () => {

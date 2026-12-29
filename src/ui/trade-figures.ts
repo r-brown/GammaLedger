@@ -4,7 +4,7 @@
 import { positionOutlook } from '@calculations/position-outlook'
 import type { PayoffPosition } from '@calculations/payoff'
 import type { Dividend, EnrichedTrade } from '@types-gl/trade'
-import { enteredDividends } from '@trades/dividend-form'
+import { enteredDividends, refreshDividendRows } from '@trades/dividend-table'
 import { dividendTotalOf } from '@trades/dividends'
 import { legRowsAsEntered, missingInLeg, readLegRow } from '@trades/leg-lines'
 import { showStrategyName } from './strategy-combobox'
@@ -62,6 +62,8 @@ function describe(this: TradeFiguresContext): string | Figure[] {
 }
 
 export function updateTradeFigures(this: TradeFiguresContext): void {
+    // Shares per payment come from the legs.
+    refreshDividendRows()
     const root = document.getElementById('trade-figures')
     if (!root) return
     const found = describe.call(this)

@@ -7,6 +7,7 @@ import { el, hideScoreTooltip, txt } from './dom'
 import { renderAIRead, renderAskCoachButton } from './ai-read'
 import { renderFundamentalsColumn, type CardPrice } from './fundamentals'
 import { renderPosition } from './position'
+import { renderDividendCard } from './dividends'
 import { renderSignalsColumn } from './signals'
 import { renderNewsColumn } from './news'
 import { renderProfileHeader, renderScorePills, type BadgeInputs } from './header'
@@ -75,6 +76,9 @@ export function buildPanelSkeleton(ticker: string, opts: PanelSkeletonOptions = 
     const position = el('div', 'pdp-card pdp-position')
     position.dataset.role = 'position'
     panel.appendChild(position)
+    const dividends = el('div', 'pdp-card pdp-dividends')
+    dividends.dataset.role = 'dividends'
+    panel.appendChild(dividends)
     const tbCol = el('div', 'pdp-trade-col')
     const tbCard = el('div', 'pdp-card')
     tbCard.dataset.role = 'trade-breakdown'
@@ -324,6 +328,8 @@ export function createPositionDetailPanelRenderer(
       renderAIRead(this.container, context, { ticker, trade })
 
       if (tradeBreakdown) {
+        const dividendCard = this.container.querySelector('[data-role="dividends"]') as HTMLElement | null
+        if (dividendCard) renderDividendCard(dividendCard, context, trade)
         const tbCard = this.container.querySelector('[data-role="trade-breakdown"]') as HTMLElement | null
         if (tbCard) {
           renderTradeBreakdownColumn(tbCard, trade as BreakdownTrade, {
