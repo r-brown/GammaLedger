@@ -5,6 +5,7 @@ import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
 import type { AssignmentRecord, AssignmentStats } from '@types-gl/stats'
 import { dividendTotalOf } from '@trades/dividends'
+import { roundShares } from '@trades/wheel'
 
 interface AssignmentStatsContext {
     // Status helpers
@@ -168,7 +169,7 @@ export function calculateAssignmentStats(this: AssignmentStatsContext, assignedT
         // Standard contract = 100 shares per contract
         const multiplier = 100;
         const coveredShares = activeShortCalls * multiplier;
-        const uncoveredShares = Math.max(0, shares - coveredShares);
+        const uncoveredShares = Math.max(0, roundShares(shares - coveredShares));
 
         // Coverage status: 'full', 'partial', 'none'
         let coverageStatus: 'full' | 'partial' | 'none' = 'none';

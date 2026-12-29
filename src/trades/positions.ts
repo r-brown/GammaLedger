@@ -1,6 +1,7 @@
 // src/trades/positions.ts — Wave 3: Trade position helpers and status normalization.
 // Uses the .call(this, …) delegation pattern.
 
+import { roundShares } from './wheel'
 import { UNDERLYING_TYPES } from '@core/schema'
 
 interface PositionsContext {
@@ -199,7 +200,7 @@ export function getTradeOpenStockShares(
             shares -= qty;
         }
     });
-    return Math.max(0, Math.round(shares));
+    return Math.max(0, roundShares(shares));
 }
 
 /** Shares sold short and not bought back. */
@@ -215,7 +216,7 @@ export function getTradeShortShares(
             const change = order === 'STO' ? 1 : order === 'BTC' ? -1 : 0;
             return sum + change * Math.abs(Number(leg.quantity) || 0) * this.getLegMultiplier(leg);
         }, 0);
-    return Math.max(0, Math.round(shares));
+    return Math.max(0, roundShares(shares));
 }
 
 /**

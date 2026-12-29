@@ -10,6 +10,7 @@ import {
 } from './ag-grid.js'
 import { createPositionDetailPanelRenderer } from '../position-detail/panel.js'
 import { type PositionDetailPanelContext } from '../position-detail/context.js'
+import { sharesText } from '@trades/wheel'
 
 type TradeRecord = Record<string, unknown>
 
@@ -420,7 +421,7 @@ function buildAssignedColumnDefs(
             field: 'shares',
             headerName: 'Shares',
             width: 105,
-            valueFormatter: params => this.formatNumber(params.value, { decimals: 0, useGrouping: true }) ?? String(params.value ?? '—'),
+            valueFormatter: params => typeof params.value === 'number' ? sharesText(params.value) : String(params.value ?? '—'),
             filter: 'agNumberColumnFilter'
         },
         {

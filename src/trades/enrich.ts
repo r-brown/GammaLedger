@@ -41,7 +41,7 @@ interface EnrichContext {
     getTradeShortShares(trade: Record<string, unknown>): number
     getPeakCapitalAtRisk(trade: Record<string, unknown>): number
     getNetOpenLongCallContracts(trade: Record<string, unknown>): number
-    computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; heldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
+    computeWheelEffectiveCostBasis(trade: Record<string, unknown>): { shares: number; exactHeldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number }
     summarizeLegRealization(trade: Record<string, unknown> | null | undefined): { realizedStock: number; hasOpenGroups: boolean; openLots: OpenLot[] }
     assessRisk(trade: Record<string, unknown>, summary: LegSummary): { maxRiskValue: number; maxRiskLabel: string; unlimited: boolean }
     getStrategyDisplayName(name: string): string
@@ -265,11 +265,11 @@ function addHeldValue(context: EnrichContext, draft: Draft): void {
     draft.marketValue = null;
     draft.marketPriceSource = null;
     draft.unrealizedPL = null;
-    const market = findSharePrice(context, draft, (basis.assignmentCostBasis - basis.longCallCost) / basis.heldShares);
-    if (!market && basis.heldShares !== 0) return;
+    const market = findSharePrice(context, draft, (basis.assignmentCostBasis - basis.longCallCost) / basis.exactHeldShares);
+    if (!market && basis.exactHeldShares !== 0) return;
 
-    const shareValue = market && basis.heldShares !== 0 ? market.price * basis.heldShares : 0;
-    if (market && basis.heldShares !== 0) {
+    const shareValue = market && basis.exactHeldShares !== 0 ? market.price * basis.exactHeldShares : 0;
+    if (market && basis.exactHeldShares !== 0) {
         draft.marketValue = round(shareValue);
         draft.marketPriceSource = market.source;
     }

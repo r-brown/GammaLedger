@@ -7,6 +7,7 @@ import { computeEntryRisk, computeOpenRisk, computePeakRisk, openPosition, type 
 import { worstPayoff, type PayoffPosition } from '@calculations/payoff'
 import { matchAssignments, matchCalledAwayCalls } from './assignment'
 import { dividendTotalOf } from './dividends'
+import { roundShares, sharesText } from './wheel'
 
 // ---------------------------------------------------------------------------
 // M3 helpers — RiskValue tagged union conversions
@@ -503,8 +504,8 @@ export function buildStrikeDisplay(
             const quantity = (leg.quantity as number) * this.getLegMultiplier(leg);
             return sum + (this.getLegAction(leg) === 'BUY' ? quantity : -quantity);
         }, 0);
-        const totalShares = Math.abs(Math.round(shares));
-        if (totalShares > 0) return `${totalShares} sh`;
+        const totalShares = Math.abs(roundShares(shares));
+        if (totalShares > 0) return `${sharesText(totalShares)} sh`;
     }
     return '—';
 }
