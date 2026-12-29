@@ -6,6 +6,7 @@ import type { LegLifecycleResult } from '@types-gl/lifecycle'
 import type { ExitReason } from '@types-gl/common'
 import { matchAssignedPuts, matchCalledAwayCalls } from './assignment'
 import { isPastExpiryCutoff } from '@utils/dates'
+import { roundShares } from './wheel'
 
 type AnyLeg = NormalizedLeg | Record<string, unknown>
 
@@ -70,14 +71,14 @@ const ended = (status: 'Closed' | 'Expired' | 'Assigned', exitReason: string | n
 
 function addShares(activity: Activity, orderType: string, shares: number): void {
     if (orderType === 'BTO') {
-        activity.sharesBought += shares;
+        activity.sharesBought = roundShares(activity.sharesBought + shares);
     } else if (orderType === 'STC') {
-        activity.sharesSold += shares;
+        activity.sharesSold = roundShares(activity.sharesSold + shares);
         activity.hasCloseActivity = true;
     } else if (orderType === 'STO') {
-        activity.sharesShort += shares;
+        activity.sharesShort = roundShares(activity.sharesShort + shares);
     } else {
-        activity.sharesShort -= shares;
+        activity.sharesShort = roundShares(activity.sharesShort - shares);
         activity.hasCloseActivity = true;
     }
 }

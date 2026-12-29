@@ -12,6 +12,9 @@ interface WheelContext {
 /** To six places, the most that brokers write. It also drops floating-point noise. */
 export const roundShares = (shares: number): number => Math.round(shares * 1e6) / 1e6;
 
+/** A share count as text, with its fraction. */
+export const sharesText = (shares: number): string => shares.toLocaleString('en-US', { maximumFractionDigits: 6 });
+
 /**
  * True when a trade has an assignment event in its lifecycle AND still holds
  * the assigned shares. Independent of CC coverage — covered wheels still
@@ -34,13 +37,12 @@ export function hasAssignedInventory(
  * `shares` counts a PMCC's long calls as 100 shares each for coverage and per-share figures.
  * They are not shares: never multiply them by the share price. `longCallCost` is what the
  * long calls still held cost, their value until an option quote is known. Shares sold short
- * count negative, in `heldShares` as well as in the cost. `exactHeldShares` keeps fractions of a
- * share, which `shares` and `heldShares` round away.
+ * count negative, in `exactHeldShares` as well as in the cost. Both counts keep fractions of a share.
  */
 export function computeWheelEffectiveCostBasis(
     this: WheelContext,
     trade: Record<string, unknown> = {}
-): { shares: number; heldShares: number; exactHeldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number } {
+): { shares: number; exactHeldShares: number; longCallCost: number; assignmentCostBasis: number; effectiveCostBasis: number } {
     const { openLots, realizedCashFlow, realizedDividends, openCashFlow } = this.summarizeLegRealization(trade);
     let heldShares = 0;
     let shareCost = 0;
@@ -57,8 +59,7 @@ export function computeWheelEffectiveCostBasis(
     }
     const isPmcc = this.isPmccTrade(trade) && longCalls > 0;
     return {
-        shares: Math.round(isPmcc && heldShares === 0 ? longCalls * 100 : heldShares),
-        heldShares: Math.round(heldShares),
+        shares: roundShares(isPmcc && heldShares === 0 ? longCalls * 100 : heldShares),
         exactHeldShares: roundShares(heldShares),
         longCallCost: isPmcc ? longCallCost : 0,
         assignmentCostBasis: shareCost + (isPmcc ? longCallCost : 0),

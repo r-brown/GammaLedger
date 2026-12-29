@@ -8,6 +8,7 @@ import { formatCurrency } from '@utils/formatting'
 import { dividendPayments, entriesOfRow, perShareOf, rowOf, sharesOn, type DividendPayment, type DividendRow } from './dividend-rows'
 import { dividendsOf, sumDividends } from './dividends'
 import { legRowsAsEntered, readLegRow } from './leg-lines'
+import { sharesText } from './wheel'
 
 type Field = 'date' | 'per-share' | 'gross' | 'tax' | 'note'
 type Column = Field | 'shares' | 'net'
@@ -113,7 +114,7 @@ function refreshRow(row: HTMLElement, legs: unknown, rowCount: number): Figures 
     const values = valuesOf(row)
     const blank = isBlank(values)
     const shares = values.date ? sharesOn(legs, values.date) : 0
-    cellOf(row, 'shares').textContent = shares ? shares.toLocaleString('en-US', { maximumFractionDigits: 6 }) : NONE
+    cellOf(row, 'shares').textContent = shares ? sharesText(shares) : NONE
 
     const gross = Number(values.gross) || 0
     const rate = values.gross ? perShareOf(gross, shares) : null
