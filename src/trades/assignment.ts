@@ -14,6 +14,18 @@ function dayTime(value: string | null | undefined): number {
     return Date.parse((value || '').slice(0, 10));
 }
 
+/**
+ * The order in which $0 closing legs can be assignments: flagged ones, then those closed before their
+ * expiration, as a contract with time left is not worthless, then the ones deepest in the money.
+ */
+function byAssignment(a: NormalizedLeg, b: NormalizedLeg): number {
+    const isEarly = (leg: NormalizedLeg) => dayTime(leg.executionDate) < dayTime(leg.expirationDate);
+    const depth = (leg: NormalizedLeg) => leg.type === 'PUT' ? Number(leg.strike) : -Number(leg.strike);
+    return Number(b.isAssignment === true) - Number(a.isAssignment === true)
+        || Number(isEarly(b)) - Number(isEarly(a))
+        || depth(b) - depth(a);
+}
+
 /** One share purchase (partial fills added up) and the puts that explain it. */
 export interface AssignmentPurchase {
     legs: NormalizedLeg[]
@@ -36,7 +48,7 @@ export interface AssignmentMatch {
     /** 'YYYY-MM-DD' of the latest purchase that assigned contracts of each key. */
     dates: Map<string, string>
     purchases: AssignmentPurchase[]
-    /** The $0 put buybacks that record an assignment. */
+    /** The $0 put buybacks that explain bought shares, and so record an assignment. */
     buybacks: ReadonlySet<NormalizedLeg>
 }
 
@@ -152,6 +164,7 @@ export function matchAssignments(
 
     const puts = legs.filter(leg => leg.type === 'PUT');
     const usedBuybacks = new Set<NormalizedLeg>();
+    const assignedBuybacks = new Set<NormalizedLeg>();
     const contracts = new Map<string, number>();
     const dates = new Map<string, string>();
 
@@ -163,16 +176,17 @@ export function matchAssignments(
             const counted = Math.max(0, Math.min(shares, purchase.shares - purchase.explainedShares));
             purchase.explainedShares += counted;
             purchase.explainedStrikeShares += counted * putStrike;
+            return counted;
         };
         const nearbyBuybacks = (pool: NormalizedLeg[]) => pool.filter(leg =>
             leg.orderType === 'BTC' && !Number(leg.premium) && !usedBuybacks.has(leg)
             && !(Math.abs(dayTime(leg.executionDate) - date) > BOOKING_WINDOW_MS));
         // A $0 buyback booked next to the purchase already closed its puts.
         const useBuybacks = (buybacks: NormalizedLeg[]) => {
-            for (const leg of buybacks) {
+            for (const leg of [...buybacks].sort(byAssignment)) {
                 const shares = Math.abs(leg.quantity) * leg.multiplier;
                 sharesLeft -= shares;
-                explain(shares, Number(leg.strike));
+                if (explain(shares, Number(leg.strike)) > 0) assignedBuybacks.add(leg);
                 usedBuybacks.add(leg);
             }
         };
@@ -220,7 +234,7 @@ export function matchAssignments(
             assign(live);
         }
     }
-    return { contracts, dates, purchases: ordered.map(entry => entry.purchase), buybacks: usedBuybacks };
+    return { contracts, dates, purchases: ordered.map(entry => entry.purchase), buybacks: assignedBuybacks };
 }
 
 /**
@@ -240,6 +254,7 @@ export function matchAssignedPuts(
  * flagged as an assignment, closes as many of those calls as the shares cover; a sale at any
  * other price is a market sale and leaves the calls open. A call that expired longer before the
  * sale than a late booking explains was not assigned. The date is never after the expiration.
+ * A flagged sale ends calls at its price first, then the nearest expiration, then the lowest strike.
  * `deliveries` holds the sales that ended calls, and the $0 closing legs that record it.
  */
 export function matchCalledAwayCalls(
@@ -270,7 +285,10 @@ export function matchCalledAwayCalls(
     const deliveries = new Set<NormalizedLeg>();
     for (const { legs: sold, price, date, day, shares, flagged } of [...sales.values()].sort((a, b) => a.date - b.date)) {
         let sharesLeft = shares;
-        for (const entry of booked) {
+        const isAtPrice = (strike: unknown) => Math.abs(Number(strike) - price) <= 0.01;
+        const inOrder = [...booked].sort((a, b) =>
+            Number(isAtPrice(b.leg.strike)) - Number(isAtPrice(a.leg.strike)) || byAssignment(a.leg, b.leg));
+        for (const entry of inOrder) {
             if (!flagged && Math.abs(Number(entry.leg.strike) - price) > 0.01) continue;
             if (Math.abs(dayTime(entry.leg.executionDate) - date) > BOOKING_WINDOW_MS) continue;
             const explained = Math.min(entry.shares, sharesLeft);
@@ -280,7 +298,10 @@ export function matchCalledAwayCalls(
         }
         const candidates = openShortContracts(calls, keyOf, date, contracts).filter(candidate =>
             (flagged || Math.abs(candidate.strike - price) <= 0.01)
-            && !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS));
+            && !(dayTime(candidate.legs[0].expirationDate) - date < -BOOKING_WINDOW_MS))
+            // The nearest expiration first: exercising a longer option early gives its time value away.
+            .sort((a, b) => Number(isAtPrice(b.strike)) - Number(isAtPrice(a.strike))
+                || dayTime(a.legs[0].expirationDate) - dayTime(b.legs[0].expirationDate) || a.strike - b.strike);
         for (const candidate of candidates) {
             const count = Math.min(candidate.count, Math.floor(sharesLeft / candidate.multiplier));
             if (count <= 0) continue;

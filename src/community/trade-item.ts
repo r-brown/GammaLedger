@@ -5,8 +5,9 @@ import type { LegRealizationSummary } from '@calculations/leg-realization'
 import type { EnrichedTrade } from '@types-gl/trade'
 import type { NormalizedLeg } from '@types-gl/leg'
 import { matchAssignments, matchCalledAwayCalls } from '@trades/assignment'
-import { contractOf, isOption, isShort, legEvent, opens, sells } from '@trades/leg-events'
+import { contractOf, isOption, legEvent, opens, sells } from '@trades/leg-events'
 import { isFiniteRisk, toRiskValue } from '@trades/risk'
+import { measurePosition } from './position'
 import { ITEM_VERSION, LIMITS, type SharedLeg, type SharedQuestion, type SharedStep, type SharedTrade } from './shared-item'
 import { cleanLine, cleanText } from './text'
 
@@ -117,12 +118,15 @@ interface History {
 }
 
 /** Contracts that expired have no leg of their own, so they come from the matching of the lots. */
-function expiredSteps(trade: EnrichedTrade, { legs, realization, keyOf }: History, fields: ShareFields): SharedStep[] {
+function expiredSteps(trade: EnrichedTrade, { legs, deliveries, realization, keyOf }: History, fields: ShareFields): SharedStep[] {
     // An option assigned into another trade has no shares here that would show it.
     if (trade.status === 'Assigned' && !legs.some(leg => leg.type === 'STOCK')) return []
+    // The user says that the short puts were assigned, although the price of the shares does not show it.
+    const saysAssigned = trade.status === 'Assigned' && Boolean(trade.statusOverride) && !deliveries.assigned.size
     const days = new Map<string, SharedLeg[]>()
     for (const { key, date, quantity } of realization.endedLots.filter(({ kind }) => kind === 'expired')) {
         const leg = legs.find(candidate => keyOf(candidate) === key)
+        if (saysAssigned && leg?.orderType === 'STO' && leg.type === 'PUT') continue
         if (leg) days.set(date, [...days.get(date) ?? [], { action: 'Expired', ...contractParts(leg, fields), ...(fields.quantity ? { quantity } : {}) }])
     }
     // The user can also set the status by hand.
@@ -145,38 +149,25 @@ function allSteps(trade: EnrichedTrade, history: History, fields: ShareFields): 
     return [...steps, ...expiredSteps(trade, history, fields)].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
 }
 
-/** Contracts mostly end at their expiration, so the day they ended gives a hidden expiration away. */
-function tellsExpiration({ what, date }: Pick<SharedStep, 'date'> & { what?: SharedStep['what'] }, legs: NormalizedLeg[]): boolean {
-    return what === 'Expired' || what === 'Assigned' || what === 'Called away'
-        || legs.some(leg => isOption(leg) && Boolean(date) && leg.expirationDate === date)
-}
-
 /**
- * Whether a part of the position ended and nothing took its place. Something took its place when a
- * contract of the same type and side was opened on that day or later. Options sold against shares, or
- * against a longer option, come and go while the position stays.
+ * Whether a day gives a hidden expiration away. Contracts mostly end at their expiration, and brokers
+ * book a cash settlement or a worthless contract up to a few days later.
  */
-function isPartlyClosed({ legs, realization, keyOf }: History): boolean {
-    const { endedLots, openLots } = realization
-    const holdsShares = openLots.some(lot => lot.type === 'STOCK')
-    return endedLots.some(({ key, type, date, kind }) => {
-        if (kind === 'orphan' || (holdsShares && type !== 'STOCK')) return false
-        const opening = legs.find(leg => opens(leg) && (type === 'STOCK' ? leg.type === type : keyOf(leg) === key))
-        if (!opening) return false
-        const isBacked = isOption(opening) && isShort(opening) && openLots.some(lot => lot.type === type && lot.side === 'long' && lot.expiration > opening.expirationDate)
-        if (isBacked) return false
-        const openedOn = legs.filter(leg => opens(leg) && leg.type === opening.type && isShort(leg) === isShort(opening)).map(leg => leg.executionDate).sort()
-        const first = openedOn[0], last = openedOn[openedOn.length - 1]
-        return date > last || first === last
-    })
+function tellsExpiration(what: SharedStep['what'] | undefined, date: string, legs: NormalizedLeg[]): boolean {
+    if (what === 'Expired' || what === 'Assigned' || what === 'Called away') return true
+    return legs.some(leg => isOption(leg) && leg.expirationDate === date)
+        || legs.some(leg => leg.executionDate === date && !opens(leg) && (leg.type === 'CASH' || (isOption(leg) && leg.expirationDate < date)))
 }
 
-function stateOf(trade: EnrichedTrade, finished: boolean, history: History): SharedTrade['state'] {
+function stateOf(trade: EnrichedTrade, finished: boolean, { legs, deliveries, realization, keyOf }: History): SharedTrade['state'] {
     if (finished) return trade.status === 'Expired' ? 'Expired' : 'Closed'
-    // The journal also calls shares "Assigned" that were simply bought.
-    const wasAssigned = history.deliveries.assigned.size > 0 || !history.legs.some(leg => leg.type === 'STOCK')
-    if (trade.status === 'Assigned' && wasAssigned) return 'Assigned'
-    return isPartlyClosed(history) ? 'Partly closed' : 'Open'
+    const isAssigned = trade.status === 'Assigned'
+    // Set by the user, or an option whose shares are in another trade.
+    if (isAssigned && (trade.statusOverride || !legs.some(leg => leg.type === 'STOCK'))) return 'Assigned'
+    const { isReduced, since } = measurePosition(legs, realization, keyOf)
+    if (isReduced) return 'Partly closed'
+    // The journal also calls shares "Assigned" that were bought at the market.
+    return isAssigned && [...deliveries.assigned].some(leg => leg.type === 'STOCK' && leg.executionDate >= since) ? 'Assigned' : 'Open'
 }
 
 /** The result is wrong while the purchase price of some shares is missing: they count as bought for nothing. */
@@ -196,7 +187,7 @@ export function createTradeItem(this: TradeItemContext, trade: EnrichedTrade, fi
     const keyOf = (leg: NormalizedLeg) => this.buildLegLifecycleKey(leg)
     const history: History = { legs, deliveries: findDeliveries(legs, keyOf), realization, keyOf }
     const steps = allSteps(trade, history, fields)
-    const showsDate = (step: Parameters<typeof tellsExpiration>[0]) => fields.dates && Boolean(step.date) && (fields.strikes || !tellsExpiration(step, legs))
+    const showsDate = (what: SharedStep['what'] | undefined, date = '') => fields.dates && Boolean(date) && (fields.strikes || !tellsExpiration(what, date, legs))
     const ticker = cleanLine(trade.ticker, LIMITS.ticker), strategy = cleanLine(trade.strategy, LIMITS.strategy)
 
     const isUnlimited = !isFiniteRisk(toRiskValue(this.getPeakCapitalAtRisk(trade)))
@@ -205,14 +196,14 @@ export function createTradeItem(this: TradeItemContext, trade: EnrichedTrade, fi
     // An option assigned into another trade has no closing day of its own to count to.
     const hasDays = fields.dates && trade.openedDate && (finished || trade.status !== 'Assigned' || legs.some(leg => leg.type === 'STOCK'))
         // The opening day and the days held give the closing day.
-        && (!finished || showsDate({ what: steps[steps.length - 1]?.what, date: trade.closedDate ?? '' }))
+        && (!finished || showsDate(steps[steps.length - 1]?.what, trade.closedDate ?? ''))
 
     const parts = {
         version: ITEM_VERSION,
         ...(fields.contract && ticker ? { ticker } : {}),
         ...(fields.contract && strategy ? { strategy } : {}),
         state: stateOf(trade, finished, history),
-        steps: steps.map(({ what, date, legs: shown }) => ({ what, ...(showsDate({ what, date }) ? { date } : {}), legs: shown })),
+        steps: steps.map(({ what, date, legs: shown }) => ({ what, ...(showsDate(what, date) ? { date } : {}), legs: shown })),
         ...(hasDays ? { daysHeld: trade.daysHeld } : {}),
         ...(showsReturn ? { returnPct: Number(trade.roi) } : {}),
         ...(fields.returnPct && isUnlimited ? { unlimitedRisk: true as const } : {}),

@@ -83,7 +83,7 @@ it.each([
     ['a call is bought back while the shares stay', 'Open', [shares('BTO', 24, 100), call('STO', 27, 0.5, '2027-01-15', '2026-12-02'), call('BTC', 27, 0.1, '2027-01-15', '2026-12-10')]],
     ['half of the shares are sold', 'Partly closed', [shares('BTO', 24, 100), shares('STC', 25, 50, '2026-12-10'), call('STO', 27, 0.5, '2027-01-15', '2026-12-11')]],
     ['the same put is sold again', 'Open', [put('STO', 25, 0.6, '2026-12-01'), put('BTC', 25, 0.1, '2026-12-10'), put('STO', 25, 0.7, '2026-12-11')]],
-    ['the same put is closed and sold again on one day', 'Open', [put('STO', 25, 0.6, '2026-12-01', 2), put('BTC', 25, 0.1, '2026-12-10', 2), put('STO', 25, 0.7, '2026-12-10')]]
+    ['only one of two puts is sold again on the day they were closed', 'Partly closed', [put('STO', 25, 0.6, '2026-12-01', 2), put('BTC', 25, 0.1, '2026-12-10', 2), put('STO', 25, 0.7, '2026-12-10')]]
 ])('state: when %s, it is "%s"', (_what, state, legs) => {
     expect(text(trade('Custom', legs)).split('\n')[1]).toMatch(new RegExp(`^${state}`))
 })
